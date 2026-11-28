@@ -10,6 +10,7 @@ import { buildMeadow, buildClouds, glow } from './props.js';
 import { buildCove } from './cove.js';
 import { buildRaceway } from './raceway.js';
 import { buildMountain } from './mountain.js';
+import { buildDesk, DESK } from './desk.js';
 import { createDrive } from './drive.js';
 import { P } from './palette.js';
 import { createOutline } from './outline.js';
@@ -64,8 +65,8 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -56, right: 56, top: 50, bottom: -50, near: 1, far: 160 });
-sun.target.position.set(CENTER_X, 0, CENTER_Z);
+Object.assign(sun.shadow.camera, { left: -96, right: 96, top: 76, bottom: -76, near: 1, far: 220 });
+sun.target.position.set(CENTER_X - 26, 0, CENTER_Z); // shifted a little west so the desk gets shadows too
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
 sun.shadow.radius = 3;
@@ -74,7 +75,8 @@ scene.add(sun, sun.target);
 // --- World ------------------------------------------------------------------
 scene.add(buildTerrain());
 // each tile adds its own props, lamp lights and little animations
-const tiles = [buildMeadow(), buildCove(), buildMountain(), buildRaceway()];
+const desk = buildDesk(); // its own area off to the west, not joined to any tile
+const tiles = [buildMeadow(), buildCove(), buildMountain(), buildRaceway(), desk];
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 const ticks = tiles.flatMap((t) => t.ticks);
@@ -136,7 +138,7 @@ function applyTime(t) {
   sun.color.copy(tmp.sunColor);
   sun.intensity = lerp(a.sun, b.sun, t);
   sun.position.lerpVectors(a.sunPos, b.sunPos, t);
-  sun.position.x += CENTER_X;
+  sun.position.x += CENTER_X - 26;
   sun.position.z += CENTER_Z;
   glow.lamp.emissiveIntensity = lerp(a.lamp, b.lamp, t);
   glow.window.emissiveIntensity = lerp(a.window, b.window, t);
@@ -147,6 +149,7 @@ function applyTime(t) {
   glow.beam.visible = t > 0.02;
   carBeam.intensity = lerp(a.beam, b.beam, t);
   lampLights.forEach((l) => (l.intensity = lerp(a.lampLight, b.lampLight, t)));
+  desk.setTime(t);
   bloom.strength = lerp(a.bloom, b.bloom, t);
   renderer.toneMappingExposure = lerp(a.exposure, b.exposure, t);
 }
@@ -183,6 +186,31 @@ const driveLabel = () => {
 };
 driveBtn.addEventListener('click', () => { drive.setOn(!drive.on); driveLabel(); driveBtn.blur(); });
 window.addEventListener('keydown', (e) => { if (['c', 'C', 'Enter', 'Escape'].includes(e.key)) driveLabel(); });
+// jump the camera between the diorama and the desk
+const deskBtn = document.getElementById('desk-toggle');
+let atDesk = false;
+const views = {
+  board: { target: new THREE.Vector3(CENTER_X, 0.2, CENTER_Z), offset: new THREE.Vector3(40, 70, 92) },
+  desk: { target: new THREE.Vector3(DESK.x, DESK.top, DESK.z + 2), offset: new THREE.Vector3(26, 30, 44) },
+};
+let fly = null;
+deskBtn.addEventListener('click', () => {
+  if (drive.on) { drive.setOn(false); driveLabel(); }
+  atDesk = !atDesk;
+  const v = views[atDesk ? 'desk' : 'board'];
+  fly = { t: 0, fromT: controls.target.clone(), fromP: camera.position.clone(), toT: v.target, toP: v.target.clone().add(v.offset) };
+  controls.autoRotate = false;
+  deskBtn.querySelector('.label').textContent = atDesk ? 'Board' : 'Desk';
+  deskBtn.blur();
+});
+function flyStep(dt) {
+  if (!fly) return;
+  fly.t = Math.min(1, fly.t + dt / 1.4);
+  const e = fly.t * fly.t * (3 - 2 * fly.t);
+  controls.target.lerpVectors(fly.fromT, fly.toT, e);
+  camera.position.lerpVectors(fly.fromP, fly.toP, e);
+  if (fly.t >= 1) fly = null;
+}
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (reduceMotion) controls.autoRotate = false;
 
@@ -206,6 +234,7 @@ function frame() {
     ticks.forEach((f) => f(t));
   }
   drive.update(dt);
+  flyStep(Math.max(dt, 1 / 60));
   controls.update();
   outline.renderNormals();
   composer.render();

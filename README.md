@@ -26,6 +26,13 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - A chequered start arch, two grandstands, a pit garage, tyre stacks and a golden trophy on the infield hill
 - Two race cars doing laps
 
+**The Desk** (its own area, off to the west, not joined to any tile)
+- A kid's wooden desk at toy scale on a patch of wooden floor, with a window behind it and a slanting sunbeam
+- A big sheet of paper with a hand-drawn marker road, a dashed centre line, doodled arrows, scribbled trees and a river
+- Pencils laid end to end as guard rails, a closed laptop the road crosses, a ruler bridge on two coffee mugs, a pile of erasers as boulders and sticky-note signs ("TURN →", "SLOW!!")
+- An empty spot near the start for a 3D printer, and the road ends at the desk's front edge, where a toy track will attach later
+- The Desk button flies the camera over to it and back
+
 **Everywhere**
 - A day-to-dusk switch (button or the `N` key): lamps, windows and headlights glow at dusk
 - Cartoon ink outlines around every shape (toggle with the button or the `O` key)
@@ -54,6 +61,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/cove.js` | The Lighthouse Cove tile |
 | `src/mountain.js` | The Mountain Pass tile: cutaway mountain, tunnel, portals |
 | `src/raceway.js` | The two-tile Hilltop Raceway |
+| `src/desk.js` | The desk area: furniture, paper road drawing, pencils, mugs, laptop, signs |
 | `src/drive.js` | Drive mode: controls, arcade handling, collisions, follow camera |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |
 | `src/outline.js` | The cartoon ink-line pass (depth + normal edges) |
