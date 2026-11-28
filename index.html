@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tiny Cars</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap">
+<style>
+  :root {
+    --ink: #2b2a33; --card: rgba(255, 250, 242, 0.86); --line: rgba(43, 42, 51, 0.12);
+    --accent: #e45a4c; --font: "Fredoka", "Nunito", "Trebuchet MS", system-ui, sans-serif;
+    color-scheme: light;
+  }
+  html, body { height: 100%; margin: 0; }
+  body { background: #ffe3c2; color: var(--ink); font-family: var(--font); overflow: hidden; }
+  #app { position: fixed; inset: 0; }
+  #app canvas { display: block; touch-action: none; }
+  .hud {
+    position: fixed; pointer-events: none; display: flex; gap: 10px; align-items: center;
+    left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .hud > * { pointer-events: auto; }
+  .top { top: calc(14px + env(safe-area-inset-top, 0px)); justify-content: space-between; }
+  .bottom { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); justify-content: center; }
+  .badge {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 8px 14px 9px;
+    backdrop-filter: blur(6px); display: flex; align-items: baseline; gap: 10px;
+  }
+  .badge h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: 0.01em; }
+  .badge span { font-size: 13px; opacity: 0.65; font-weight: 500; }
+  #time-toggle {
+    font: 600 15px var(--font); color: var(--ink); background: var(--card); border: 1px solid var(--line);
+    border-radius: 999px; padding: 9px 16px 9px 10px; display: flex; align-items: center; gap: 8px; cursor: pointer;
+    backdrop-filter: blur(6px);
+  }
+  #time-toggle:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .orb { width: 22px; height: 22px; border-radius: 50%; background: #ffc54d; box-shadow: 0 0 0 3px #ffe7a3 inset; transition: background .6s, box-shadow .6s; }
+  body.dusk .orb { background: #f4ecff; box-shadow: -6px -3px 0 0 #6d63c7 inset; }
+  .hint { font-size: 13px; font-weight: 500; opacity: 0.7; background: var(--card); border-radius: 999px; padding: 7px 12px; border: 1px solid var(--line); }
+  body.dusk { --card: rgba(36, 34, 64, 0.72); --ink: #f6f1ff; --line: rgba(255, 255, 255, 0.14); }
+  @media (max-width: 520px) { .hint { display: none; } .badge span { display: none; } }
+</style>
+</head>
+<body>
+  <div id="app"></div>
+  <div class="hud top">
+    <div class="badge"><h1>Tiny Cars</h1><span>tile 1 · the meadow road</span></div>
+  </div>
+  <div class="hud bottom">
+    <button id="time-toggle" type="button" aria-pressed="false" title="Switch between day and dusk (N)"><span class="orb" aria-hidden="true"></span><span class="label">Day</span></button>
+    <span class="hint">Drag to look around · scroll or pinch to zoom</span>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

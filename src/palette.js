@@ -1,0 +1,51 @@
+// One shared palette so every object in the world matches.
+// Direction: warm hazy afternoon (ref 10), candy roofs on cream walls (ref 6),
+// flat-shaded faceted shapes with no textures (ref 23).
+export const P = {
+  grassLow: '#8cc46a',
+  grassHigh: '#b5d978',
+  grassEdge: '#6fa552',
+  shoulder: '#e8cf9a',
+  soil: '#c07f50',
+  soilDark: '#8a5538',
+  plinth: '#5e4334',
+
+  road: '#6a6e7c',
+  roadLine: '#fbefd3',
+
+  water: '#6fd3d8',
+  pondBed: '#9fc9a4',
+  lily: '#6cb85a',
+
+  trunk: '#8b5a3c',
+  leaf: ['#5fae5a', '#78c264', '#8fcf6c', '#4f9e55'],
+  blossom: '#f6a9bd',
+  rock: '#b3ab9f',
+  flower: ['#ff8fb1', '#fff3d6', '#ffd35a', '#c7a8ff'],
+
+  wall: '#f6e7cc',
+  wallAlt: '#fbd9b8',
+  roof: ['#e45a4c', '#8b70d9', '#f08a5d'],
+  woodDark: '#7a4b33',
+  window: '#5b6f86',
+  windowGlow: '#ffcf7a',
+
+  car: '#f29a3a',
+  carTrim: '#3a3f4a',
+  glass: '#34475a',
+  tyre: '#2d313b',
+  hub: '#f4ead6',
+  headlight: '#fff4d6',
+  taillight: '#e8423b',
+  luggage: '#3fb5a6',
+
+  standWood: '#d4935a',
+  stripeA: '#ffd35a',
+  stripeB: '#fff4dc',
+  orange: '#ff9a2e',
+
+  lampPost: '#3e4a5f',
+  lampGlow: '#ffc56e',
+
+  cloud: '#ffffff',
+};

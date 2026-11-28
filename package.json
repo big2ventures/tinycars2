@@ -1,0 +1,28 @@
+{
+  "name": "tinycars",
+  "version": "1.0.0",
+  "description": "A tiny, cheerful low-poly diorama world to drive around in, built with three.js.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:preview": "vite build --mode preview",
+    "preview": "vite preview"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/big2ventures/tinycars2.git"
+  },
+  "bugs": {
+    "url": "https://github.com/big2ventures/tinycars2/issues"
+  },
+  "homepage": "https://github.com/big2ventures/tinycars2#readme",
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.11",
+    "vite-plugin-singlefile": "^2.0.3"
+  },
+  "private": true,
+  "type": "module"
+}

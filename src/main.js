@@ -1,0 +1,193 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { buildTerrain, road } from './terrain.js';
+import { makeCar } from './car.js';
+import { buildProps, buildClouds, glow } from './props.js';
+import { P } from './palette.js';
+
+// --- Renderer, scene, camera ------------------------------------------------
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(app.clientWidth, app.clientHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+app.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(32, app.clientWidth / app.clientHeight, 0.5, 300);
+camera.position.set(30, 24, 30);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 0.2, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.enablePan = false;
+controls.minDistance = 14;
+controls.maxDistance = 75;
+controls.minPolarAngle = 0.25;
+controls.maxPolarAngle = 1.32; // never dip under the board
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.35;
+controls.addEventListener('start', () => (controls.autoRotate = false));
+
+// --- Backdrop: a soft vertical gradient, redrawn when the time of day changes ---
+const sky = document.createElement('canvas');
+sky.width = 2; sky.height = 256;
+const skyCtx = sky.getContext('2d');
+const skyTex = new THREE.CanvasTexture(sky);
+skyTex.colorSpace = THREE.SRGBColorSpace;
+scene.background = skyTex;
+function paintSky(top, bottom) {
+  const g = skyCtx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0, '#' + top.getHexString());
+  g.addColorStop(1, '#' + bottom.getHexString());
+  skyCtx.fillStyle = g;
+  skyCtx.fillRect(0, 0, 2, 256);
+  skyTex.needsUpdate = true;
+}
+scene.fog = new THREE.Fog(0xffffff, 55, 150);
+
+// --- Lights ---------------------------------------------------------------
+const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffffff, 1);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 80 });
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.03;
+sun.shadow.radius = 3;
+scene.add(sun, sun.target);
+
+// --- World ------------------------------------------------------------------
+scene.add(buildTerrain());
+const { group: props, lights: lampLights } = buildProps();
+scene.add(props);
+const clouds = buildClouds();
+scene.add(clouds);
+
+const carLights = {
+  head: new THREE.MeshStandardMaterial({ color: P.headlight, emissive: P.headlight, emissiveIntensity: 0, flatShading: true }),
+  tail: new THREE.MeshStandardMaterial({ color: P.taillight, emissive: P.taillight, emissiveIntensity: 0, flatShading: true }),
+};
+const car = makeCar({ lights: carLights });
+{
+  const p = road[92];
+  car.position.set(p.x, p.y + 0.04, p.z);
+  car.rotation.y = Math.atan2(-p.tz, p.tx);
+  car.position.x -= p.nx * 0.55; // keep to its lane
+  car.position.z -= p.nz * 0.55;
+  car.userData.baseY = car.position.y;
+}
+scene.add(car);
+const carBeam = new THREE.SpotLight(P.headlight, 0, 9, 0.5, 0.6, 1.2);
+carBeam.position.set(1.1, 0.5, 0);
+carBeam.target.position.set(5, -0.4, 0);
+car.add(carBeam, carBeam.target);
+
+// --- Post-processing: gentle bloom so lamps and windows glow at dusk ---------
+const target = new THREE.WebGLRenderTarget(app.clientWidth, app.clientHeight, { samples: 4, type: THREE.HalfFloatType });
+const composer = new EffectComposer(renderer, target);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(app.clientWidth, app.clientHeight), 0.15, 0.55, 0.86);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// --- Time of day --------------------------------------------------------------
+const C = (h) => new THREE.Color(h);
+const presets = {
+  day: {
+    top: C('#86cdf0'), bottom: C('#ffe3c2'), fog: C('#ffe6cc'),
+    hemiSky: C('#fff1dc'), hemiGround: C('#8db56c'), hemi: 1.45,
+    sunColor: C('#ffd9a8'), sun: 2.7, sunPos: new THREE.Vector3(14, 19, 9),
+    lamp: 0, lampLight: 0, window: 0, car: 0, beam: 0, bloom: 0.12, exposure: 1.0,
+  },
+  dusk: {
+    top: C('#2b2f6e'), bottom: C('#f39070'), fog: C('#b9728c'),
+    hemiSky: C('#8479d0'), hemiGround: C('#3a3550'), hemi: 0.6,
+    sunColor: C('#ff8a5c'), sun: 0.85, sunPos: new THREE.Vector3(-18, 6, 7),
+    lamp: 3.2, lampLight: 9, window: 1.8, car: 2.5, beam: 14, bloom: 0.75, exposure: 1.05,
+  },
+};
+const tmp = { top: C(0), bottom: C(0), fog: C(0), hemiSky: C(0), hemiGround: C(0), sunColor: C(0) };
+const lerp = (a, b, t) => a + (b - a) * t;
+function applyTime(t) {
+  const a = presets.day, b = presets.dusk;
+  for (const k of Object.keys(tmp)) tmp[k].lerpColors(a[k], b[k], t);
+  paintSky(tmp.top, tmp.bottom);
+  scene.fog.color.copy(tmp.fog);
+  hemi.color.copy(tmp.hemiSky);
+  hemi.groundColor.copy(tmp.hemiGround);
+  hemi.intensity = lerp(a.hemi, b.hemi, t);
+  sun.color.copy(tmp.sunColor);
+  sun.intensity = lerp(a.sun, b.sun, t);
+  sun.position.lerpVectors(a.sunPos, b.sunPos, t);
+  glow.lamp.emissiveIntensity = lerp(a.lamp, b.lamp, t);
+  glow.window.emissiveIntensity = lerp(a.window, b.window, t);
+  carLights.head.emissiveIntensity = lerp(a.car, b.car, t);
+  carLights.tail.emissiveIntensity = lerp(a.car, b.car, t) * 0.8;
+  carBeam.intensity = lerp(a.beam, b.beam, t);
+  lampLights.forEach((l) => (l.intensity = lerp(a.lampLight, b.lampLight, t)));
+  bloom.strength = lerp(a.bloom, b.bloom, t);
+  renderer.toneMappingExposure = lerp(a.exposure, b.exposure, t);
+}
+let timeNow = 0, timeGoal = 0;
+applyTime(0);
+
+// --- UI -----------------------------------------------------------------------
+const toggle = document.getElementById('time-toggle');
+function setGoal(dusk) {
+  timeGoal = dusk ? 1 : 0;
+  toggle.setAttribute('aria-pressed', String(dusk));
+  toggle.querySelector('.label').textContent = dusk ? 'Dusk' : 'Day';
+  document.body.classList.toggle('dusk', dusk);
+}
+toggle.addEventListener('click', () => setGoal(timeGoal < 0.5));
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'n' || e.key === 'N') setGoal(timeGoal < 0.5);
+});
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (reduceMotion) controls.autoRotate = false;
+
+// --- Loop ---------------------------------------------------------------------
+const clock = new THREE.Clock();
+const water = scene.getObjectByName('water');
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t = clock.elapsedTime;
+  if (Math.abs(timeGoal - timeNow) > 0.001) {
+    timeNow += Math.sign(timeGoal - timeNow) * Math.min(Math.abs(timeGoal - timeNow), Math.max(dt, 1 / 60) / 1.6);
+    applyTime(timeNow);
+  }
+  if (!reduceMotion) {
+    clouds.children.forEach((c) => {
+      c.position.x = c.userData.base.x + Math.sin(t * 0.06 + c.userData.phase) * 2.2;
+      c.position.y = c.userData.base.y + Math.sin(t * 0.4 + c.userData.phase) * 0.12;
+    });
+    car.position.y = car.userData.baseY + Math.abs(Math.sin(t * 9)) * 0.012; // idling engine wobble
+    if (water) water.material.opacity = 0.8 + Math.sin(t * 1.3) * 0.03;
+  }
+  controls.update();
+  composer.render();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function resize() {
+  const w = app.clientWidth, h = app.clientHeight;
+  camera.aspect = w / h;
+  // pull back on narrow screens so the whole board fits
+  camera.fov = w / h < 0.8 ? 46 : 32;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+  composer.setSize(w, h);
+  bloom.setSize(w, h);
+}
+window.addEventListener('resize', resize);
+resize();
