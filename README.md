@@ -27,14 +27,21 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - Two race cars doing laps
 
 **The Desk** (its own area, off to the west, not joined to any tile)
-- A kid's wooden desk at toy scale on a patch of wooden floor, with a window behind it and a slanting sunbeam
+- A kid's wooden desk at toy scale in the bedroom, with a window behind it and a slanting sunbeam
 - A big sheet of paper with a hand-drawn marker road, a dashed centre line, doodled arrows, scribbled trees and a river
 - Pencils laid end to end as guard rails, a closed laptop the road crosses, a ruler bridge on two coffee mugs, a pile of erasers as boulders and sticky-note signs ("TURN →", "SLOW!!")
 - A cute desktop 3D printer next to the start of the road, with a glowing nozzle and a spool of filament, and a parking bay in front of it
 - The road ends at the desk's front edge, where a bright orange toy track is clamped on. It drops down a long steep ramp, runs through a battery booster with two spinning foam wheels, does a big loop-the-loop, spirals down past the drawers and a dangling backpack strap, and lands on the floor on a curved ramp. The pieces show their snap joints, and stands hold it up
 - On the track the car rides on rails (steering only nudges it sideways), so the loop always works, and the camera pulls back at the top of the drop
-- The floor is a plain placeholder for now
 - The Desk button flies the camera over to it and back
+
+**The Bedroom Floor** (round the desk, where the toy track lands; about three tiles by two)
+- Warm wooden floorboards with no fixed road: drive anywhere, with invisible walls at the room's edges
+- A big round braided rug (a little bumpy to drive on) with a ginger cat asleep on it. Its tail twitches and an ear flicks if you drive close or honk (`H` or the Honk button)
+- Wooden letter blocks as a tunnel to drive through and a wobbly tower, a picture book propped open as a ramp, big crayons lying about like logs, a striped sock as a hill and a building-brick house
+- A second window between the desk and the bed, with sunbeams falling on the floor and dust floating in them
+- The bed in the back corner, its starry blanket hanging down to the floor like a curtain
+- Soft hints lead to the bed: a trail of dropped crayon stubs from the landing ramp, a marble that rolls along it and under the blanket every few seconds, a warm glow leaking out under the blanket, and a paper "secret passage" sign taped to the block tunnel. The way under the bed comes later
 
 **Everywhere**
 - A day-to-dusk switch (button or the `N` key): lamps, windows and headlights glow at dusk
@@ -42,9 +49,9 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - Orbit camera: drag to look around, scroll or pinch to zoom
 - Test drive (the Drive button or `C`): a short intro prints your car on the desk's 3D printer layer by layer, the build plate slides out and the car drops onto the paper road (Skip, Space or Esc skips it). Then drive with WASD or the arrow keys, Space to brake, `R` to put the car back on the road, Esc to stop. On touch screens, on-screen buttons appear. The camera follows the car, and you bump into pencils, erasers, signs and the desk edge, and drive up over the laptop and the ruler bridge
 - Park back in the bay in front of the printer to get a "Print it for real" button (for now it only logs the click; the shop isn't built yet)
-- After the landing ramp you can drive around the floor. The diorama boards stand on the same floor, but the car can't drive up onto them yet. The code for driving on the board is ready (`boardWorld` in `src/drive.js`)
+- After the landing ramp you can explore the bedroom floor. The diorama boards can't be driven onto from there yet. The code for driving on the board is ready (`boardWorld` in `src/drive.js`)
 
-Everything is built in code from simple flat-shaded shapes, with no textures. All colours come from one palette in `src/palette.js`.
+Everything is built in code from simple flat-shaded shapes. The only textures are drawn in code too (the paper road, wood grain, floorboards, rug, blanket, letters and signs). The tile colours come from one palette in `src/palette.js`.
 
 ## Run it
 
@@ -68,7 +75,8 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/raceway.js` | The two-tile Hilltop Raceway |
 | `src/desk.js` | The desk area: furniture, paper road drawing, pencils, mugs, laptop, signs |
 | `src/printer.js` | The desk's 3D printer and the print-the-car intro |
-| `src/toytrack.js` | The orange toy track from the desk to the floor, its clamps, booster, stands, the drawers, backpack and placeholder floor |
+| `src/toytrack.js` | The orange toy track from the desk to the floor, its clamps, booster, stands, the drawers and backpack |
+| `src/room.js` | The bedroom floor: boards, rug, cat, blocks, book, crayons, sock, brick house, bed, sunbeams, the hints, and driving on the floor |
 | `src/drive.js` | Drive mode: controls, arcade handling, collisions, follow camera |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |
 | `src/outline.js` | The cartoon ink-line pass (depth + normal edges) |

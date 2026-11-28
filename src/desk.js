@@ -65,9 +65,9 @@ const inPrinterSpot = (x, z, m = 0) =>
   x > PRINTER_SPOT.x0 - m && x < PRINTER_SPOT.x1 + m && z > PRINTER_SPOT.z0 - m && z < PRINTER_SPOT.z1 + m;
 
 // --- Canvas drawings (the paper's marker doodles, the wood grain, the sticky-note words) ---------
-const MARKER = '"Permanent Marker", "Comic Sans MS", "Fredoka", cursive';
+export const MARKER = '"Permanent Marker", "Comic Sans MS", "Fredoka", cursive';
 
-function canvasTexture(w, h, draw) {
+export function canvasTexture(w, h, draw) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');
@@ -314,19 +314,6 @@ function desk() {
   bar.position.set(0, FLOOR + 3, -(DESK.d / 2 - 1.4));
   g.add(bar);
   return shadowy(g);
-}
-
-function floor() {
-  const g = new THREE.Group();
-  const w = 54, d = 38, n = 9;
-  const shades = ['#b98454', '#c48f5d', '#ad7849'];
-  for (let k = 0; k < n; k++) {
-    const plank = new THREE.Mesh(new THREE.BoxGeometry(w / n - 0.06, 0.6, d), mat(shades[k % 3]));
-    plank.position.set(-w / 2 + (k + 0.5) * (w / n), FLOOR - 0.3, 3);
-    plank.receiveShadow = true;
-    g.add(plank);
-  }
-  return g;
 }
 
 // the back wall with a window; the sunbeam through it is faked with a glowing wedge
@@ -633,7 +620,7 @@ export function buildDesk() {
   const ctx = { group: new THREE.Group(), lights: [], taken: [], ticks: [] };
   const rand = rng(91);
   const root = ctx.group;
-  root.add(floor(), desk(), backWall(), paper(), laptop());
+  root.add(desk(), backWall(), paper(), laptop()); // the floor around it is the bedroom (room.js)
   root.add(ramp(RAMP_A[0], RAMP_A[1], LAPTOP.h, ROAD_Z), ramp(RAMP_B[1], RAMP_B[0], LAPTOP.h, ROAD_Z));
 
   // ruler bridge resting on two coffee mugs, with card ramps up and down

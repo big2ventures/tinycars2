@@ -12,7 +12,8 @@ import { buildRaceway } from './raceway.js';
 import { buildMountain } from './mountain.js';
 import { buildDesk, DESK, PRINTER, PAPER } from './desk.js';
 import { makePrinter, createIntro } from './printer.js';
-import { buildToyTrack, floorWorld } from './toytrack.js';
+import { buildToyTrack } from './toytrack.js';
+import { buildRoom } from './room.js';
 import { createDrive, boardWorld } from './drive.js';
 import { P } from './palette.js';
 import { createOutline } from './outline.js';
@@ -68,8 +69,8 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -96, right: 96, top: 76, bottom: -76, near: 1, far: 220 });
-sun.target.position.set(CENTER_X - 26, 0, CENTER_Z); // shifted a little west so the desk gets shadows too
+Object.assign(sun.shadow.camera, { left: -112, right: 112, top: 80, bottom: -80, near: 1, far: 240 });
+sun.target.position.set(CENTER_X - 40, 0, CENTER_Z); // shifted west so the desk and the bedroom get shadows too
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
 sun.shadow.radius = 3;
@@ -101,8 +102,10 @@ const board = boardWorld(tiles.flatMap((t) => t.taken));
 // the orange toy track from the desk's front edge down to the floor
 const toyTrack = buildToyTrack();
 desk.group.add(toyTrack.group);
-const floor = floorWorld(toyTrack);
-const drive = createDrive({ car, camera, controls, world: board, track: toyTrack, trackFrom: desk.world, trackTo: floor });
+// the bedroom floor round the desk, where the track lands: open to explore, with hints to the bed
+const room = buildRoom(toyTrack, { onHint: (text) => showToast(text, 3200) });
+desk.group.add(room.group);
+const drive = createDrive({ car, camera, controls, world: board, track: toyTrack, trackFrom: desk.world, trackTo: room.world });
 
 // the desk's 3D printer prints the car at the start of every test drive
 const printer = makePrinter();
@@ -157,7 +160,7 @@ function applyTime(t) {
   sun.color.copy(tmp.sunColor);
   sun.intensity = lerp(a.sun, b.sun, t);
   sun.position.lerpVectors(a.sunPos, b.sunPos, t);
-  sun.position.x += CENTER_X - 26;
+  sun.position.x += CENTER_X - 40;
   sun.position.z += CENTER_Z;
   glow.lamp.emissiveIntensity = lerp(a.lamp, b.lamp, t);
   glow.window.emissiveIntensity = lerp(a.window, b.window, t);
@@ -169,6 +172,7 @@ function applyTime(t) {
   carBeam.intensity = lerp(a.beam, b.beam, t);
   lampLights.forEach((l) => (l.intensity = lerp(a.lampLight, b.lampLight, t)));
   desk.setTime(t);
+  room.setTime(t);
   bloom.strength = lerp(a.bloom, b.bloom, t);
   renderer.toneMappingExposure = lerp(a.exposure, b.exposure, t);
 }
@@ -176,6 +180,14 @@ let timeNow = 0, timeGoal = 0;
 applyTime(0);
 
 // --- UI -----------------------------------------------------------------------
+const toast = document.getElementById('toast');
+let toastTimer = 0;
+function showToast(text, ms = 2200) {
+  toast.textContent = text;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), ms);
+}
 const toggle = document.getElementById('time-toggle');
 function setGoal(dusk) {
   timeGoal = dusk ? 1 : 0;
@@ -224,14 +236,17 @@ document.getElementById('skip-intro').addEventListener('click', () => intro.skip
 
 // "Print it for real" shows when you park back in the bay in front of the printer
 const printBtn = document.getElementById('print-real');
-const toast = document.getElementById('toast');
 printBtn.addEventListener('click', () => {
   console.log('[Tiny Cars] "Print it for real" clicked. The shop is not built yet.', { car: 'orange' });
-  toast.textContent = 'The shop is coming soon!';
-  toast.classList.add('show');
-  setTimeout(() => toast.classList.remove('show'), 2200);
+  showToast('The shop is coming soon!');
   printBtn.blur();
 });
+
+// honk (H): mostly for waking the cat a little
+const honkBtn = document.getElementById('honk');
+const honk = () => { if (drive.on) room.honk(car.position); };
+honkBtn.addEventListener('pointerdown', (e) => { honk(); e.preventDefault(); });
+window.addEventListener('keydown', (e) => { if ((e.key === 'h' || e.key === 'H') && !e.repeat) honk(); });
 function bayCheck() {
   const inBay = drive.on && drive.world === desk.world && desk.world.inBay(car.position.x, car.position.z);
   if (drive.on && !inBay) bayArmed = true; // only after you've driven off once
@@ -288,6 +303,7 @@ function frame() {
   }
   intro.update(Math.max(dt, 1 / 60));
   drive.update(dt);
+  room.tick(dt, t, { car, driving: drive.on && drive.world === room.world });
   bayCheck();
   flyStep(Math.max(dt, 1 / 60));
   controls.update();
@@ -312,4 +328,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, floor };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room };

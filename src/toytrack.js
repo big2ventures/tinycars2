@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { mat, shadowy } from './props.js';
 import { DESK } from './desk.js';
-import { tileAt, SIZE } from './terrain.js';
 
 // The bright orange plastic toy track from the desk to the floor. It is clamped to the desk's
 // front edge where the paper road ends, drops down a long steep ramp, runs through a battery
@@ -342,15 +341,6 @@ function drawersAndBackpack(footprints) {
   return { group: g, strap };
 }
 
-// a plain placeholder floor reaching out round the track (the real room comes later)
-function placeholderFloor() {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(84, 0.5, 64), mat('#e9dccb', { roughness: 1 }));
-  m.position.set(6, FLOOR - 0.27, 24);
-  m.receiveShadow = true;
-  return m;
-}
-export const FLOOR_AREA = { x0: 6 - 42, x1: 6 + 42, z0: 24 - 32, z1: 24 + 32 };
-
 export function buildToyTrack() {
   const group = new THREE.Group();
   const footprints = []; // desk coordinates
@@ -367,7 +357,7 @@ export function buildToyTrack() {
   const boost = booster(samples);
   group.add(boost.group);
   const extra = drawersAndBackpack(footprints);
-  group.add(extra.group, placeholderFloor());
+  group.add(extra.group);
 
   // in world coordinates for driving
   const W = (p) => V(p.x + DESK.x, p.y + DESK.top, p.z + DESK.z);
@@ -382,6 +372,7 @@ export function buildToyTrack() {
     samples: world,
     length,
     footprints: footprints.map(([x, z, r]) => [x + DESK.x, z + DESK.z, r]),
+    localFootprints: footprints,
     boost: range('boost'),
     loop: range('loop'),
     drop: range('drop'),
@@ -415,25 +406,3 @@ export function buildToyTrack() {
   };
 }
 
-// Driving on the floor after the landing ramp: flat, with the desk legs, drawers, track stands
-// and the edge of the floor (and the diorama boards, which stand on the same floor) in the way.
-export function floorWorld(track) {
-  const y = DESK.top + FLOOR;
-  const legs = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => [DESK.x + a * (DESK.w / 2 - 1.4), DESK.z + b * (DESK.d / 2 - 1.4), 1.3]);
-  const blockers = [...legs, ...track.footprints];
-  const end = track.samples[track.samples.length - 1];
-  return {
-    ground: () => y,
-    blocked(x, z) {
-      const lx = x - DESK.x, lz = z - DESK.z;
-      if (lx < FLOOR_AREA.x0 + 1 || lx > FLOOR_AREA.x1 - 1 || lz < -12.5 || lz > FLOOR_AREA.z1 - 1) return true;
-      for (const [cx, cz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        if (tileAt(Math.round((x + cx) / SIZE) * SIZE, Math.round((z + cz) / SIZE) * SIZE)) return true; // a diorama board
-      }
-      for (const [bx, bz, r] of blockers) if (Math.hypot(x - bx, z - bz) < r + 0.6) return true;
-      return false;
-    },
-    offRoad: () => false,
-    nearest: () => ({ x: end.p.x + end.T.x * 2, z: end.p.z + end.T.z * 2, yaw: Math.atan2(-end.T.z, end.T.x) }),
-  };
-}

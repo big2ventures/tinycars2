@@ -74,7 +74,7 @@ export function createOutline(renderer, scene, camera) {
     scene.background = null;
     scene.fog = null;
     scene.traverse((o) => {
-      if (!o.isMesh) return;
+      if (!o.isMesh) { if (o.isSprite && o.visible) { hidden.push(o); o.visible = false; } return; }
       if (o.userData.noInk && o.visible) { hidden.push(o); o.visible = false; return; }
       swapped.push(o, o.material);
       o.material = isSoft(o) ? softMat : normalMat;
