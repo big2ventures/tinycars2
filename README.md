@@ -30,14 +30,17 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - A kid's wooden desk at toy scale on a patch of wooden floor, with a window behind it and a slanting sunbeam
 - A big sheet of paper with a hand-drawn marker road, a dashed centre line, doodled arrows, scribbled trees and a river
 - Pencils laid end to end as guard rails, a closed laptop the road crosses, a ruler bridge on two coffee mugs, a pile of erasers as boulders and sticky-note signs ("TURN →", "SLOW!!")
-- An empty spot near the start for a 3D printer, and the road ends at the desk's front edge, where a toy track will attach later
+- A cute desktop 3D printer next to the start of the road, with a glowing nozzle and a spool of filament, and a parking bay in front of it
+- The road ends at the desk's front edge, where a toy track will attach later
 - The Desk button flies the camera over to it and back
 
 **Everywhere**
 - A day-to-dusk switch (button or the `N` key): lamps, windows and headlights glow at dusk
 - Cartoon ink outlines around every shape (toggle with the button or the `O` key)
 - Orbit camera: drag to look around, scroll or pinch to zoom
-- Drive mode (the Drive button or `C`): WASD or arrow keys, Space to brake, `R` to put the car back on the road, Esc to stop. On touch screens, on-screen buttons appear. The camera follows the car, and you bump into trees, buildings, the mountain, the water and the board edge
+- Test drive (the Drive button or `C`): a short intro prints your car on the desk's 3D printer layer by layer, the build plate slides out and the car drops onto the paper road (Skip, Space or Esc skips it). Then drive with WASD or the arrow keys, Space to brake, `R` to put the car back on the road, Esc to stop. On touch screens, on-screen buttons appear. The camera follows the car, and you bump into pencils, erasers, signs and the desk edge, and drive up over the laptop and the ruler bridge
+- Park back in the bay in front of the printer to get a "Print it for real" button (for now it only logs the click; the shop isn't built yet)
+- The board can't be driven on until the toy track joins it to the desk. The code for it is ready (`boardWorld` in `src/drive.js`)
 
 Everything is built in code from simple flat-shaded shapes, with no textures. All colours come from one palette in `src/palette.js`.
 
@@ -62,6 +65,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/mountain.js` | The Mountain Pass tile: cutaway mountain, tunnel, portals |
 | `src/raceway.js` | The two-tile Hilltop Raceway |
 | `src/desk.js` | The desk area: furniture, paper road drawing, pencils, mugs, laptop, signs |
+| `src/printer.js` | The desk's 3D printer and the print-the-car intro |
 | `src/drive.js` | Drive mode: controls, arcade handling, collisions, follow camera |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |
 | `src/outline.js` | The cartoon ink-line pass (depth + normal edges) |

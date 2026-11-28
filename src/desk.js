@@ -11,17 +11,20 @@ import { mat, shadowy, rng } from './props.js';
 
 export const DESK = { x: -62, z: -14, top: 11, w: 40, d: 24 };
 const FLOOR = -3 - DESK.top; // floor height in desk coordinates (world y = -3, level with the bottom of the boards)
-const PAPER = { x0: -18.6, x1: 17.8, z0: -9.6, z1: 11.9, y: 0.05 };
+export const PAPER = { x0: -18.6, x1: 17.8, z0: -9.6, z1: 11.9, y: 0.05 };
 const ROAD_HW = 1.4;
 const LAPTOP = { x0: -3, x1: 6, z0: -9, z1: -3.6, h: 0.62 };
 const RAMP_A = [-5, -3], RAMP_B = [6, 8];
 const BRIDGE = { up: [7.5, 2], deck: [2, -10], down: [-10, -15.5], z: 2.6, h: 3.0 };
-export const PRINTER_SPOT = { x0: -19.6, x1: -13.4, z0: -11.6, z1: -5.4 }; // left empty for the 3D printer
+// the 3D printer by the start of the road (it faces +x, towards the road) and the parking bay in front of it
+export const PRINTER = { x: -16.6, z: -6.4, w: 4.4, d: 3.6, h: 4.4 };
+export const BAY = { x0: -14.1, x1: -11.3, z0: -7.4, z1: -5.4 };
+const PRINTER_SPOT = { x0: -19.6, x1: -10.4, z0: -8.8, z1: -3.4 }; // printer, spool and bay: keep doodles off
 
 const ROAD_Z = -6.4;
 // The road from the start (back left, next to the printer spot) to the desk's front edge
 const curve = new THREE.CatmullRomCurve3([
-  [-10.5, ROAD_Z], [-7.5, ROAD_Z], [-5, ROAD_Z], [-3, ROAD_Z], [6, ROAD_Z], [8, ROAD_Z],
+  [-9.8, ROAD_Z], [-7.5, ROAD_Z], [-5, ROAD_Z], [-3, ROAD_Z], [6, ROAD_Z], [8, ROAD_Z],
   [11, -6.2], [14, -3.6], [13.4, 0.4], [10.5, 2.6], [7.5, 2.6], [2, 2.6], [-10, 2.6], [-15.5, 2.6],
   [-17.6, 4.6], [-16, 7.6], [-11.5, 8.8], [-5, 8.8], [-1.4, 9.6], [0.4, 11.2], [0.7, 12],
 ].map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
@@ -194,6 +197,19 @@ function drawPaper(g, W, H) {
     g.beginPath(); g.moveTo(u(sx + Math.cos(a) * 1.0), v(sz + Math.sin(a) * 1.0)); g.lineTo(u(sx + Math.cos(a) * 1.4), v(sz + Math.sin(a) * 1.4)); g.stroke();
   }
   g.beginPath(); g.arc(u(sx), v(sz + 0.1), S * 0.35, 0.2, Math.PI - 0.2); g.stroke();
+
+  // the parking bay in front of the printer, in blue marker
+  g.strokeStyle = '#3f7fd0';
+  g.lineWidth = S * 0.14;
+  g.setLineDash([S * 0.35, S * 0.22]);
+  g.strokeRect(u(BAY.x0), v(BAY.z0), (BAY.x1 - BAY.x0) * S, (BAY.z1 - BAY.z0) * S);
+  g.setLineDash([]);
+  g.fillStyle = 'rgba(63, 127, 208, 0.12)';
+  g.fillRect(u(BAY.x0), v(BAY.z0), (BAY.x1 - BAY.x0) * S, (BAY.z1 - BAY.z0) * S);
+  g.fillStyle = '#3f7fd0';
+  g.font = `${Math.round(S * 0.9)}px ${MARKER}`;
+  g.textAlign = 'center';
+  g.fillText('P', u(BAY.x0 + 0.5), v(BAY.z1 + 0.9));
 
   // START, with a chequered line across the road
   const s0 = deskRoad[6];
@@ -418,6 +434,7 @@ function pencil(len, color) {
 }
 
 // pencils laid end to end along both sides of the road where it is on the paper
+const pencilSegs = []; // in desk coordinates, for bumping into
 function guardRails(group, rand) {
   const LEN = 3.3, off = ROAD_HW + 0.42;
   [1, -1].forEach((side) => {
@@ -433,6 +450,7 @@ function guardRails(group, rand) {
         pc.position.set((a[0] + x) / 2, PAPER.y + 0.17, (a[1] + z) / 2);
         pc.rotation.y = Math.atan2(-(z - a[1]), x - a[0]) + (rand() < 0.5 ? Math.PI : 0);
         group.add(pc);
+        pencilSegs.push([a[0], a[1], x, z]);
         a = [x, z];
       }
     });
@@ -556,6 +574,61 @@ function stickyNote(text, color) {
   return shadowy(g);
 }
 
+// --- Driving on the desk --------------------------------------------------------------------
+const L = (x, z) => [x - DESK.x, z - DESK.z];
+const segDist = (px, pz, [ax, az, bx, bz]) => {
+  const dx = bx - ax, dz = bz - az;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz)));
+  return Math.hypot(px - ax - dx * t, pz - az - dz * t);
+};
+const between = (v, a, b) => v > Math.min(a, b) && v < Math.max(a, b);
+const slope = (v, lo, hi, h) => h * Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
+function groundLocal(x, z) {
+  const band = ROAD_HW + 0.12;
+  if (Math.abs(z - BRIDGE.z) < band && between(x, BRIDGE.up[0], BRIDGE.down[1])) {
+    if (x > BRIDGE.up[1]) return PAPER.y + slope(x, BRIDGE.up[0], BRIDGE.up[1], BRIDGE.h);
+    if (x < BRIDGE.down[0]) return PAPER.y + slope(x, BRIDGE.down[1], BRIDGE.down[0], BRIDGE.h);
+    return PAPER.y + BRIDGE.h;
+  }
+  if (Math.abs(z - ROAD_Z) < band && between(x, RAMP_A[0], RAMP_A[1])) return PAPER.y + slope(x, RAMP_A[0], RAMP_A[1], LAPTOP.h);
+  if (Math.abs(z - ROAD_Z) < band && between(x, RAMP_B[0], RAMP_B[1])) return PAPER.y + slope(x, RAMP_B[1], RAMP_B[0], LAPTOP.h);
+  if (between(x, LAPTOP.x0, LAPTOP.x1) && between(z, LAPTOP.z0, LAPTOP.z1)) return PAPER.y + LAPTOP.h;
+  if (between(x, PAPER.x0, PAPER.x1) && between(z, PAPER.z0, PAPER.z1)) return PAPER.y;
+  return 0;
+}
+const CAR_R = 0.75;
+export const deskWorld = {
+  ground: (x, z) => DESK.top + groundLocal(...L(x, z)),
+  blocked(wx, wz) {
+    const [x, z] = L(wx, wz);
+    if (Math.abs(x) > DESK.w / 2 - 0.9 || Math.abs(z) > DESK.d / 2 - 0.9) return true; // the desk edge
+    if (Math.abs(x - PRINTER.x) < PRINTER.w / 2 + 0.6 && Math.abs(z - PRINTER.z) < PRINTER.d / 2 + 1.1) return true;
+    if (Math.hypot(x - 9.6, z + 2.4) < 2.0 + CAR_R * 0.6) return true; // eraser pile
+    if (Math.hypot(x - 16.4, z + 7.6) < 1.0 + CAR_R * 0.6 || Math.hypot(x + 17.4, z + 0.2) < 1.0 + CAR_R * 0.6) return true; // signs
+    if (Math.hypot(x - 14.8, z - 10.4) < 1.2 + CAR_R * 0.5) return true; // crayon
+    // pencils only matter down on the paper, not up on the bridge
+    if (groundLocal(x, z) < PAPER.y + 0.1) for (const sg of pencilSegs) if (segDist(x, z, sg) < 0.22 + CAR_R * 0.62) return true;
+    return false;
+  },
+  offRoad(wx, wz) {
+    const [x, z] = L(wx, wz);
+    if (groundLocal(x, z) > PAPER.y + 0.1) return false;
+    let m = Infinity;
+    for (let i = 0; i < deskRoad.length; i += 3) m = Math.min(m, Math.hypot(deskRoad[i].x - x, deskRoad[i].z - z));
+    return m > ROAD_HW + 0.2;
+  },
+  nearest(wx, wz) {
+    const [x, z] = L(wx, wz);
+    let best = deskRoad[0], m = Infinity;
+    for (const p of deskRoad) { const d = Math.hypot(p.x - x, p.z - z); if (d < m) { m = d; best = p; } }
+    return { x: best.x + DESK.x, z: best.z + DESK.z, yaw: Math.atan2(-best.tz, best.tx) };
+  },
+  inBay(wx, wz) {
+    const [x, z] = L(wx, wz);
+    return x > BAY.x0 && x < BAY.x1 && z > BAY.z0 && z < BAY.z1;
+  },
+};
+
 export function buildDesk() {
   const ctx = { group: new THREE.Group(), lights: [], taken: [], ticks: [] };
   const rand = rng(91);
@@ -607,7 +680,7 @@ export function buildDesk() {
   w(9.6, -2.4, 2.0); w(16.4, -7.6, 1.2); w(-17.4, -0.2, 1.2);
 
   ctx.road = deskRoad;
-  ctx.printerSpot = PRINTER_SPOT;
+  ctx.world = deskWorld;
   // day/dusk: the sunbeam fades as the sun goes down
   ctx.setTime = (t) => {
     beamMat.opacity = 0.16 * (1 - t) + 0.03 * t;

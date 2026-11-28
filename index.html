@@ -53,6 +53,19 @@
     color: var(--ink); font-size: 22px; backdrop-filter: blur(6px); touch-action: none; user-select: none; -webkit-user-select: none; }
   .pad button.down { background: #ffd35a; color: #2b2a33; }
   @media (pointer: coarse) { body.driving .pad { display: flex; } body.driving .drive-hint { display: none; } }
+  #skip-intro { position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); padding: 9px 16px; display: none; }
+  body.intro #skip-intro { display: flex; }
+  body.intro .hud.bottom { opacity: 0.4; pointer-events: none; }
+  #print-real { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+    font: 600 17px var(--font); color: #2b2a33; background: #ffd35a; border: 2px solid #2b2a33; border-radius: 999px;
+    padding: 12px 22px; cursor: pointer; box-shadow: 0 4px 0 #2b2a33; animation: pop .35s ease-out; }
+  #print-real[hidden] { display: none; }
+  #print-real:active { transform: translateX(-50%) translateY(2px); box-shadow: 0 2px 0 #2b2a33; }
+  @keyframes pop { from { transform: translateX(-50%) scale(0.7); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+  #toast { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); background: var(--card); border: 1px solid var(--line);
+    border-radius: 999px; padding: 9px 16px; font-weight: 600; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  @media (pointer: coarse) { #print-real { bottom: calc(160px + env(safe-area-inset-bottom, 0px)); } }
   body.dusk { --card: rgba(36, 34, 64, 0.72); --ink: #f6f1ff; --line: rgba(255, 255, 255, 0.14); }
   @media (max-width: 520px) { .hint { display: none !important; } .badge span { display: none; } .hud.bottom { gap: 6px; } #time-toggle, .pill { font-size: 14px; padding: 8px 12px 8px 8px; } }
   .label { white-space: nowrap; }
@@ -63,10 +76,13 @@
   <div class="hud top">
     <div class="badge"><h1>Tiny Cars</h1><span>5 tiles · Meadow Road, Lighthouse Cove, Mountain Pass, Hilltop Raceway</span></div>
   </div>
+  <button id="skip-intro" class="pill" type="button" title="Skip the intro (Space)">Skip ›</button>
+  <button id="print-real" type="button" hidden>🖨️ Print it for real</button>
+  <div id="toast" role="status" aria-live="polite"></div>
   <div class="hud bottom">
     <button id="time-toggle" type="button" aria-pressed="false" title="Switch between day and dusk (N)"><span class="orb" aria-hidden="true"></span><span class="label">Day</span></button>
     <button id="ink-toggle" class="pill" type="button" aria-pressed="true" title="Show or hide the cartoon outlines (O)"><span class="ink" aria-hidden="true"></span><span class="label">Outlines on</span></button>
-    <button id="drive-toggle" class="pill drive" type="button" aria-pressed="false" title="Drive the orange car (C)"><span class="wheel" aria-hidden="true"></span><span class="label">Drive</span></button>
+    <button id="drive-toggle" class="pill drive" type="button" aria-pressed="false" title="Test drive: print the car and drive it on the desk (C)"><span class="wheel" aria-hidden="true"></span><span class="label">Drive</span></button>
     <button id="desk-toggle" class="pill" type="button" title="Look at the desk area"><span class="pen" aria-hidden="true"></span><span class="label">Desk</span></button>
     <span class="hint look-hint">Drag to look around · scroll or pinch to zoom</span>
     <span class="hint drive-hint">WASD or arrows to drive · Space to brake · R to reset · Esc to stop</span>

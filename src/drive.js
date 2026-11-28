@@ -8,66 +8,95 @@ import { mountainBlocks } from './mountain.js';
 
 const MAX = 11, REVERSE = 4.5, ACCEL = 9, BRAKE = 18, DRAG = 2.2, STEER = 2.3, CAR_R = 0.75;
 
-export function createDrive({ car, camera, controls, footprints }) {
-  const keys = new Set();
-  const touch = { left: false, right: false, gas: false, brake: false };
-  const state = { on: false, speed: 0, yaw: car.rotation.y, steer: 0 };
-  const fwd = new THREE.Vector3();
-  const look = new THREE.Vector3();
-  const front = car.wheels.filter((w) => w.position.x > 0);
-  car.rotation.order = 'YXZ'; // so rotation.y is always the heading
-
+// A "world" tells drive mode where the ground is and what's in the way.
+// The board world is the diorama; the desk has its own (desk.js).
+export function boardWorld(footprints) {
   // the car has to stay on the board: every side of it must be over a tile
   const onLand = (x, z) => {
     const m = CAR_R + 0.2;
     return [[m, 0], [-m, 0], [0, m], [0, -m]].every(([dx, dz]) =>
       tileAt(Math.round((x + dx) / SIZE) * SIZE, Math.round((z + dz) / SIZE) * SIZE));
   };
+  return {
+    ground: heightAt,
+    blocked(x, z) {
+      if (!onLand(x, z)) return true;
+      if (Math.hypot(x - pond.x, z - pond.z) < pond.r + 0.5) return true;
+      if (seaDist(x, z) < sea.r + 3 && heightAt(x, z) < sea.level + 0.15) return true;
+      if (mountainBlocks(x, z, CAR_R * 0.6)) return true;
+      for (const [tx, tz, tr] of footprints) {
+        const dx = x - tx, dz = z - tz, r = tr * 0.8 + CAR_R * 0.7;
+        if (dx * dx + dz * dz < r * r) return true;
+      }
+      return false;
+    },
+    offRoad: (x, z) => nearestRoad(x, z).d > 1.3,
+    nearest(x, z) {
+      const { p } = nearestRoad(x, z);
+      return { x: p.x, z: p.z, yaw: Math.atan2(-p.tz, p.tx) };
+    },
+  };
+}
+
+export function createDrive({ car, camera, controls, world: startWorld }) {
+  const keys = new Set();
+  const touch = { left: false, right: false, gas: false, brake: false };
+  const state = { on: false, speed: 0, yaw: car.rotation.y, steer: 0, world: startWorld };
+  const fwd = new THREE.Vector3();
+  const look = new THREE.Vector3();
+  const front = car.wheels.filter((w) => w.position.x > 0);
+  car.rotation.order = 'YXZ'; // so rotation.y is always the heading
+
+  // a spot is blocked if the world says so, or if the ground under the car would jump up or
+  // down too much (a step, a table edge, the side of a ramp or a bridge)
   const blocked = (x, z) => {
-    if (!onLand(x, z)) return true;
-    if (Math.hypot(x - pond.x, z - pond.z) < pond.r + 0.5) return true;
-    if (seaDist(x, z) < sea.r + 3 && heightAt(x, z) < sea.level + 0.15) return true;
-    if (mountainBlocks(x, z, CAR_R * 0.6)) return true;
-    for (const [tx, tz, tr] of footprints) {
-      const dx = x - tx, dz = z - tz, r = tr * 0.8 + CAR_R * 0.7;
-      if (dx * dx + dz * dz < r * r) return true;
+    const w = state.world;
+    if (w.blocked(x, z)) return true;
+    const here = w.ground(car.position.x, car.position.z);
+    for (const [dx, dz] of [[0, 0], [0.55, 0], [-0.55, 0], [0, 0.55], [0, -0.55]]) {
+      if (Math.abs(w.ground(x + dx, z + dz) - here) > 0.45) return true;
     }
     return false;
   };
 
   function place() {
     const { x, z } = car.position;
-    const y = heightAt(x, z);
-
+    const g = state.world.ground;
+    const y = g(x, z);
     // tilt with the slope: pitch from the ground in front and behind, roll from the sides
     const c = Math.cos(state.yaw), s = -Math.sin(state.yaw);
-    const yf = heightAt(x + c * 0.7, z + s * 0.7), yb = heightAt(x - c * 0.7, z - s * 0.7);
-    const yl = heightAt(x + s * 0.5, z - c * 0.5), yr = heightAt(x - s * 0.5, z + c * 0.5);
+    const yf = g(x + c * 0.7, z + s * 0.7), yb = g(x - c * 0.7, z - s * 0.7);
+    const yl = g(x + s * 0.5, z - c * 0.5), yr = g(x - s * 0.5, z + c * 0.5);
     car.rotation.set(Math.atan2(yl - yr, 1.0), state.yaw, Math.atan2(yf - yb, 1.4));
     car.position.y = y + 0.04;
   }
 
   function reset() {
-    const { p } = nearestRoad(car.position.x, car.position.z);
-    car.position.set(p.x, p.y, p.z);
-    state.yaw = Math.atan2(-p.tz, p.tx);
+    const p = state.world.nearest(car.position.x, car.position.z);
+    car.position.set(p.x, 0, p.z);
+    state.yaw = p.yaw;
     state.speed = 0;
     place();
   }
 
-  function setOn(on) {
+  // keepCamera: the camera is already where it should be (after the printer intro)
+  function setOn(on, { world, keepCamera = false } = {}) {
+    if (world) state.world = world;
     state.on = on;
     state.yaw = car.rotation.y;
     state.speed = 0;
+    state.steer = 0;
     document.body.classList.toggle('driving', on);
     if (on) {
       controls.autoRotate = false;
-      // jump in close behind the car, keeping roughly the current viewing direction
-      const off = camera.position.clone().sub(controls.target).setLength(17);
-      off.y = Math.max(off.y, 8);
-      off.setLength(17);
-      controls.target.copy(car.position);
-      camera.position.copy(car.position).add(off);
+      if (!keepCamera) {
+        // jump in close behind the car, keeping roughly the current viewing direction
+        const off = camera.position.clone().sub(controls.target).setLength(17);
+        off.y = Math.max(off.y, 8);
+        off.setLength(17);
+        controls.target.copy(car.position);
+        camera.position.copy(car.position).add(off);
+      }
       controls.minDistance = 7;
     } else {
       controls.minDistance = 14;
@@ -76,8 +105,6 @@ export function createDrive({ car, camera, controls, footprints }) {
 
   const k = (...names) => names.some((n) => keys.has(n));
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'c' || e.key === 'C' || (e.key === 'Enter' && !state.on)) { setOn(!state.on); e.preventDefault(); return; }
-    if (e.key === 'Escape' && state.on) { setOn(false); return; }
     if (!state.on) return;
     if (e.key === 'r' || e.key === 'R') reset();
     keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
@@ -111,7 +138,7 @@ export function createDrive({ car, camera, controls, footprints }) {
     else v -= Math.sign(v) * Math.min(Math.abs(v), DRAG * dt);
     if (hand) v -= Math.sign(v) * Math.min(Math.abs(v), BRAKE * 0.8 * dt);
     // a bit slower on grass than on the road
-    const offRoad = nearestRoad(car.position.x, car.position.z).d > 1.3;
+    const offRoad = state.world.offRoad(car.position.x, car.position.z);
     const top = offRoad ? MAX * 0.6 : MAX;
     if (v > top) v = Math.max(top, v - BRAKE * 0.5 * dt);
     v = Math.max(-REVERSE, v);
@@ -145,5 +172,5 @@ export function createDrive({ car, camera, controls, footprints }) {
     camera.position.add(delta);
   }
 
-  return { update, setOn, get on() { return state.on; } };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; } };
 }

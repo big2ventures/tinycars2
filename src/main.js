@@ -10,8 +10,9 @@ import { buildMeadow, buildClouds, glow } from './props.js';
 import { buildCove } from './cove.js';
 import { buildRaceway } from './raceway.js';
 import { buildMountain } from './mountain.js';
-import { buildDesk, DESK } from './desk.js';
-import { createDrive } from './drive.js';
+import { buildDesk, DESK, PRINTER, PAPER } from './desk.js';
+import { makePrinter, createIntro } from './printer.js';
+import { createDrive, boardWorld } from './drive.js';
 import { P } from './palette.js';
 import { createOutline } from './outline.js';
 
@@ -23,6 +24,7 @@ renderer.setSize(app.clientWidth, app.clientHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.localClippingEnabled = true; // for printing the car layer by layer
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -93,7 +95,19 @@ const car = makeCar();
   car.userData.baseY = car.position.y;
 }
 scene.add(car);
-const drive = createDrive({ car, camera, controls, footprints: tiles.flatMap((t) => t.taken) });
+// the board can be driven too, once the toy track joins it to the desk
+const board = boardWorld(tiles.flatMap((t) => t.taken));
+const drive = createDrive({ car, camera, controls, world: board });
+
+// the desk's 3D printer prints the car at the start of every test drive
+const printer = makePrinter();
+printer.group.position.set(PRINTER.x, PAPER.y, PRINTER.z);
+desk.group.add(printer.group);
+const intro = createIntro({
+  printer, car, camera, controls,
+  onDone: () => { drive.setOn(true, { world: desk.world, keepCamera: true }); bayArmed = false; driveLabel(); },
+});
+let bayArmed = false;
 const carBeam = new THREE.SpotLight(P.headlight, 0, 9, 0.5, 0.6, 1.2);
 carBeam.position.set(1.1, 0.5, 0);
 carBeam.target.position.set(5, -0.4, 0);
@@ -184,8 +198,41 @@ const driveLabel = () => {
   driveBtn.querySelector('.label').textContent = drive.on ? 'Stop driving' : 'Drive';
   if (!drive.on) car.userData.baseY = car.position.y;
 };
-driveBtn.addEventListener('click', () => { drive.setOn(!drive.on); driveLabel(); driveBtn.blur(); });
-window.addEventListener('keydown', (e) => { if (['c', 'C', 'Enter', 'Escape'].includes(e.key)) driveLabel(); });
+function toggleDrive() {
+  if (intro.playing) { intro.skip(); return; }
+  if (drive.on) drive.setOn(false);
+  else {
+    fly = null;
+    atDesk = true;
+    deskBtn.querySelector('.label').textContent = 'Board';
+    intro.play();
+  }
+  driveLabel();
+}
+driveBtn.addEventListener('click', () => { toggleDrive(); driveBtn.blur(); });
+window.addEventListener('keydown', (e) => {
+  if (intro.playing && [' ', 'Escape', 'Enter'].includes(e.key)) { intro.skip(); e.preventDefault(); return; }
+  if (e.key === 'c' || e.key === 'C' || (e.key === 'Enter' && !drive.on)) { toggleDrive(); e.preventDefault(); }
+  else if (e.key === 'Escape' && drive.on) { drive.setOn(false); driveLabel(); }
+});
+document.getElementById('skip-intro').addEventListener('click', () => intro.skip());
+
+// "Print it for real" shows when you park back in the bay in front of the printer
+const printBtn = document.getElementById('print-real');
+const toast = document.getElementById('toast');
+printBtn.addEventListener('click', () => {
+  console.log('[Tiny Cars] "Print it for real" clicked. The shop is not built yet.', { car: 'orange' });
+  toast.textContent = 'The shop is coming soon!';
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2200);
+  printBtn.blur();
+});
+function bayCheck() {
+  const inBay = drive.on && desk.world.inBay(car.position.x, car.position.z);
+  if (drive.on && !inBay) bayArmed = true; // only after you've driven off once
+  printBtn.hidden = !(inBay && bayArmed && Math.abs(drive.speed) < 2.5);
+}
+
 // jump the camera between the diorama and the desk
 const deskBtn = document.getElementById('desk-toggle');
 let atDesk = false;
@@ -195,6 +242,7 @@ const views = {
 };
 let fly = null;
 deskBtn.addEventListener('click', () => {
+  if (intro.playing) return;
   if (drive.on) { drive.setOn(false); driveLabel(); }
   atDesk = !atDesk;
   const v = views[atDesk ? 'desk' : 'board'];
@@ -233,7 +281,9 @@ function frame() {
     if (water) water.material.opacity = 0.8 + Math.sin(t * 1.3) * 0.03;
     ticks.forEach((f) => f(t));
   }
+  intro.update(Math.max(dt, 1 / 60));
   drive.update(dt);
+  bayCheck();
   flyStep(Math.max(dt, 1 / 60));
   controls.update();
   outline.renderNormals();
@@ -257,4 +307,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk };
