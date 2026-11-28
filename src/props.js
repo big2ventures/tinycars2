@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
 import { glow } from './glow.js';
-import { TILES, HALF, ROAD_W, pond, nearestRoad, heightAt, beside, roadAt, WORLD } from './terrain.js';
+import { TILES, HALF, ROAD_W, pond, nearestRoad, heightAt, beside, roadAt, road } from './terrain.js';
 
 export { glow };
 
@@ -43,9 +43,9 @@ export const settle = (x, z, r) =>
   Math.min(heightAt(x - r, z - r), heightAt(x + r, z - r), heightAt(x - r, z + r), heightAt(x + r, z + r), heightAt(x, z)) - 0.05;
 
 // push a spot away from the road until its whole footprint is clear of every part of the road
-export const clearOfRoad = (i, side, off, r) => {
-  let at = beside(i, side, off);
-  for (let k = 0; k < 20 && nearestRoad(at.x, at.z).d < ROAD_W / 2 + r + 0.4; k++) at = beside(i, side, (off += 0.3));
+export const clearOfRoad = (i, side, off, r, rd = road) => {
+  let at = beside(i, side, off, rd);
+  for (let k = 0; k < 20 && nearestRoad(at.x, at.z).d < ROAD_W / 2 + r + 0.4; k++) at = beside(i, side, (off += 0.3), rd);
   return at;
 };
 
@@ -92,7 +92,7 @@ export function scatterTrees(ctx, tile, count, { ok = () => true, pineOdds = 0.3
   while (planted < count && tries < 3000) {
     tries++;
     const x = tile.cx + (rand() * 2 - 1) * (HALF - 0.8);
-    const z = (rand() * 2 - 1) * (HALF - 0.8);
+    const z = tile.cz + (rand() * 2 - 1) * (HALF - 0.8);
     if (nearestRoad(x, z).d < ROAD_W / 2 + 1.1 || !ctx.free(x, z, 0.6)) continue;
     const y = heightAt(x, z);
     if (!ok(x, z, y)) continue;
@@ -120,7 +120,7 @@ const petal = new THREE.IcosahedronGeometry(0.075, 0);
 export function scatterFlowers(ctx, tile, clusters, ok = () => true) {
   const { rand } = ctx;
   for (let k = 0; k < clusters; k++) {
-    const cx = tile.cx + (rand() * 2 - 1) * (HALF - 1), cz = (rand() * 2 - 1) * (HALF - 1);
+    const cx = tile.cx + (rand() * 2 - 1) * (HALF - 1), cz = tile.cz + (rand() * 2 - 1) * (HALF - 1);
     if (nearestRoad(cx, cz).d < ROAD_W / 2 + 0.7 || !ok(cx, cz, heightAt(cx, cz))) continue;
     const m = ctx.pick(flowerMats);
     for (let f = 0; f < 5; f++) {
@@ -241,9 +241,9 @@ function streetLamp() {
 }
 
 // Street lamps at fractions of a tile's road, alternating sides
-export function lampsAlong(ctx, tileIx, ts) {
+export function lampsAlong(ctx, tileIx, ts, rd = road) {
   ts.forEach((t, k) => {
-    const at = beside(roadAt(tileIx, t), k % 2 ? 1 : -1, ROAD_W / 2 + 0.5);
+    const at = beside(roadAt(tileIx, t, rd), k % 2 ? 1 : -1, rd.width / 2 + 0.5, rd);
     at.yaw += Math.PI; // arm reaches over the road
     const lamp = ctx.place(streetLamp(), at, 0.4);
     ctx.lights.push(lamp.userData.light);
@@ -288,7 +288,7 @@ export function buildMeadow() {
       z = pond.z + Math.sin(a) * (pond.r + 0.5);
     } else {
       x = tile.cx + (ctx.rand() * 2 - 1) * (HALF - 0.6);
-      z = (ctx.rand() * 2 - 1) * (HALF - 0.6);
+      z = tile.cz + (ctx.rand() * 2 - 1) * (HALF - 0.6);
       if (nearestRoad(x, z).d < ROAD_W / 2 + 0.6) continue;
     }
     rock(ctx, x, z, 0.18 + ctx.rand() * 0.32);
@@ -303,9 +303,12 @@ export function buildClouds() {
   const rand = rng(5);
   const group = new THREE.Group();
   const m = mat(P.cloud, { roughness: 1, emissive: P.cloud, emissiveIntensity: 0.35 });
-  const span = WORLD.maxX - WORLD.minX;
-  const spots = [[0.08, 11, -4], [0.36, 12, 6], [0.5, 10.5, -7], [0.22, 12.5, 9], [0.7, 11.5, 3], [0.9, 12, -6]];
-  spots.forEach(([fx, y, z], idx) => {
+  // one or two clouds over each tile, at different heights
+  const spots = TILES.flatMap((t, i) => [
+    [t.cx - 6 + i * 3, 11 + (i % 2), t.cz - 4],
+    [t.cx + 5, 12.2 - (i % 2), t.cz + 6 - i * 2],
+  ]);
+  spots.forEach(([x, y, z], idx) => {
     const c = new THREE.Group();
     const n = 3 + (idx % 2);
     for (let k = 0; k < n; k++) {
@@ -315,7 +318,7 @@ export function buildClouds() {
       puff.castShadow = true;
       c.add(puff);
     }
-    c.position.set(WORLD.minX + fx * span, y, z);
+    c.position.set(x, y, z);
     c.userData.base = c.position.clone();
     c.userData.phase = idx * 1.7;
     group.add(c);

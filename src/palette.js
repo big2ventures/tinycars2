@@ -11,6 +11,7 @@ export const P = {
   plinth: '#5e4334',
 
   road: '#6a6e7c',
+  track: '#5d6170',
   roadLine: '#fbefd3',
 
   water: '#6fd3d8',
@@ -67,4 +68,14 @@ export const P = {
   iceCreamVan: '#f7b2cb',
   cone: '#e9b46a',
   scoop: '#fff6ea',
+
+  // Hilltop Raceway
+  curbRed: '#e4503f',
+  curbWhite: '#fbf4e6',
+  checker: '#2b2a33',
+  raceCar: '#3d8fe0',
+  stand: '#c9cbd6',
+  seat: ['#e45a4c', '#ffd35a', '#3fb5a6', '#8b70d9'],
+  garage: '#f6e7cc',
+  trophy: '#f2c14e',
 };

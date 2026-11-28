@@ -9,12 +9,20 @@ export const BASE_Y = -2.4;
 export const ROAD_W = 2.4;
 const SEGMENTS = 72;
 
+// Tiles sit on a grid. cx/cz are tile centres.
 export const TILES = [
-  { ix: 0, cx: 0, name: 'Meadow Road' },
-  { ix: 1, cx: 24, name: 'Lighthouse Cove' },
+  { ix: 0, cx: 0, cz: 0, name: 'Meadow Road' },
+  { ix: 1, cx: 24, cz: 0, name: 'Lighthouse Cove' },
+  { ix: 2, cx: 24, cz: -24, name: 'Hilltop Raceway' },
 ];
-export const WORLD = { minX: -HALF, maxX: TILES.at(-1).cx + HALF, minZ: -HALF, maxZ: HALF };
+const tileAt = (cx, cz) => TILES.find((t) => t.cx === cx && t.cz === cz);
+export const inTile = (tile, x, z) => Math.abs(x - tile.cx) <= HALF && Math.abs(z - tile.cz) <= HALF;
+export const WORLD = {
+  minX: Math.min(...TILES.map((t) => t.cx)) - HALF, maxX: Math.max(...TILES.map((t) => t.cx)) + HALF,
+  minZ: Math.min(...TILES.map((t) => t.cz)) - HALF, maxZ: Math.max(...TILES.map((t) => t.cz)) + HALF,
+};
 export const CENTER_X = (WORLD.minX + WORLD.maxX) / 2;
+export const CENTER_Z = (WORLD.minZ + WORLD.maxZ) / 2;
 
 const hills = [
   // tile 1: Meadow Road
@@ -28,6 +36,11 @@ const hills = [
   { x: 19.5, z: -8.2, h: 2.6, r: 3.8 },
   { x: 16.5, z: 8.4, h: 1.7, r: 3.0 },
   { x: 32.5, z: -9.0, h: 1.9, r: 3.0 },
+  // tile 3: Hilltop Raceway (hills round the edges, a flat bowl for the track)
+  { x: 15.5, z: -31.5, h: 2.6, r: 3.5 },
+  { x: 33.6, z: -16.2, h: 2.1, r: 2.8 },
+  { x: 14.6, z: -14.8, h: 1.7, r: 2.6 },
+  { x: 32.8, z: -34.2, h: 1.4, r: 2.4 },
 ];
 export const pond = { x: -6.2, z: -5.6, r: 2.6 };
 export const sea = { x: 38, z: 6, r: 13, level: -0.35, tile: 1 };
@@ -58,51 +71,67 @@ function rawHeight(x, z) {
   return h;
 }
 
-// --- Road -------------------------------------------------------------
-const curve = new THREE.CatmullRomCurve3(
-  [
-    // tile 1
-    [-12, 3.5], [-8.5, 3.6], [-4.5, 1.6], [-0.5, -1.6], [3.5, -2.4], [7, -0.4], [9.6, 1.2], [12, 1.2],
-    // tile 2: along the cove, then out of the south edge towards the next tile
-    [15.5, 1.4], [19.2, -0.2], [22.2, -3.4], [24.6, -7.2], [26, -12],
-  ].map(([x, z]) => new THREE.Vector3(x, 0, z)),
-  false,
-  'centripetal'
-);
-const N = Math.round(curve.getLength() / 0.104);
-export const road = curve.getSpacedPoints(N).map((p) => ({ x: p.x, z: p.z, y: rawHeight(p.x, p.z) }));
-{
-  const ys = road.map((p) => p.y);
-  road.forEach((p, i) => {
-    let s = 0, c = 0;
-    for (let k = -14; k <= 14; k++) {
-      s += ys[Math.min(N, Math.max(0, i + k))];
-      c++;
-    }
-    p.y = Math.max(0.05, s / c);
+// --- Roads -------------------------------------------------------------
+// Each road is a list of samples about 0.1 apart with height, tangent and left normal.
+function makeRoad(points, { closed = false, width = ROAD_W, name } = {}) {
+  const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)), closed, 'centripetal');
+  const n = Math.round(curve.getLength() / 0.104);
+  const pts = (closed ? curve.getSpacedPoints(n).slice(0, -1) : curve.getSpacedPoints(n)).map((p) => ({ x: p.x, z: p.z, y: rawHeight(p.x, p.z) }));
+  const last = pts.length - 1;
+  const at = (i) => (closed ? pts[(i + pts.length) % pts.length] : pts[Math.min(last, Math.max(0, i))]);
+  // smooth the height profile so it rolls gently instead of following every bump
+  const ys = pts.map((p) => p.y);
+  pts.forEach((p, i) => {
+    let s = 0;
+    for (let k = -14; k <= 14; k++) s += closed ? ys[(i + k + ys.length) % ys.length] : ys[Math.min(last, Math.max(0, i + k))];
+    p.y = Math.max(0.05, s / 29);
   });
-  road.forEach((p, i) => {
-    const a = road[Math.max(0, i - 1)], b = road[Math.min(N, i + 1)];
+  pts.forEach((p, i) => {
+    const a = at(i - 1), b = at(i + 1);
     const tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz);
     p.tx = tx / l; p.tz = tz / l;
     p.nx = -p.tz; p.nz = p.tx; // left-hand normal
   });
+  pts.closed = closed;
+  pts.width = width;
+  pts.name = name;
+  return pts;
 }
 
-// Road sample index at a fraction t (0..1) of the stretch of road inside a tile
-export function roadAt(tileIx, t) {
-  const cx = TILES[tileIx].cx;
-  const idx = road.map((p, i) => (p.x >= cx - HALF && p.x <= cx + HALF ? i : -1)).filter((i) => i >= 0);
+// The main road: meadow -> along the cove -> south through the raceway -> out of its west edge
+export const road = makeRoad([
+  [-12, 3.5], [-8.5, 3.6], [-4.5, 1.6], [-0.5, -1.6], [3.5, -2.4], [7, -0.4], [9.6, 1.2], [12, 1.2],
+  [15.5, 1.4], [19.2, -0.2], [22.2, -3.4], [24.6, -7.2], [26, -12],
+  [25.6, -15.6], [22.8, -19.2], [18.6, -21.6], [15, -22.6], [12, -23],
+], { name: 'main' });
+// A wiggly little race track in the raceway's bowl (ref 29), and a short spur road into it
+export const track = makeRoad([
+  [21.6, -27.2], [23.6, -25.0], [28.6, -25.3], [32.6, -25.2], [33.6, -28.4],
+  [31.6, -32.4], [27.4, -31.0], [23.4, -33.0], [21.2, -30.6],
+], { closed: true, width: 2.9, name: 'track' });
+export const spur = makeRoad([[23.9, -17.9], [24.3, -21.2], [25.6, -25.25]], { name: 'spur' });
+export const roads = [road, track, spur];
+
+// Road sample index at a fraction t (0..1) of the stretch of a road inside a tile
+export function roadAt(tileIx, t, r = road) {
+  const tile = TILES[tileIx];
+  const idx = r.map((p, i) => (inTile(tile, p.x, p.z) ? i : -1)).filter((i) => i >= 0);
   return idx[Math.round(t * (idx.length - 1))];
 }
 
+// Distance from a point to the nearest road edge-adjusted centreline (as if every road were ROAD_W wide)
 export function nearestRoad(x, z) {
-  let best = Infinity, bi = 0;
-  for (let i = 0; i < road.length; i++) {
-    const d = (road[i].x - x) ** 2 + (road[i].z - z) ** 2;
-    if (d < best) { best = d; bi = i; }
+  let best = Infinity, bp = road[0], br = road, bi = 0;
+  for (const r of roads) {
+    let m = Infinity, mi = 0;
+    for (let i = 0; i < r.length; i++) {
+      const dx = r[i].x - x, dz = r[i].z - z, d2 = dx * dx + dz * dz;
+      if (d2 < m) { m = d2; mi = i; }
+    }
+    const d = Math.sqrt(m) - (r.width - ROAD_W) / 2;
+    if (d < best) { best = d; bp = r[mi]; br = r; bi = mi; }
   }
-  return { d: Math.sqrt(best), i: bi, p: road[bi] };
+  return { d: Math.max(0, best), i: bi, p: bp, road: br };
 }
 
 export function heightAt(x, z) {
@@ -112,9 +141,9 @@ export function heightAt(x, z) {
   return p.y * (1 - t) + raw * t;
 }
 
-// Place something beside the road: sample index, side (+1 left / -1 right), distance from centre.
-export function beside(i, side, offset) {
-  const p = road[i];
+// Place something beside a road: sample index, side (+1 left / -1 right), distance from centre.
+export function beside(i, side, offset, r = road) {
+  const p = r[i];
   const x = p.x + p.nx * side * offset;
   const z = p.z + p.nz * side * offset;
   const yaw = Math.atan2(-p.nx * side, -p.nz * side); // face the road
@@ -176,7 +205,7 @@ function buildTile(tile) {
   const group = new THREE.Group();
   let geo = new THREE.PlaneGeometry(SIZE, SIZE, SEGMENTS, SEGMENTS);
   geo.rotateX(-Math.PI / 2);
-  geo.translate(tile.cx, 0, 0);
+  geo.translate(tile.cx, 0, tile.cz);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setY(i, heightAt(pos.getX(i), pos.getZ(i)));
   geo = geo.toNonIndexed();
@@ -189,10 +218,11 @@ function buildTile(tile) {
   group.add(buildSkirt(tile));
 
   // Wooden plinth: flush with neighbours, with a thin seam so you can see where tiles meet
-  const first = tile.ix === 0, last = tile.ix === TILES.length - 1;
-  const x0 = tile.cx - HALF - (first ? 0.45 : -0.03), x1 = tile.cx + HALF + (last ? 0.45 : -0.03);
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.6, SIZE + 0.9), flat(P.plinth));
-  plinth.position.set((x0 + x1) / 2, BASE_Y - 0.3, 0);
+  const pad = (dx, dz) => (tileAt(tile.cx + dx, tile.cz + dz) ? -0.03 : 0.45);
+  const x0 = tile.cx - HALF - pad(-SIZE, 0), x1 = tile.cx + HALF + pad(SIZE, 0);
+  const z0 = tile.cz - HALF - pad(0, -SIZE), z1 = tile.cz + HALF + pad(0, SIZE);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.6, z1 - z0), flat(P.plinth));
+  plinth.position.set((x0 + x1) / 2, BASE_Y - 0.3, (z0 + z1) / 2);
   plinth.receiveShadow = true;
   group.add(plinth);
 
@@ -204,14 +234,13 @@ function buildSkirt(tile) {
   const verts = [], cols = [];
   const cSoil = new THREE.Color(P.soil), cDark = new THREE.Color(P.soilDark), cRoad = new THREE.Color(P.road);
   const top = new THREE.Color();
-  const x0 = tile.cx - HALF, x1 = tile.cx + HALF;
+  const x0 = tile.cx - HALF, x1 = tile.cx + HALF, z0 = tile.cz - HALF, z1 = tile.cz + HALF;
   // only the outside edges of the world get soil sides; shared edges are hidden inside the ground
-  const edges = [
-    (t) => [x0 + t * SIZE, HALF],
-    (t) => [x0 + t * SIZE, -HALF],
-  ];
-  if (tile.ix === 0) edges.push((t) => [x0, -HALF + t * SIZE]);
-  if (tile.ix === TILES.length - 1) edges.push((t) => [x1, HALF - t * SIZE]);
+  const edges = [];
+  if (!tileAt(tile.cx, tile.cz + SIZE)) edges.push((t) => [x0 + t * SIZE, z1]);
+  if (!tileAt(tile.cx, tile.cz - SIZE)) edges.push((t) => [x0 + t * SIZE, z0]);
+  if (!tileAt(tile.cx - SIZE, tile.cz)) edges.push((t) => [x0, z0 + t * SIZE]);
+  if (!tileAt(tile.cx + SIZE, tile.cz)) edges.push((t) => [x1, z0 + t * SIZE]);
   const quad = (a, b, ya0, ya1, yb0, yb1, col) => {
     verts.push(a[0], ya0, a[1], b[0], yb0, b[1], b[0], yb1, b[1]);
     verts.push(a[0], ya0, a[1], b[0], yb1, b[1], a[0], ya1, a[1]);
@@ -248,40 +277,44 @@ function buildSea(tile) {
     new THREE.BoxGeometry(SIZE - 0.06, h, SIZE - 0.06),
     flat(P.sea, { transparent: true, opacity: 0.74, roughness: 0.2 })
   );
-  water.position.set(tile.cx, BASE_Y + 0.02 + h / 2, 0);
+  water.position.set(tile.cx, BASE_Y + 0.02 + h / 2, tile.cz);
   water.name = 'sea';
   water.receiveShadow = true;
   return water;
 }
 
-function ribbon(halfW, lift, from = 0, to = road.length - 1) {
+// A strip along a road between two sideways offsets (a < b), lifted a little above the ground
+export function band(r, a, b, lift, from = 0, to = r.length - 1) {
   const v = [];
-  for (let i = from; i < to; i++) {
-    const a = road[i], b = road[i + 1];
-    const al = [a.x + a.nx * halfW, a.y + lift, a.z + a.nz * halfW], ar = [a.x - a.nx * halfW, a.y + lift, a.z - a.nz * halfW];
-    const bl = [b.x + b.nx * halfW, b.y + lift, b.z + b.nz * halfW], br = [b.x - b.nx * halfW, b.y + lift, b.z - b.nz * halfW];
-    v.push(...al, ...ar, ...br, ...al, ...br, ...bl);
+  const n = r.length;
+  for (let i = from; i < to + (r.closed && to === n - 1 ? 1 : 0); i++) {
+    const p = r[i % n], q = r[(i + 1) % n];
+    const pa = [p.x + p.nx * a, p.y + lift, p.z + p.nz * a], pb = [p.x + p.nx * b, p.y + lift, p.z + p.nz * b];
+    const qa = [q.x + q.nx * a, q.y + lift, q.z + q.nz * a], qb = [q.x + q.nx * b, q.y + lift, q.z + q.nz * b];
+    v.push(...pb, ...pa, ...qa, ...pb, ...qa, ...qb);
   }
   return v;
 }
 
+export function stripMesh(verts, color, extra = {}) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, flat(color, { side: THREE.DoubleSide, ...extra }));
+  m.receiveShadow = true;
+  return m;
+}
+
 function buildRoad() {
   const group = new THREE.Group();
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(ribbon(ROAD_W / 2, 0.04), 3));
-  g.computeVertexNormals();
-  const surface = new THREE.Mesh(g, flat(P.road, { roughness: 0.85, side: THREE.DoubleSide }));
-  surface.receiveShadow = true;
-  group.add(surface);
-
-  const dashes = [];
-  for (let i = 4; i < road.length - 6; i += 9) dashes.push(...ribbon(0.07, 0.06, i, i + 4));
-  const dg = new THREE.BufferGeometry();
-  dg.setAttribute('position', new THREE.Float32BufferAttribute(dashes, 3));
-  dg.computeVertexNormals();
-  const line = new THREE.Mesh(dg, flat(P.roadLine, { side: THREE.DoubleSide }));
-  line.receiveShadow = true;
-  group.add(line);
+  for (const r of roads) {
+    const hw = r.width / 2;
+    group.add(stripMesh(band(r, -hw, hw, r.name === 'spur' ? 0.035 : 0.04), r.name === 'track' ? P.track : P.road, { roughness: 0.85 }));
+    if (r.name === 'track') continue; // the track gets curbs instead of a centre line (raceway.js)
+    const dashes = [];
+    for (let i = 4; i < r.length - 6; i += 9) dashes.push(...band(r, -0.07, 0.07, 0.06, i, i + 4));
+    group.add(stripMesh(dashes, P.roadLine));
+  }
   return group;
 }
 

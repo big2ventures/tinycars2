@@ -101,8 +101,8 @@ export function createOutline(renderer, scene, camera) {
     const s = renderer.getDrawingBufferSize(new THREE.Vector2());
     target.setSize(s.x, s.y);
     pass.uniforms.resolution.value.copy(s);
-    // about 1.7 CSS pixels each side of an edge, at any screen density
-    pass.uniforms.thickness.value = 1.7 * renderer.getPixelRatio();
+    // about 0.9 CSS pixels each side of an edge, at any screen density
+    pass.uniforms.thickness.value = 0.9 * renderer.getPixelRatio();
   }
   setSize();
 
