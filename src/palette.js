@@ -48,4 +48,23 @@ export const P = {
   lampGlow: '#ffc56e',
 
   cloud: '#ffffff',
+
+  // Lighthouse Cove
+  beach: '#f2dca4',
+  sea: '#3fbcd0',
+  seabed: '#d8c28c',
+  seaRock: '#9c9a98',
+  lighthouseRed: '#e4503f',
+  lighthouseWhite: '#fbf4e6',
+  lighthouseGlass: '#8fb8c8',
+  beam: '#fff1b0',
+  hut: ['#8fd9c9', '#ffb3c7', '#ffd35a'],
+  hutRoof: '#fff4dc',
+  plank: '#c99263',
+  boat: '#e45a4c',
+  umbrella: ['#e45a4c', '#3fb5a6', '#ffd35a'],
+  towel: ['#8b70d9', '#ff8fb1'],
+  iceCreamVan: '#f7b2cb',
+  cone: '#e9b46a',
+  scoop: '#fff6ea',
 };

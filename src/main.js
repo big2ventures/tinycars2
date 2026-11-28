@@ -4,9 +4,10 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { buildTerrain, road } from './terrain.js';
+import { buildTerrain, road, CENTER_X } from './terrain.js';
 import { makeCar } from './car.js';
-import { buildProps, buildClouds, glow } from './props.js';
+import { buildMeadow, buildClouds, glow } from './props.js';
+import { buildCove } from './cove.js';
 import { P } from './palette.js';
 import { createOutline } from './outline.js';
 
@@ -22,15 +23,15 @@ app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, app.clientWidth / app.clientHeight, 0.5, 300);
-camera.position.set(30, 24, 30);
+camera.position.set(CENTER_X + 40, 34, 44);
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 0.2, 0);
+controls.target.set(CENTER_X, 0.2, 0);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.enablePan = false;
 controls.minDistance = 14;
-controls.maxDistance = 75;
+controls.maxDistance = 110;
 controls.minPolarAngle = 0.25;
 controls.maxPolarAngle = 1.32; // never dip under the board
 controls.autoRotate = true;
@@ -52,15 +53,16 @@ function paintSky(top, bottom) {
   skyCtx.fillRect(0, 0, 2, 256);
   skyTex.needsUpdate = true;
 }
-scene.fog = new THREE.Fog(0xffffff, 55, 150);
+scene.fog = new THREE.Fog(0xffffff, 80, 220);
 
 // --- Lights ---------------------------------------------------------------
 const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 80 });
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 100 });
+sun.target.position.set(CENTER_X, 0, 0);
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
 sun.shadow.radius = 3;
@@ -68,16 +70,15 @@ scene.add(sun, sun.target);
 
 // --- World ------------------------------------------------------------------
 scene.add(buildTerrain());
-const { group: props, lights: lampLights } = buildProps();
-scene.add(props);
+// each tile adds its own props, lamp lights and little animations
+const tiles = [buildMeadow(), buildCove()];
+tiles.forEach((t) => scene.add(t.group));
+const lampLights = tiles.flatMap((t) => t.lights);
+const ticks = tiles.flatMap((t) => t.ticks);
 const clouds = buildClouds();
 scene.add(clouds);
 
-const carLights = {
-  head: new THREE.MeshStandardMaterial({ color: P.headlight, emissive: P.headlight, emissiveIntensity: 0, flatShading: true }),
-  tail: new THREE.MeshStandardMaterial({ color: P.taillight, emissive: P.taillight, emissiveIntensity: 0, flatShading: true }),
-};
-const car = makeCar({ lights: carLights });
+const car = makeCar();
 {
   const p = road[92];
   car.position.set(p.x, p.y + 0.04, p.z);
@@ -108,13 +109,13 @@ const presets = {
   day: {
     top: C('#86cdf0'), bottom: C('#ffe3c2'), fog: C('#ffe6cc'),
     hemiSky: C('#fff1dc'), hemiGround: C('#8db56c'), hemi: 1.45,
-    sunColor: C('#ffd9a8'), sun: 2.7, sunPos: new THREE.Vector3(14, 19, 9),
+    sunColor: C('#ffd9a8'), sun: 2.7, sunPos: new THREE.Vector3(20, 28, 13),
     lamp: 0, lampLight: 0, window: 0, car: 0, beam: 0, bloom: 0.12, exposure: 1.0,
   },
   dusk: {
     top: C('#2b2f6e'), bottom: C('#f39070'), fog: C('#b9728c'),
     hemiSky: C('#8479d0'), hemiGround: C('#3a3550'), hemi: 0.6,
-    sunColor: C('#ff8a5c'), sun: 0.85, sunPos: new THREE.Vector3(-18, 6, 7),
+    sunColor: C('#ff8a5c'), sun: 0.85, sunPos: new THREE.Vector3(-28, 9, 11),
     lamp: 3.2, lampLight: 9, window: 1.8, car: 2.5, beam: 14, bloom: 0.75, exposure: 1.05,
   },
 };
@@ -131,10 +132,14 @@ function applyTime(t) {
   sun.color.copy(tmp.sunColor);
   sun.intensity = lerp(a.sun, b.sun, t);
   sun.position.lerpVectors(a.sunPos, b.sunPos, t);
+  sun.position.x += CENTER_X;
   glow.lamp.emissiveIntensity = lerp(a.lamp, b.lamp, t);
   glow.window.emissiveIntensity = lerp(a.window, b.window, t);
-  carLights.head.emissiveIntensity = lerp(a.car, b.car, t);
-  carLights.tail.emissiveIntensity = lerp(a.car, b.car, t) * 0.8;
+  glow.head.emissiveIntensity = lerp(a.car, b.car, t);
+  glow.tail.emissiveIntensity = lerp(a.car, b.car, t) * 0.8;
+  glow.lighthouse.emissiveIntensity = lerp(a.lamp, b.lamp, t) * 1.2;
+  glow.beam.opacity = lerp(0, 0.22, t);
+  glow.beam.visible = t > 0.02;
   carBeam.intensity = lerp(a.beam, b.beam, t);
   lampLights.forEach((l) => (l.intensity = lerp(a.lampLight, b.lampLight, t)));
   bloom.strength = lerp(a.bloom, b.bloom, t);
@@ -185,6 +190,7 @@ function frame() {
     });
     car.position.y = car.userData.baseY + Math.abs(Math.sin(t * 9)) * 0.012; // idling engine wobble
     if (water) water.material.opacity = 0.8 + Math.sin(t * 1.3) * 0.03;
+    ticks.forEach((f) => f(t));
   }
   controls.update();
   outline.renderNormals();
@@ -197,7 +203,7 @@ function resize() {
   const w = app.clientWidth, h = app.clientHeight;
   camera.aspect = w / h;
   // pull back on narrow screens so the whole board fits
-  camera.fov = w / h < 0.8 ? 46 : 32;
+  camera.fov = w / h < 0.8 ? 58 : w / h < 1.3 ? 42 : 32;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   composer.setSize(w, h);

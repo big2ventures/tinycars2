@@ -1,13 +1,22 @@
 # Tiny Cars
 
-A tiny, cheerful low-poly world in the browser, built with three.js. It starts as one small diorama tile and will grow into a bigger map to drive around and explore.
+A tiny, cheerful low-poly world in the browser, built with three.js. It's a row of diorama tiles joined by one road, growing into a bigger map to drive around and explore.
 
-## Tile 1: the meadow road
+## Tiles
 
-- A 24 × 24 diorama board with soft hills, a pond and cut-away soil sides
-- One road winding from edge to edge, so later tiles can connect to it
+Each tile is a 24 × 24 board. The ground is one continuous height function over the whole world, so tiles join seamlessly, and a thin seam in the wooden plinth shows where they meet.
+
+**1. Meadow Road**
+- Soft hills, a pond and cut-away soil sides
 - A faceted little car with a suitcase on the roof
 - Cottages with candy-coloured roofs, a roadside juice stand, trees, rocks, flowers and drifting clouds
+
+**2. Lighthouse Cove**
+- The road carries on along a sandy bay and leaves by the south edge, ready for the next tile
+- A see-through block of sea, beach huts, umbrellas, a pier with a bobbing boat and a pink ice cream van
+- A striped lighthouse on a rocky headland, with a sweeping beam at dusk
+
+**Everywhere**
 - A day-to-dusk switch (button or the `N` key): lamps, windows and headlights glow at dusk
 - Cartoon ink outlines around every shape (toggle with the button or the `O` key)
 - Orbit camera: drag to look around, scroll or pinch to zoom
@@ -28,8 +37,10 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | File | What it holds |
 | --- | --- |
 | `src/palette.js` | The shared colour palette |
-| `src/terrain.js` | Board, hills, pond, soil sides and the road curve |
+| `src/terrain.js` | Tiles, hills, pond, sea, soil sides and the road across all tiles |
 | `src/car.js` | The little car |
-| `src/props.js` | Cottages, juice stand, lamps, trees, rocks, flowers, clouds |
+| `src/props.js` | Shared builders (trees, cottages, lamps, rocks, flowers, clouds) and the Meadow Road tile |
+| `src/cove.js` | The Lighthouse Cove tile |
+| `src/glow.js` | Glowing materials driven by the day/dusk switch |
 | `src/outline.js` | The cartoon ink-line pass (depth + normal edges) |
 | `src/main.js` | Renderer, camera, lighting, bloom, day/dusk switch, animation loop |

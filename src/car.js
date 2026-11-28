@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
+import { glow } from './glow.js';
 
 // A chunky, faceted little car (ref 23 for the flat low-poly look, ref 24 for the luggage).
 // Built from extruded side profiles with a one-step bevel, which gives crisp chamfered facets.
@@ -39,8 +40,8 @@ export function makeCar({ body = P.car, lights } = {}) {
   });
 
   // lights (emissive materials are shared so the day/dusk switch can light them)
-  const head = lights?.head ?? mat(P.headlight, { emissive: P.headlight, emissiveIntensity: 0 });
-  const tail = lights?.tail ?? mat(P.taillight, { emissive: P.taillight, emissiveIntensity: 0 });
+  const head = lights?.head ?? glow.head;
+  const tail = lights?.tail ?? glow.tail;
   [0.33, -0.33].forEach((z) => {
     const h = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.13, 0.2), head);
     h.position.set(1.12, 0.5, z);

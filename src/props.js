@@ -1,17 +1,14 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { HALF, ROAD_W, pond, road, nearestRoad, heightAt, beside } from './terrain.js';
+import { glow } from './glow.js';
+import { TILES, HALF, ROAD_W, pond, nearestRoad, heightAt, beside, roadAt, WORLD } from './terrain.js';
 
-const mat = (color, extra = {}) =>
+export { glow };
+
+export const mat = (color, extra = {}) =>
   new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.9, metalness: 0, ...extra });
 
-// Shared glowing materials, driven by the day/dusk switch in main.js
-export const glow = {
-  lamp: mat(P.lampGlow, { emissive: P.lampGlow, emissiveIntensity: 0 }),
-  window: mat(P.window, { emissive: P.windowGlow, emissiveIntensity: 0, roughness: 0.4 }),
-};
-
-function rng(seed) {
+export function rng(seed) {
   return () => {
     seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -19,12 +16,37 @@ function rng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const rand = rng(11);
-const pick = (arr) => arr[Math.floor(rand() * arr.length)];
 
-const shadowy = (obj) => {
+export const shadowy = (obj) => {
   obj.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return obj;
+};
+
+// --- Placement helpers, shared by every tile ---------------------------------
+// ctx collects everything a tile adds: meshes, lamp lights, footprints and per-frame animations.
+export function makeContext(seed) {
+  const ctx = { group: new THREE.Group(), lights: [], taken: [], ticks: [], rand: rng(seed) };
+  ctx.pick = (arr) => arr[Math.floor(ctx.rand() * arr.length)];
+  ctx.place = (obj, { x, z, y, yaw = 0 }, radius = 0) => {
+    obj.position.set(x, y, z);
+    obj.rotation.y = yaw;
+    ctx.group.add(obj);
+    if (radius) ctx.taken.push([x, z, radius]);
+    return obj;
+  };
+  ctx.free = (x, z, r) => !ctx.taken.some(([tx, tz, tr]) => Math.hypot(x - tx, z - tz) < tr + r);
+  return ctx;
+}
+
+// sink buildings a little so they never float on a slope
+export const settle = (x, z, r) =>
+  Math.min(heightAt(x - r, z - r), heightAt(x + r, z - r), heightAt(x - r, z + r), heightAt(x + r, z + r), heightAt(x, z)) - 0.05;
+
+// push a spot away from the road until its whole footprint is clear of every part of the road
+export const clearOfRoad = (i, side, off, r) => {
+  let at = beside(i, side, off);
+  for (let k = 0; k < 20 && nearestRoad(at.x, at.z).d < ROAD_W / 2 + r + 0.4; k++) at = beside(i, side, (off += 0.3));
+  return at;
 };
 
 // --- Trees ----------------------------------------------------------------
@@ -32,7 +54,7 @@ const trunkMat = mat(P.trunk);
 const leafMats = P.leaf.map((c) => mat(c));
 const blossomMat = mat(P.blossom);
 
-function roundTree(s, leaf) {
+function roundTree(rand, s, leaf) {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * s, 0.15 * s, 0.8 * s, 6), trunkMat);
   trunk.position.y = 0.4 * s;
@@ -49,7 +71,7 @@ function roundTree(s, leaf) {
   return g;
 }
 
-function pineTree(s, leaf) {
+function pineTree(rand, s, leaf) {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * s, 0.12 * s, 0.6 * s, 5), trunkMat);
   trunk.position.y = 0.3 * s;
@@ -63,38 +85,88 @@ function pineTree(s, leaf) {
   return g;
 }
 
-// --- Buildings ------------------------------------------------------------
-function cottage({ roof, wall = P.wall, w = 2.2, d = 1.8, h = 1.4 }) {
+// Scatter trees inside a tile, skipping the road, footprints, the board edge and anything `ok` rejects
+export function scatterTrees(ctx, tile, count, { ok = () => true, pineOdds = 0.3, blossomOdds = 0.12 } = {}) {
+  const { rand } = ctx;
+  let planted = 0, tries = 0;
+  while (planted < count && tries < 3000) {
+    tries++;
+    const x = tile.cx + (rand() * 2 - 1) * (HALF - 0.8);
+    const z = (rand() * 2 - 1) * (HALF - 0.8);
+    if (nearestRoad(x, z).d < ROAD_W / 2 + 1.1 || !ctx.free(x, z, 0.6)) continue;
+    const y = heightAt(x, z);
+    if (!ok(x, z, y)) continue;
+    const s = 0.75 + rand() * 0.55;
+    const tree = rand() < (y > 1.6 ? 0.6 : pineOdds)
+      ? pineTree(rand, s, ctx.pick(leafMats))
+      : roundTree(rand, s, rand() < blossomOdds ? blossomMat : ctx.pick(leafMats));
+    shadowy(tree);
+    ctx.place(tree, { x, z, y: y - 0.05, yaw: rand() * Math.PI * 2 }, 0.55);
+    planted++;
+  }
+}
+
+const rockMat = mat(P.rock);
+export function rock(ctx, x, z, r, material = rockMat) {
+  const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), material);
+  m.scale.y = 0.65;
+  m.rotation.set(ctx.rand(), ctx.rand() * 3, ctx.rand());
+  shadowy(m);
+  return ctx.place(m, { x, z, y: heightAt(x, z) + r * 0.2 });
+}
+
+const flowerMats = P.flower.map((c) => mat(c, { roughness: 0.6 }));
+const petal = new THREE.IcosahedronGeometry(0.075, 0);
+export function scatterFlowers(ctx, tile, clusters, ok = () => true) {
+  const { rand } = ctx;
+  for (let k = 0; k < clusters; k++) {
+    const cx = tile.cx + (rand() * 2 - 1) * (HALF - 1), cz = (rand() * 2 - 1) * (HALF - 1);
+    if (nearestRoad(cx, cz).d < ROAD_W / 2 + 0.7 || !ok(cx, cz, heightAt(cx, cz))) continue;
+    const m = ctx.pick(flowerMats);
+    for (let f = 0; f < 5; f++) {
+      const x = cx + (rand() - 0.5) * 0.7, z = cz + (rand() - 0.5) * 0.7;
+      const fl = new THREE.Mesh(petal, m);
+      fl.position.set(x, heightAt(x, z) + 0.08, z);
+      fl.userData.noInk = true; // too small for outlines
+      ctx.group.add(fl);
+    }
+  }
+}
+
+// --- Buildings and street furniture --------------------------------------------
+export function cottage({ roof, wall = P.wall, w = 2.2, d = 1.8, h = 1.4, chimney = true, roofH = 0.95 }) {
   const g = new THREE.Group();
   const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(wall));
   walls.position.y = h / 2;
   g.add(walls);
 
   // gable roof: an extruded triangle, overhanging a little
-  const rh = 0.95;
-  const shape = new THREE.Shape([new THREE.Vector2(-w / 2 - 0.22, 0), new THREE.Vector2(w / 2 + 0.22, 0), new THREE.Vector2(0, rh)]);
+  const shape = new THREE.Shape([new THREE.Vector2(-w / 2 - 0.22, 0), new THREE.Vector2(w / 2 + 0.22, 0), new THREE.Vector2(0, roofH)]);
   const rg = new THREE.ExtrudeGeometry(shape, { depth: d + 0.3, bevelEnabled: false });
   rg.translate(0, 0, -(d + 0.3) / 2);
   const roofMesh = new THREE.Mesh(rg, mat(roof, { roughness: 0.7 }));
   roofMesh.position.y = h;
   g.add(roofMesh);
 
-  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.6, 0.26), mat(P.wallAlt));
-  chimney.position.set(w * 0.25, h + 0.65, -d * 0.15);
-  g.add(chimney);
+  if (chimney) {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.6, 0.26), mat(P.wallAlt));
+    c.position.set(w * 0.25, h + 0.65, -d * 0.15);
+    g.add(c);
+  }
 
-  // front (+z): door and two windows; back gets one window
-  const door = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.72, 0.06), mat(P.woodDark));
-  door.position.set(-w * 0.18, 0.36, d / 2 + 0.02);
+  // front (+z): door and a window; back and sides get windows too
+  const door = new THREE.Mesh(new THREE.BoxGeometry(Math.min(0.42, w * 0.3), Math.min(0.72, h * 0.55), 0.06), mat(P.woodDark));
+  door.position.set(-w * 0.18, Math.min(0.36, h * 0.275), d / 2 + 0.02);
   g.add(door);
-  [[w * 0.24, 0.82, d / 2 + 0.02], [-w * 0.2, 0.86, -d / 2 - 0.02]].forEach(([x, y, z]) => {
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.06), glow.window);
+  const ws = Math.min(0.42, w * 0.25);
+  [[w * 0.24, h * 0.6, d / 2 + 0.02], [-w * 0.2, h * 0.6, -d / 2 - 0.02]].forEach(([x, y, z]) => {
+    const win = new THREE.Mesh(new THREE.BoxGeometry(ws, ws * 0.9, 0.06), glow.window);
     win.position.set(x, y, z);
     g.add(win);
   });
   [w / 2 + 0.02, -w / 2 - 0.02].forEach((x) => {
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.36, 0.38), glow.window);
-    win.position.set(x, 0.85, 0);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(0.06, ws * 0.85, ws * 0.9), glow.window);
+    win.position.set(x, h * 0.6, 0);
     g.add(win);
   });
   return shadowy(g);
@@ -116,7 +188,6 @@ function juiceStand() {
     post.position.set(x, 1.55, 0.36);
     g.add(post);
   });
-  // awning stripes, tilted towards the road
   for (let i = 0; i < 6; i++) {
     const s = new THREE.Mesh(new THREE.BoxGeometry(0.33, 0.05, 1.15), mat(i % 2 ? P.stripeB : P.stripeA));
     s.position.set(-0.83 + i * 0.333, 2.2, 0.05);
@@ -129,7 +200,6 @@ function juiceStand() {
   leaf.position.set(0.12, 3.15, -0.15);
   leaf.rotation.z = -0.6;
   g.add(orange, leaf);
-  // a few oranges and cups on the counter, plus crates
   [[-0.5, 0.2], [-0.32, 0.05], [0.45, 0.12]].forEach(([x, z]) => {
     const o = new THREE.Mesh(new THREE.IcosahedronGeometry(0.11, 0), mat(P.orange));
     o.position.set(x, 1.02, z);
@@ -170,123 +240,72 @@ function streetLamp() {
   return g;
 }
 
-// --- Assembly -------------------------------------------------------------
-export function buildProps() {
-  const group = new THREE.Group();
-  const lights = [];
-  const taken = []; // [x, z, radius] footprints so trees don't grow through houses
+// Street lamps at fractions of a tile's road, alternating sides
+export function lampsAlong(ctx, tileIx, ts) {
+  ts.forEach((t, k) => {
+    const at = beside(roadAt(tileIx, t), k % 2 ? 1 : -1, ROAD_W / 2 + 0.5);
+    at.yaw += Math.PI; // arm reaches over the road
+    const lamp = ctx.place(streetLamp(), at, 0.4);
+    ctx.lights.push(lamp.userData.light);
+  });
+}
 
-  const place = (obj, { x, z, y, yaw = 0 }, radius = 0) => {
-    obj.position.set(x, y, z);
-    obj.rotation.y = yaw;
-    group.add(obj);
-    if (radius) taken.push([x, z, radius]);
-    return obj;
-  };
-  // sink buildings a little so they never float on a slope
-  const settle = (x, z, r) =>
-    Math.min(heightAt(x - r, z - r), heightAt(x + r, z - r), heightAt(x - r, z + r), heightAt(x + r, z + r), heightAt(x, z)) - 0.05;
-
-  // push a spot away from the road until its whole footprint is clear of every part of the road
-  const clearOfRoad = (i, side, off, r) => {
-    let at = beside(i, side, off);
-    for (let k = 0; k < 20 && nearestRoad(at.x, at.z).d < ROAD_W / 2 + r + 0.4; k++) at = beside(i, side, (off += 0.3));
-    return at;
-  };
+// --- Tile 1: Meadow Road ---------------------------------------------------------
+export function buildMeadow() {
+  const tile = TILES[0];
+  const ctx = makeContext(11);
 
   // Cottages with candy roofs (ref 6)
   [
-    { i: 70, side: 1, off: 3.6, roof: P.roof[0] },
-    { i: 112, side: 1, off: 3.4, roof: P.roof[1], wall: P.wallAlt, w: 1.9, d: 1.7 },
-    { i: 128, side: -1, off: 3.7, roof: P.roof[2], w: 2.0, h: 1.25 },
-    { i: 30, side: -1, off: 3.8, roof: P.roof[1], w: 1.8, d: 1.6, h: 1.2 },
+    { t: 0.269, side: 1, off: 3.6, roof: P.roof[0] },
+    { t: 0.431, side: 1, off: 3.4, roof: P.roof[1], wall: P.wallAlt, w: 1.9, d: 1.7 },
+    { t: 0.492, side: -1, off: 3.7, roof: P.roof[2], w: 2.0, h: 1.25 },
+    { t: 0.115, side: -1, off: 3.8, roof: P.roof[1], w: 1.8, d: 1.6, h: 1.2 },
   ].forEach((c) => {
-    const at = clearOfRoad(c.i, c.side, c.off, 1.6);
+    const at = clearOfRoad(roadAt(0, c.t), c.side, c.off, 1.6);
     at.y = settle(at.x, at.z, 1.1);
-    place(cottage(c), at, 1.9);
+    ctx.place(cottage(c), at, 1.9);
   });
 
-  // Juice stand beside the road, near the far end of the curve
+  // Juice stand beside the road (ref 14)
   {
-    const at = clearOfRoad(176, -1, 2.6, 0.9);
+    const at = clearOfRoad(roadAt(0, 0.677), -1, 2.6, 0.9);
     at.y = settle(at.x, at.z, 0.9);
-    place(juiceStand(), at, 2.8);
+    ctx.place(juiceStand(), at, 2.8);
   }
 
-  // Street lamps, alternating sides of the road
-  [22, 64, 104, 150, 214, 246].forEach((i, k) => {
-    const side = k % 2 ? 1 : -1;
-    const at = beside(i, side, ROAD_W / 2 + 0.5);
-    at.yaw += Math.PI; // arm reaches over the road
-    const lamp = place(streetLamp(), at, 0.4);
-    lights.push(lamp.userData.light);
-  });
+  lampsAlong(ctx, 0, [0.085, 0.246, 0.4, 0.577, 0.823, 0.946]);
 
-  // Trees: scattered, avoiding the road, the pond, buildings and the board edge
-  let planted = 0, tries = 0;
-  while (planted < 58 && tries < 2000) {
-    tries++;
-    const x = (rand() * 2 - 1) * (HALF - 0.8);
-    const z = (rand() * 2 - 1) * (HALF - 0.8);
-    if (nearestRoad(x, z).d < ROAD_W / 2 + 1.1) continue;
-    if (Math.hypot(x - pond.x, z - pond.z) < pond.r + 1.1) continue;
-    if (taken.some(([tx, tz, r]) => Math.hypot(x - tx, z - tz) < r + 0.6)) continue;
-    const y = heightAt(x, z);
-    const s = 0.75 + rand() * 0.55;
-    const blossom = rand() < 0.12;
-    const tree = rand() < (y > 1.6 ? 0.6 : 0.3) ? pineTree(s, pick(leafMats)) : roundTree(s, blossom ? blossomMat : pick(leafMats));
-    tree.rotation.y = rand() * Math.PI * 2;
-    shadowy(tree);
-    place(tree, { x, z, y: y - 0.05, yaw: tree.rotation.y }, 0.55);
-    planted++;
-  }
+  const awayFromPond = (x, z, r) => Math.hypot(x - pond.x, z - pond.z) > pond.r + r;
+  scatterTrees(ctx, tile, 58, { ok: (x, z) => awayFromPond(x, z, 1.1) });
 
   // Rocks, some around the pond
-  const rockMat = mat(P.rock);
   for (let k = 0; k < 16; k++) {
     let x, z;
     if (k < 6) {
-      const a = (k / 6) * Math.PI * 2 + rand() * 0.4;
+      const a = (k / 6) * Math.PI * 2 + ctx.rand() * 0.4;
       x = pond.x + Math.cos(a) * (pond.r + 0.5);
       z = pond.z + Math.sin(a) * (pond.r + 0.5);
     } else {
-      x = (rand() * 2 - 1) * (HALF - 0.6);
-      z = (rand() * 2 - 1) * (HALF - 0.6);
+      x = tile.cx + (ctx.rand() * 2 - 1) * (HALF - 0.6);
+      z = (ctx.rand() * 2 - 1) * (HALF - 0.6);
       if (nearestRoad(x, z).d < ROAD_W / 2 + 0.6) continue;
     }
-    const r = 0.18 + rand() * 0.32;
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockMat);
-    rock.scale.y = 0.65;
-    rock.rotation.set(rand(), rand() * 3, rand());
-    shadowy(rock);
-    place(rock, { x, z, y: heightAt(x, z) + r * 0.2 });
+    rock(ctx, x, z, 0.18 + ctx.rand() * 0.32);
   }
 
-  // Little flower clusters
-  const flowerMats = P.flower.map((c) => mat(c, { roughness: 0.6 }));
-  const petal = new THREE.IcosahedronGeometry(0.075, 0);
-  for (let k = 0; k < 26; k++) {
-    const cx = (rand() * 2 - 1) * (HALF - 1), cz = (rand() * 2 - 1) * (HALF - 1);
-    if (nearestRoad(cx, cz).d < ROAD_W / 2 + 0.7 || Math.hypot(cx - pond.x, cz - pond.z) < pond.r + 0.6) continue;
-    const m = pick(flowerMats);
-    for (let f = 0; f < 5; f++) {
-      const x = cx + (rand() - 0.5) * 0.7, z = cz + (rand() - 0.5) * 0.7;
-      const fl = new THREE.Mesh(petal, m);
-      fl.position.set(x, heightAt(x, z) + 0.08, z);
-      fl.userData.noInk = true;
-      group.add(fl);
-    }
-  }
-
-  return { group, lights };
+  scatterFlowers(ctx, tile, 26, (x, z) => awayFromPond(x, z, 0.6));
+  return ctx;
 }
 
-// Puffy floating clouds that drift and cast soft moving shadows
+// Puffy floating clouds over the whole world that drift and cast soft moving shadows
 export function buildClouds() {
+  const rand = rng(5);
   const group = new THREE.Group();
   const m = mat(P.cloud, { roughness: 1, emissive: P.cloud, emissiveIntensity: 0.35 });
-  const spots = [[-8, 11, -4], [5, 12, 6], [10, 10.5, -7], [-4, 12.5, 9]];
-  spots.forEach(([x, y, z], idx) => {
+  const span = WORLD.maxX - WORLD.minX;
+  const spots = [[0.08, 11, -4], [0.36, 12, 6], [0.5, 10.5, -7], [0.22, 12.5, 9], [0.7, 11.5, 3], [0.9, 12, -6]];
+  spots.forEach(([fx, y, z], idx) => {
     const c = new THREE.Group();
     const n = 3 + (idx % 2);
     for (let k = 0; k < n; k++) {
@@ -296,7 +315,7 @@ export function buildClouds() {
       puff.castShadow = true;
       c.add(puff);
     }
-    c.position.set(x, y, z);
+    c.position.set(WORLD.minX + fx * span, y, z);
     c.userData.base = c.position.clone();
     c.userData.phase = idx * 1.7;
     group.add(c);
