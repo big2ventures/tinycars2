@@ -273,6 +273,7 @@ export function buildProps() {
       const x = cx + (rand() - 0.5) * 0.7, z = cz + (rand() - 0.5) * 0.7;
       const fl = new THREE.Mesh(petal, m);
       fl.position.set(x, heightAt(x, z) + 0.08, z);
+      fl.userData.noInk = true;
       group.add(fl);
     }
   }

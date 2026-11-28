@@ -8,6 +8,7 @@ import { buildTerrain, road } from './terrain.js';
 import { makeCar } from './car.js';
 import { buildProps, buildClouds, glow } from './props.js';
 import { P } from './palette.js';
+import { createOutline } from './outline.js';
 
 // --- Renderer, scene, camera ------------------------------------------------
 const app = document.getElementById('app');
@@ -95,6 +96,8 @@ car.add(carBeam, carBeam.target);
 const target = new THREE.WebGLRenderTarget(app.clientWidth, app.clientHeight, { samples: 4, type: THREE.HalfFloatType });
 const composer = new EffectComposer(renderer, target);
 composer.addPass(new RenderPass(scene, camera));
+const outline = createOutline(renderer, scene, camera);
+composer.addPass(outline.pass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(app.clientWidth, app.clientHeight), 0.15, 0.55, 0.86);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -152,6 +155,16 @@ toggle.addEventListener('click', () => setGoal(timeGoal < 0.5));
 window.addEventListener('keydown', (e) => {
   if (e.key === 'n' || e.key === 'N') setGoal(timeGoal < 0.5);
 });
+const inkToggle = document.getElementById('ink-toggle');
+function setInk(on) {
+  outline.pass.enabled = on;
+  inkToggle.setAttribute('aria-pressed', String(on));
+  inkToggle.querySelector('.label').textContent = on ? 'Outlines on' : 'Outlines off';
+}
+inkToggle.addEventListener('click', () => setInk(!outline.pass.enabled));
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'o' || e.key === 'O') setInk(!outline.pass.enabled);
+});
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (reduceMotion) controls.autoRotate = false;
 
@@ -174,6 +187,7 @@ function frame() {
     if (water) water.material.opacity = 0.8 + Math.sin(t * 1.3) * 0.03;
   }
   controls.update();
+  outline.renderNormals();
   composer.render();
   requestAnimationFrame(frame);
 }
@@ -188,6 +202,7 @@ function resize() {
   renderer.setSize(w, h);
   composer.setSize(w, h);
   bloom.setSize(w, h);
+  outline.setSize();
 }
 window.addEventListener('resize', resize);
 resize();
