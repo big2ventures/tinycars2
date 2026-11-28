@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
 import { makeCar } from './car.js';
-import { TILES, track, heightAt, beside, band, stripMesh } from './terrain.js';
+import { TILES, track, beside, band, stripMesh, nearestRoad, ROAD_W } from './terrain.js';
 import { mat, shadowy, makeContext, settle, scatterTrees, scatterFlowers, rock, lampsAlong } from './props.js';
 
-// Tile 3: Hilltop Raceway (ref 29). A wiggly loop in a grassy bowl, with red-and-white curbs,
-// a chequered start arch, a grandstand, a pit garage, tyre stacks, a golden trophy in the infield
-// and a little blue race car doing laps.
+// Hilltop Raceway (ref 29), two tiles wide: a big circuit with red-and-white curbs, a chequered
+// start arch, grandstands, a pit garage, tyre stacks, a golden trophy on the infield hill
+// and two little race cars doing laps.
 
 const HW = track.width / 2;
 // on this loop the left-hand side is always the outside
@@ -189,47 +189,8 @@ function trophy() {
   return shadowy(g);
 }
 
-export function buildRaceway() {
-  const tile = TILES[2];
-  const ctx = makeContext(37);
-  curbs(ctx.group);
-
-  // Start/finish on the top straight
-  const s0 = nearestTrackIndex(29.6, -25.3);
-  startLine(ctx.group, s0);
-  ctx.group.add(arch(s0));
-  ctx.taken.push([track[s0].x, track[s0].z, HW + 1.2]);
-
-  // Grandstand in the infield, facing the start line
-  {
-    const at = beside(s0 + 4, -OUT, HW + 1.0, track);
-    at.y = settle(at.x, at.z, 1.2);
-    ctx.place(grandstand(), at, 2.6);
-  }
-  // Pit garage outside the top straight, past the start line
-  {
-    const at = beside(s0 + 30, OUT, HW + 1.7, track);
-    at.y = settle(at.x, at.z, 1.4);
-    ctx.place(pitGarage(), at, 2.6);
-  }
-  // Tyre stacks on the outside of the corners
-  [[33.6, -28.4], [21.2, -30.6], [23.4, -33.0], [22, -26.4], [32.8, -31.6]].forEach(([x, z]) => {
-    const i = nearestTrackIndex(x, z);
-    [-0.7, 0, 0.7].forEach((along) => {
-      const j = (i + Math.round(along * 8) + track.length) % track.length;
-      const at = beside(j, OUT, HW + 0.85, track);
-      ctx.place(tyreStack(ctx.rand), at, 0.5);
-    });
-  });
-
-  // Golden trophy in the middle of the infield
-  {
-    const x = 23.9, z = -29.6;
-    ctx.place(trophy(), { x, z, y: settle(x, z, 0.6), yaw: 0.3 }, 1.4);
-  }
-
-  // A little blue race car lapping the track
-  const racer = makeCar({ body: P.raceCar });
+function raceCar(body, ctx, speed, lane, offset) {
+  const racer = makeCar({ body });
   racer.children.filter((o) => o.position.y > 1.08).forEach((o) => racer.remove(o)); // no roof rack on a racer
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.02, 0.22), mat(P.curbWhite));
   stripe.position.y = 1.08;
@@ -237,31 +198,79 @@ export function buildRaceway() {
   racer.add(stripe);
   shadowy(racer);
   ctx.group.add(racer);
+  ctx.racers.push(racer);
   ctx.ticks.push((t) => {
-    const s = ((t * 5.5) / 0.104) % track.length; // about 5.5 units a second
+    const s = ((t * speed) / 0.104 + offset) % track.length;
     const i = Math.floor(s), f = s - i;
     const a = track[i], b = track[(i + 1) % track.length];
-    const lane = -0.35; // keep a little inside the racing line
     racer.position.set(
       a.x + (b.x - a.x) * f + a.nx * lane,
-      a.y + (b.y - a.y) * f + 0.04,
+      a.y + (b.y - a.y) * f + 0.045,
       a.z + (b.z - a.z) * f + a.nz * lane
     );
     racer.rotation.y = Math.atan2(-a.tz, a.tx);
-    racer.wheels.forEach((w) => (w.rotation.z = -t * 18));
+    racer.wheels.forEach((w) => (w.rotation.z = -t * speed * 3.4));
+  });
+}
+
+// Tiles 4 and 5: Hilltop Raceway, one big circuit across two tiles
+export function buildRaceway() {
+  const tiles = [TILES[3], TILES[4]];
+  const ctx = makeContext(37);
+  ctx.racers = [];
+  curbs(ctx.group);
+
+  // Start/finish on the long top straight
+  const s0 = nearestTrackIndex(55, -15.4);
+  startLine(ctx.group, s0);
+  ctx.group.add(arch(s0));
+  ctx.taken.push([track[s0].x + track[s0].nx * (HW + 0.7), track[s0].z + track[s0].nz * (HW + 0.7), 0.4]);
+  ctx.taken.push([track[s0].x - track[s0].nx * (HW + 0.7), track[s0].z - track[s0].nz * (HW + 0.7), 0.4]);
+
+  // Two grandstands in the infield, facing the top straight
+  [[49.5, -15.4], [62.5, -16]].forEach(([x, z]) => {
+    const at = beside(nearestTrackIndex(x, z), -OUT, HW + 1.3, track);
+    at.y = settle(at.x, at.z, 1.4);
+    ctx.place(grandstand(), at, 2.6);
+  });
+  // Pit garage outside the bottom of the big hairpin
+  {
+    const at = beside(nearestTrackIndex(72.5, -28), OUT, HW + 1.9, track);
+    at.y = settle(at.x, at.z, 1.4);
+    ctx.place(pitGarage(), at, 2.6);
+  }
+  // Tyre stacks on the outside of the corners
+  [[80.8, -18.8], [80.6, -24.6], [44.5, -33], [41, -30.2], [41.2, -17.6]].forEach(([x, z]) => {
+    const i = nearestTrackIndex(x, z);
+    [-0.7, 0, 0.7].forEach((along) => {
+      const j = (i + Math.round(along * 9) + track.length) % track.length;
+      const at = beside(j, OUT, HW + 0.9, track);
+      ctx.place(tyreStack(ctx.rand), at, 0.45);
+    });
   });
 
-  lampsAlong(ctx, 2, [0.14, 0.5, 0.86]);
-
-  // Trees on the hills around the bowl, but not inside the track loop
-  scatterTrees(ctx, tile, 40, { ok: (x, z) => !insideTrack(x, z), pineOdds: 0.5, blossomOdds: 0.1 });
-  for (let k = 0; k < 10; k++) {
-    const x = tile.cx + (ctx.rand() * 2 - 1) * 11, z = tile.cz + (ctx.rand() * 2 - 1) * 11;
-    if (insideTrack(x, z) || !ctx.free(x, z, 0.5)) continue;
-    if (Math.abs(heightAt(x, z)) > 3) continue;
-    rock(ctx, x, z, 0.2 + ctx.rand() * 0.3);
+  // Golden trophy on the little hill in the infield
+  {
+    const x = 72, z = -21.4;
+    ctx.place(trophy(), { x, z, y: settle(x, z, 0.6), yaw: 0.3 }, 1.4);
   }
-  // flower beds inside the loop, around the trophy
-  scatterFlowers(ctx, tile, 30, (x, z) => insideTrack(x, z) || ctx.rand() < 0.25);
+
+  // Two race cars lapping, a blue one and a purple one
+  raceCar(P.raceCar, ctx, 6.2, -0.55, 0);
+  raceCar(P.raceCar2, ctx, 5.6, 0.6, 340);
+
+  lampsAlong(ctx, 3, [0.25, 0.75], track);
+  lampsAlong(ctx, 4, [0.2, 0.55, 0.9], track);
+
+  // Trees on the hills round the circuit, flowers and rocks
+  tiles.forEach((tile) => {
+    scatterTrees(ctx, tile, 26, { ok: (x, z) => !insideTrack(x, z) || ctx.rand() < 0.12, pineOdds: 0.5, blossomOdds: 0.12 });
+    for (let k = 0; k < 8; k++) {
+      const x = tile.cx + (ctx.rand() * 2 - 1) * 11, z = tile.cz + (ctx.rand() * 2 - 1) * 11;
+      if (!ctx.free(x, z, 0.5) || nearestRoad(x, z).d < ROAD_W / 2 + 0.8) continue;
+      rock(ctx, x, z, 0.2 + ctx.rand() * 0.3);
+    }
+    scatterFlowers(ctx, tile, 24, (x, z) => insideTrack(x, z) || ctx.rand() < 0.25);
+  });
   return ctx;
 }

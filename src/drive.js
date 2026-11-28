@@ -1,0 +1,149 @@
+import * as THREE from 'three';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist } from './terrain.js';
+import { mountainBlocks } from './mountain.js';
+
+// Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
+// The camera keeps its orbit angle and simply follows the car, so you still look into
+// the mountain's cutaway while you drive through the tunnel.
+
+const MAX = 11, REVERSE = 4.5, ACCEL = 9, BRAKE = 18, DRAG = 2.2, STEER = 2.3, CAR_R = 0.75;
+
+export function createDrive({ car, camera, controls, footprints }) {
+  const keys = new Set();
+  const touch = { left: false, right: false, gas: false, brake: false };
+  const state = { on: false, speed: 0, yaw: car.rotation.y, steer: 0 };
+  const fwd = new THREE.Vector3();
+  const look = new THREE.Vector3();
+  const front = car.wheels.filter((w) => w.position.x > 0);
+  car.rotation.order = 'YXZ'; // so rotation.y is always the heading
+
+  // the car has to stay on the board: every side of it must be over a tile
+  const onLand = (x, z) => {
+    const m = CAR_R + 0.2;
+    return [[m, 0], [-m, 0], [0, m], [0, -m]].every(([dx, dz]) =>
+      tileAt(Math.round((x + dx) / SIZE) * SIZE, Math.round((z + dz) / SIZE) * SIZE));
+  };
+  const blocked = (x, z) => {
+    if (!onLand(x, z)) return true;
+    if (Math.hypot(x - pond.x, z - pond.z) < pond.r + 0.5) return true;
+    if (seaDist(x, z) < sea.r + 3 && heightAt(x, z) < sea.level + 0.15) return true;
+    if (mountainBlocks(x, z, CAR_R * 0.6)) return true;
+    for (const [tx, tz, tr] of footprints) {
+      const dx = x - tx, dz = z - tz, r = tr * 0.8 + CAR_R * 0.7;
+      if (dx * dx + dz * dz < r * r) return true;
+    }
+    return false;
+  };
+
+  function place() {
+    const { x, z } = car.position;
+    const y = heightAt(x, z);
+
+    // tilt with the slope: pitch from the ground in front and behind, roll from the sides
+    const c = Math.cos(state.yaw), s = -Math.sin(state.yaw);
+    const yf = heightAt(x + c * 0.7, z + s * 0.7), yb = heightAt(x - c * 0.7, z - s * 0.7);
+    const yl = heightAt(x + s * 0.5, z - c * 0.5), yr = heightAt(x - s * 0.5, z + c * 0.5);
+    car.rotation.set(Math.atan2(yl - yr, 1.0), state.yaw, Math.atan2(yf - yb, 1.4));
+    car.position.y = y + 0.04;
+  }
+
+  function reset() {
+    const { p } = nearestRoad(car.position.x, car.position.z);
+    car.position.set(p.x, p.y, p.z);
+    state.yaw = Math.atan2(-p.tz, p.tx);
+    state.speed = 0;
+    place();
+  }
+
+  function setOn(on) {
+    state.on = on;
+    state.yaw = car.rotation.y;
+    state.speed = 0;
+    document.body.classList.toggle('driving', on);
+    if (on) {
+      controls.autoRotate = false;
+      // jump in close behind the car, keeping roughly the current viewing direction
+      const off = camera.position.clone().sub(controls.target).setLength(17);
+      off.y = Math.max(off.y, 8);
+      off.setLength(17);
+      controls.target.copy(car.position);
+      camera.position.copy(car.position).add(off);
+      controls.minDistance = 7;
+    } else {
+      controls.minDistance = 14;
+    }
+  }
+
+  const k = (...names) => names.some((n) => keys.has(n));
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'c' || e.key === 'C' || (e.key === 'Enter' && !state.on)) { setOn(!state.on); e.preventDefault(); return; }
+    if (e.key === 'Escape' && state.on) { setOn(false); return; }
+    if (!state.on) return;
+    if (e.key === 'r' || e.key === 'R') reset();
+    keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
+    if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
+  });
+  window.addEventListener('keyup', (e) => keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
+  window.addEventListener('blur', () => keys.clear());
+
+  // touch buttons
+  document.querySelectorAll('[data-pad]').forEach((b) => {
+    const name = b.dataset.pad;
+    const down = (e) => { touch[name] = true; b.classList.add('down'); e.preventDefault(); };
+    const up = () => { touch[name] = false; b.classList.remove('down'); };
+    b.addEventListener('pointerdown', down);
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointerleave', up);
+    b.addEventListener('pointercancel', up);
+  });
+
+  function update(dt) {
+    if (!state.on) return;
+    const gas = k('w', 'ArrowUp') || touch.gas;
+    const back = k('s', 'ArrowDown') || touch.brake;
+    const hand = k(' ');
+    const left = k('a', 'ArrowLeft') || touch.left, right = k('d', 'ArrowRight') || touch.right;
+
+    // throttle, brakes and reverse
+    let v = state.speed;
+    if (gas) v += (v < 0 ? BRAKE : ACCEL) * dt;
+    else if (back) v -= (v > 0 ? BRAKE : ACCEL * 0.7) * dt;
+    else v -= Math.sign(v) * Math.min(Math.abs(v), DRAG * dt);
+    if (hand) v -= Math.sign(v) * Math.min(Math.abs(v), BRAKE * 0.8 * dt);
+    // a bit slower on grass than on the road
+    const offRoad = nearestRoad(car.position.x, car.position.z).d > 1.3;
+    const top = offRoad ? MAX * 0.6 : MAX;
+    if (v > top) v = Math.max(top, v - BRAKE * 0.5 * dt);
+    v = Math.max(-REVERSE, v);
+
+    // steering: eases in, works less at a standstill, flips in reverse
+    const want = (left ? 1 : 0) - (right ? 1 : 0);
+    state.steer += (want - state.steer) * Math.min(1, dt * 8);
+    const grip = Math.min(1, Math.abs(v) / 3) * (1 - Math.min(0.35, Math.abs(v) / 40));
+    state.yaw += state.steer * STEER * grip * Math.sign(v) * dt * (hand ? 1.5 : 1);
+
+    // move, sliding along walls if the way ahead is blocked
+    const c = Math.cos(state.yaw), s = -Math.sin(state.yaw);
+    const nx = car.position.x + c * v * dt, nz = car.position.z + s * v * dt;
+    const ox = car.position.x, oz = car.position.z;
+    if (blocked(ox, oz) || !blocked(nx, nz)) car.position.set(nx, car.position.y, nz); // (if stuck inside something, let it drive out)
+    else if (!blocked(nx, oz)) { car.position.x = nx; v *= 0.85; }
+    else if (!blocked(ox, nz)) { car.position.z = nz; v *= 0.85; }
+    else v = -v * 0.25; // bonk
+    state.speed = v;
+    place();
+
+    front.forEach((w) => (w.rotation.y = state.steer * 0.45));
+    car.wheels.forEach((w) => (w.rotation.z -= (v * dt) / 0.29));
+
+    // camera follows: move the orbit target and the camera together
+    fwd.set(c, 0, s);
+    look.copy(car.position).addScaledVector(fwd, Math.min(3, Math.abs(v) * 0.25) * Math.sign(v));
+    look.y += 0.6;
+    const delta = look.sub(controls.target).multiplyScalar(Math.min(1, dt * 5));
+    controls.target.add(delta);
+    camera.position.add(delta);
+  }
+
+  return { update, setOn, get on() { return state.on; } };
+}

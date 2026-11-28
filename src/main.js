@@ -9,6 +9,8 @@ import { makeCar } from './car.js';
 import { buildMeadow, buildClouds, glow } from './props.js';
 import { buildCove } from './cove.js';
 import { buildRaceway } from './raceway.js';
+import { buildMountain } from './mountain.js';
+import { createDrive } from './drive.js';
 import { P } from './palette.js';
 import { createOutline } from './outline.js';
 
@@ -24,7 +26,7 @@ app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, app.clientWidth / app.clientHeight, 0.5, 300);
-camera.position.set(CENTER_X + 46, 46, CENTER_Z + 52);
+camera.position.set(CENTER_X + 40, 70, CENTER_Z + 92);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(CENTER_X, 0.2, CENTER_Z);
@@ -32,7 +34,7 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.enablePan = false;
 controls.minDistance = 14;
-controls.maxDistance = 150;
+controls.maxDistance = 200;
 controls.minPolarAngle = 0.25;
 controls.maxPolarAngle = 1.32; // never dip under the board
 controls.autoRotate = true;
@@ -62,7 +64,7 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 130 });
+Object.assign(sun.shadow.camera, { left: -56, right: 56, top: 50, bottom: -50, near: 1, far: 160 });
 sun.target.position.set(CENTER_X, 0, CENTER_Z);
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;
@@ -72,7 +74,7 @@ scene.add(sun, sun.target);
 // --- World ------------------------------------------------------------------
 scene.add(buildTerrain());
 // each tile adds its own props, lamp lights and little animations
-const tiles = [buildMeadow(), buildCove(), buildRaceway()];
+const tiles = [buildMeadow(), buildCove(), buildMountain(), buildRaceway()];
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 const ticks = tiles.flatMap((t) => t.ticks);
@@ -89,6 +91,7 @@ const car = makeCar();
   car.userData.baseY = car.position.y;
 }
 scene.add(car);
+const drive = createDrive({ car, camera, controls, footprints: tiles.flatMap((t) => t.taken) });
 const carBeam = new THREE.SpotLight(P.headlight, 0, 9, 0.5, 0.6, 1.2);
 carBeam.position.set(1.1, 0.5, 0);
 carBeam.target.position.set(5, -0.4, 0);
@@ -172,6 +175,14 @@ inkToggle.addEventListener('click', () => setInk(!outline.pass.enabled));
 window.addEventListener('keydown', (e) => {
   if (e.key === 'o' || e.key === 'O') setInk(!outline.pass.enabled);
 });
+const driveBtn = document.getElementById('drive-toggle');
+const driveLabel = () => {
+  driveBtn.setAttribute('aria-pressed', String(drive.on));
+  driveBtn.querySelector('.label').textContent = drive.on ? 'Stop driving' : 'Drive';
+  if (!drive.on) car.userData.baseY = car.position.y;
+};
+driveBtn.addEventListener('click', () => { drive.setOn(!drive.on); driveLabel(); driveBtn.blur(); });
+window.addEventListener('keydown', (e) => { if (['c', 'C', 'Enter', 'Escape'].includes(e.key)) driveLabel(); });
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (reduceMotion) controls.autoRotate = false;
 
@@ -190,10 +201,11 @@ function frame() {
       c.position.x = c.userData.base.x + Math.sin(t * 0.06 + c.userData.phase) * 2.2;
       c.position.y = c.userData.base.y + Math.sin(t * 0.4 + c.userData.phase) * 0.12;
     });
-    car.position.y = car.userData.baseY + Math.abs(Math.sin(t * 9)) * 0.012; // idling engine wobble
+    if (!drive.on) car.position.y = car.userData.baseY + Math.abs(Math.sin(t * 9)) * 0.012; // idling engine wobble
     if (water) water.material.opacity = 0.8 + Math.sin(t * 1.3) * 0.03;
     ticks.forEach((f) => f(t));
   }
+  drive.update(dt);
   controls.update();
   outline.renderNormals();
   composer.render();
@@ -214,3 +226,6 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
+
+// handy for poking at the scene from the browser console
+window.tinycars = { scene, camera, controls, car, drive };

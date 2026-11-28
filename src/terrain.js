@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
 
-// The world is a row of 24 x 24 diorama tiles. The ground height is one continuous
+// The world is a grid of 24 x 24 diorama tiles. The ground height is one continuous
 // function over the whole world, so tiles join seamlessly, and one road runs across all of them.
 export const SIZE = 24;
 export const HALF = SIZE / 2;
@@ -13,9 +13,11 @@ const SEGMENTS = 72;
 export const TILES = [
   { ix: 0, cx: 0, cz: 0, name: 'Meadow Road' },
   { ix: 1, cx: 24, cz: 0, name: 'Lighthouse Cove' },
-  { ix: 2, cx: 24, cz: -24, name: 'Hilltop Raceway' },
+  { ix: 2, cx: 24, cz: -24, name: 'Mountain Pass' },
+  { ix: 3, cx: 48, cz: -24, name: 'Hilltop Raceway' },
+  { ix: 4, cx: 72, cz: -24, name: 'Hilltop Raceway' },
 ];
-const tileAt = (cx, cz) => TILES.find((t) => t.cx === cx && t.cz === cz);
+export const tileAt = (cx, cz) => TILES.find((t) => t.cx === cx && t.cz === cz);
 export const inTile = (tile, x, z) => Math.abs(x - tile.cx) <= HALF && Math.abs(z - tile.cz) <= HALF;
 export const WORLD = {
   minX: Math.min(...TILES.map((t) => t.cx)) - HALF, maxX: Math.max(...TILES.map((t) => t.cx)) + HALF,
@@ -36,11 +38,19 @@ const hills = [
   { x: 19.5, z: -8.2, h: 2.6, r: 3.8 },
   { x: 16.5, z: 8.4, h: 1.7, r: 3.0 },
   { x: 32.5, z: -9.0, h: 1.9, r: 3.0 },
-  // tile 3: Hilltop Raceway (hills round the edges, a flat bowl for the track)
-  { x: 15.5, z: -31.5, h: 2.6, r: 3.5 },
-  { x: 33.6, z: -16.2, h: 2.1, r: 2.8 },
-  { x: 14.6, z: -14.8, h: 1.7, r: 2.6 },
-  { x: 32.8, z: -34.2, h: 1.4, r: 2.4 },
+  // tile 3: Mountain Pass (foothills round the mountain; the mountain itself is a mesh, see mountain.js)
+  { x: 13.6, z: -33.4, h: 2.8, r: 3.6 },
+  { x: 35.0, z: -34.6, h: 2.2, r: 3.0 },
+  { x: 13.4, z: -14.2, h: 1.7, r: 2.6 },
+  { x: 21.2, z: -20.6, h: 1.0, r: 1.8 },
+  // tiles 4-5: Hilltop Raceway (hills round the edges and a little hill in the infield)
+  { x: 37.6, z: -13.6, h: 1.5, r: 2.4 },
+  { x: 38.4, z: -35.2, h: 1.8, r: 2.6 },
+  { x: 83.2, z: -12.8, h: 2.2, r: 3.0 },
+  { x: 83.4, z: -35.0, h: 2.4, r: 3.2 },
+  { x: 64.0, z: -35.8, h: 1.4, r: 2.6 },
+  { x: 72.0, z: -21.2, h: 1.3, r: 2.4 },
+  { x: 49.0, z: -24.6, h: 1.0, r: 2.6 },
 ];
 export const pond = { x: -6.2, z: -5.6, r: 2.6 };
 export const sea = { x: 38, z: 6, r: 13, level: -0.35, tile: 1 };
@@ -98,19 +108,25 @@ function makeRoad(points, { closed = false, width = ROAD_W, name } = {}) {
   return pts;
 }
 
-// The main road: meadow -> along the cove -> south through the raceway -> out of its west edge
+// The tunnel through the mountain runs straight from portal A to portal B (mountain.js builds round it)
+export const TUNNEL = { a: { x: 19, z: -25.4 }, b: { x: 32, z: -27.9 } };
+const lerpT = (f) => [TUNNEL.a.x + (TUNNEL.b.x - TUNNEL.a.x) * f, TUNNEL.a.z + (TUNNEL.b.z - TUNNEL.a.z) * f];
+
+// The main road: meadow -> along the cove -> down a hairpin -> through the tunnel -> into the raceway
 export const road = makeRoad([
   [-12, 3.5], [-8.5, 3.6], [-4.5, 1.6], [-0.5, -1.6], [3.5, -2.4], [7, -0.4], [9.6, 1.2], [12, 1.2],
   [15.5, 1.4], [19.2, -0.2], [22.2, -3.4], [24.6, -7.2], [26, -12],
-  [25.6, -15.6], [22.8, -19.2], [18.6, -21.6], [15, -22.6], [12, -23],
+  [25.2, -15.4], [22.2, -18.4], [18.2, -20.4], [15.7, -22.4], [15.9, -24.6], [17.4, -25.3],
+  lerpT(0), lerpT(0.25), lerpT(0.5), lerpT(0.75), lerpT(1),
+  [33.6, -28.2], [35.6, -28.1], [37.4, -27.6], [38.9, -27.2],
 ], { name: 'main' });
-// A wiggly little race track in the raceway's bowl (ref 29), and a short spur road into it
+// A big two-tile race circuit (ref 29): a long top straight, a sweeping hairpin and an infield chicane
 export const track = makeRoad([
-  [21.6, -27.2], [23.6, -25.0], [28.6, -25.3], [32.6, -25.2], [33.6, -28.4],
-  [31.6, -32.4], [27.4, -31.0], [23.4, -33.0], [21.2, -30.6],
-], { closed: true, width: 2.9, name: 'track' });
-export const spur = makeRoad([[23.9, -17.9], [24.3, -21.2], [25.6, -25.25]], { name: 'spur' });
-export const roads = [road, track, spur];
+  [42, -16], [54, -15.4], [66, -16.2], [76, -15.2], [80.8, -18.8], [80.6, -24.6], [77, -28.4],
+  [70.5, -27.6], [65, -24.4], [59, -24.6], [55.5, -28.6], [51, -32.6], [44.5, -33], [41, -30.2],
+  [40.4, -24], [40.8, -19.5],
+], { closed: true, width: 3.4, name: 'track' });
+export const roads = [road, track];
 
 // Road sample index at a fraction t (0..1) of the stretch of a road inside a tile
 export function roadAt(tileIx, t, r = road) {
@@ -119,18 +135,32 @@ export function roadAt(tileIx, t, r = road) {
   return idx[Math.round(t * (idx.length - 1))];
 }
 
-// Distance from a point to the nearest road edge-adjusted centreline (as if every road were ROAD_W wide)
+// Distance from a point to the nearest road edge (as if every road were ROAD_W wide).
+// Road samples go in a coarse grid so lookups only check nearby cells.
+const CELL = 2;
+const grid = new Map();
+const key = (gx, gz) => gx * 100003 + gz;
+roads.forEach((r) => r.forEach((p, i) => {
+  const k = key(Math.floor(p.x / CELL), Math.floor(p.z / CELL));
+  if (!grid.has(k)) grid.set(k, []);
+  grid.get(k).push([r, i]);
+}));
+const REACH = 3; // cells searched in each direction (6 units)
 export function nearestRoad(x, z) {
   let best = Infinity, bp = road[0], br = road, bi = 0;
-  for (const r of roads) {
-    let m = Infinity, mi = 0;
-    for (let i = 0; i < r.length; i++) {
-      const dx = r[i].x - x, dz = r[i].z - z, d2 = dx * dx + dz * dz;
-      if (d2 < m) { m = d2; mi = i; }
+  const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
+  for (let a = -REACH; a <= REACH; a++) {
+    for (let b = -REACH; b <= REACH; b++) {
+      const list = grid.get(key(gx + a, gz + b));
+      if (!list) continue;
+      for (const [r, i] of list) {
+        const p = r[i];
+        const d = Math.hypot(p.x - x, p.z - z) - (r.width - ROAD_W) / 2;
+        if (d < best) { best = d; bp = p; br = r; bi = i; }
+      }
     }
-    const d = Math.sqrt(m) - (r.width - ROAD_W) / 2;
-    if (d < best) { best = d; bp = r[mi]; br = r; bi = mi; }
   }
+  if (best === Infinity) best = 99; // far from every road
   return { d: Math.max(0, best), i: bi, p: bp, road: br };
 }
 
@@ -309,7 +339,7 @@ function buildRoad() {
   const group = new THREE.Group();
   for (const r of roads) {
     const hw = r.width / 2;
-    group.add(stripMesh(band(r, -hw, hw, r.name === 'spur' ? 0.035 : 0.04), r.name === 'track' ? P.track : P.road, { roughness: 0.85 }));
+    group.add(stripMesh(band(r, -hw, hw, r.name === 'track' ? 0.045 : 0.04), r.name === 'track' ? P.track : P.road, { roughness: 0.85 }));
     if (r.name === 'track') continue; // the track gets curbs instead of a centre line (raceway.js)
     const dashes = [];
     for (let i = 4; i < r.length - 6; i += 9) dashes.push(...band(r, -0.07, 0.07, 0.06, i, i + 4));

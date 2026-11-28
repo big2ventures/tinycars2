@@ -12,20 +12,25 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - Cottages with candy-coloured roofs, a roadside juice stand, trees, rocks, flowers and drifting clouds
 
 **2. Lighthouse Cove**
-- The road carries on along a sandy bay and leaves by the south edge into the raceway
+- The road carries on along a sandy bay and leaves by the south edge towards the mountain
 - A see-through block of sea, beach huts, umbrellas, a pier with a bobbing boat and a pink ice cream van
 - A striped lighthouse on a rocky headland, with a sweeping beam at dusk
 
-**3. Hilltop Raceway** (south of the cove)
-- A wiggly race loop in a grassy bowl, with red-and-white curbs and a spur road from the main road
-- A chequered start arch, an infield grandstand, a pit garage, tyre stacks and a golden trophy
-- A little blue race car doing laps
-- The main road leaves by the west edge, ready for the next tile
+**3. Mountain Pass** (south of the cove)
+- The road winds down a hairpin and into a tunnel through a rocky, snow-capped mountain
+- The front half of the mountain is cut away like a cutaway diorama, showing layers of rock and the road inside
+- Stone portals, warm tunnel lamps, a low wall along the open side, pine forest on the foothills
+
+**4–5. Hilltop Raceway** (two tiles east of the pass)
+- One big circuit across two tiles: a long straight, a sweeping hairpin and an infield chicane, with red-and-white curbs
+- A chequered start arch, two grandstands, a pit garage, tyre stacks and a golden trophy on the infield hill
+- Two race cars doing laps
 
 **Everywhere**
 - A day-to-dusk switch (button or the `N` key): lamps, windows and headlights glow at dusk
 - Cartoon ink outlines around every shape (toggle with the button or the `O` key)
 - Orbit camera: drag to look around, scroll or pinch to zoom
+- Drive mode (the Drive button or `C`): WASD or arrow keys, Space to brake, `R` to put the car back on the road, Esc to stop. On touch screens, on-screen buttons appear. The camera follows the car, and you bump into trees, buildings, the mountain, the water and the board edge
 
 Everything is built in code from simple flat-shaded shapes, with no textures. All colours come from one palette in `src/palette.js`.
 
@@ -43,11 +48,13 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | File | What it holds |
 | --- | --- |
 | `src/palette.js` | The shared colour palette |
-| `src/terrain.js` | Tiles, hills, pond, sea, soil sides and the road across all tiles |
+| `src/terrain.js` | Tiles, hills, pond, sea, soil sides, the main road and the race track |
 | `src/car.js` | The little car |
 | `src/props.js` | Shared builders (trees, cottages, lamps, rocks, flowers, clouds) and the Meadow Road tile |
 | `src/cove.js` | The Lighthouse Cove tile |
-| `src/raceway.js` | The Hilltop Raceway tile |
+| `src/mountain.js` | The Mountain Pass tile: cutaway mountain, tunnel, portals |
+| `src/raceway.js` | The two-tile Hilltop Raceway |
+| `src/drive.js` | Drive mode: controls, arcade handling, collisions, follow camera |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |
 | `src/outline.js` | The cartoon ink-line pass (depth + normal edges) |
 | `src/main.js` | Renderer, camera, lighting, bloom, day/dusk switch, animation loop |

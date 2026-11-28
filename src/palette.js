@@ -78,4 +78,14 @@ export const P = {
   seat: ['#e45a4c', '#ffd35a', '#3fb5a6', '#8b70d9'],
   garage: '#f6e7cc',
   trophy: '#f2c14e',
+  raceCar2: '#8b70d9',
+
+  // Mountain Pass
+  cliff: '#b8a493',
+  cliffHigh: '#cfc2b4',
+  strata: ['#d39a64', '#bb7f52', '#e2b47c', '#a86c47'],
+  tunnel: '#9a8274',
+  snow: '#fbf7f2',
+  portal: '#e6dccf',
+  portalDark: '#b9ab9c',
 };
