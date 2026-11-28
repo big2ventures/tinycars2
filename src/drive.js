@@ -38,10 +38,11 @@ export function boardWorld(footprints) {
   };
 }
 
-export function createDrive({ car, camera, controls, world: startWorld }) {
+export function createDrive({ car, camera, controls, world: startWorld, track = null, trackFrom = null, trackTo = null }) {
   const keys = new Set();
   const touch = { left: false, right: false, gas: false, brake: false };
-  const state = { on: false, speed: 0, yaw: car.rotation.y, steer: 0, world: startWorld };
+  const state = { on: false, speed: 0, yaw: car.rotation.y, steer: 0, world: startWorld, rail: null };
+  const basis = new THREE.Matrix4();
   const fwd = new THREE.Vector3();
   const look = new THREE.Vector3();
   const front = car.wheels.filter((w) => w.position.x > 0);
@@ -82,6 +83,7 @@ export function createDrive({ car, camera, controls, world: startWorld }) {
   // keepCamera: the camera is already where it should be (after the printer intro)
   function setOn(on, { world, keepCamera = false } = {}) {
     if (world) state.world = world;
+    if (state.rail) { state.rail = null; car.rotation.set(0, state.yaw, 0); }
     state.on = on;
     state.yaw = car.rotation.y;
     state.speed = 0;
@@ -106,7 +108,7 @@ export function createDrive({ car, camera, controls, world: startWorld }) {
   const k = (...names) => names.some((n) => keys.has(n));
   window.addEventListener('keydown', (e) => {
     if (!state.on) return;
-    if (e.key === 'r' || e.key === 'R') reset();
+    if ((e.key === 'r' || e.key === 'R') && !state.rail) reset();
     keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
     if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
   });
@@ -124,8 +126,64 @@ export function createDrive({ car, camera, controls, world: startWorld }) {
     b.addEventListener('pointercancel', up);
   });
 
+  // --- On the toy track: the car rides on rails, so the loop always works -------------------
+  const G = 22;
+  function railUpdate(dt, gas, back, want) {
+    const r = state.rail;
+    let f = track.at(r.s);
+    let v = r.v - G * f.T.y * dt; // gravity pulls it down the slopes
+    if (gas) v += 5 * dt;
+    if (back) v -= 9 * dt;
+    v -= v * 0.12 * dt;
+    let boosted = false;
+    if (r.s > track.boost[0] && r.s < track.boost[1]) { v = Math.max(v, 21); boosted = true; }
+    if (r.s > track.loop[0] - 3 && r.s < track.loop[1]) v = Math.max(v, 13); // never too slow for the loop
+    v = Math.min(26, Math.max(3, v));
+    r.v = v;
+    r.s += v * dt;
+    // steering only nudges the car a little from side to side
+    r.lat += (want * 0.5 - r.lat) * Math.min(1, dt * 3);
+    track.tick(dt, boosted);
+    if (r.s >= track.length) {
+      // off the landing ramp and onto the floor
+      f = track.at(track.length);
+      state.rail = null;
+      state.world = trackTo;
+      state.yaw = Math.atan2(-f.T.z, f.T.x);
+      state.speed = Math.min(v, 14);
+      car.position.copy(f.p).addScaledVector(f.B, r.lat);
+      place();
+      return;
+    }
+    f = track.at(r.s);
+    car.position.copy(f.p).addScaledVector(f.B, r.lat).addScaledVector(f.U, 0.03);
+    car.quaternion.setFromRotationMatrix(basis.makeBasis(f.T, f.U, f.B));
+    state.speed = v;
+    car.wheels.forEach((w) => (w.rotation.z -= (v * dt) / 0.29));
+    front.forEach((w) => (w.rotation.y = want * 0.15));
+    // camera: pulled way back at the top of the drop so the height feels big, then closer
+    const wantDist = r.s < track.drop[1] ? 34 : r.s < track.loop[1] + 2 ? 26 : r.s < track.spiral[1] ? 21 : 18;
+    const off = camera.position.clone().sub(controls.target);
+    const L = off.length();
+    off.multiplyScalar((L + (wantDist - L) * Math.min(1, dt * 2.6)) / L);
+    look.copy(car.position);
+    look.y += 0.6;
+    controls.target.add(look.sub(controls.target).multiplyScalar(Math.min(1, dt * 6)));
+    camera.position.copy(controls.target).add(off);
+  }
+
   function update(dt) {
-    if (!state.on) return;
+    if (!state.on) { if (track) track.tick(dt, false); return; }
+    if (state.rail) {
+      const left = k('a', 'ArrowLeft') || touch.left, right = k('d', 'ArrowRight') || touch.right;
+      railUpdate(dt, k('w', 'ArrowUp') || touch.gas, k('s', 'ArrowDown') || touch.brake, (left ? 1 : 0) - (right ? 1 : 0));
+      return;
+    }
+    if (track && state.world === trackFrom && state.speed > 0.5) {
+      const e = track.entry(car.position.x, car.position.z, state.yaw);
+      if (e) { state.rail = { s: e.s, v: Math.max(state.speed, 5), lat: e.lateral * 0.5 }; return; }
+    }
+    if (track) track.tick(dt, false);
     const gas = k('w', 'ArrowUp') || touch.gas;
     const back = k('s', 'ArrowDown') || touch.brake;
     const hand = k(' ');
@@ -172,5 +230,5 @@ export function createDrive({ car, camera, controls, world: startWorld }) {
     camera.position.add(delta);
   }
 
-  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; } };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; } };
 }

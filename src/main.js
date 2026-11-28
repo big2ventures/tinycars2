@@ -12,6 +12,7 @@ import { buildRaceway } from './raceway.js';
 import { buildMountain } from './mountain.js';
 import { buildDesk, DESK, PRINTER, PAPER } from './desk.js';
 import { makePrinter, createIntro } from './printer.js';
+import { buildToyTrack, floorWorld } from './toytrack.js';
 import { createDrive, boardWorld } from './drive.js';
 import { P } from './palette.js';
 import { createOutline } from './outline.js';
@@ -97,7 +98,11 @@ const car = makeCar();
 scene.add(car);
 // the board can be driven too, once the toy track joins it to the desk
 const board = boardWorld(tiles.flatMap((t) => t.taken));
-const drive = createDrive({ car, camera, controls, world: board });
+// the orange toy track from the desk's front edge down to the floor
+const toyTrack = buildToyTrack();
+desk.group.add(toyTrack.group);
+const floor = floorWorld(toyTrack);
+const drive = createDrive({ car, camera, controls, world: board, track: toyTrack, trackFrom: desk.world, trackTo: floor });
 
 // the desk's 3D printer prints the car at the start of every test drive
 const printer = makePrinter();
@@ -228,7 +233,7 @@ printBtn.addEventListener('click', () => {
   printBtn.blur();
 });
 function bayCheck() {
-  const inBay = drive.on && desk.world.inBay(car.position.x, car.position.z);
+  const inBay = drive.on && drive.world === desk.world && desk.world.inBay(car.position.x, car.position.z);
   if (drive.on && !inBay) bayArmed = true; // only after you've driven off once
   printBtn.hidden = !(inBay && bayArmed && Math.abs(drive.speed) < 2.5);
 }
@@ -307,4 +312,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, floor };
