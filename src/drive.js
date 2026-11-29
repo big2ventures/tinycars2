@@ -56,6 +56,8 @@ export function boardWorld(footprints, yard = null) {
       return false;
     },
     offRoad: (x, z) => !back(x, z) && nearestRoad(x, z).d > 1.3,
+    // walls you can't be pushed through, even out of something you're stuck in (the backyard's)
+    hard: (x, z) => !!(yard && yard.claims(x, z) && yard.hard(x, z)),
     slippery: (x, z) => back(x, z) || (x < 12 && z < 6 && nearestRoad(x, z).road === drift),
     // loose sand (the backyard's sandbox): less grip, the tail slides out easily
     loose: (x, z) => back(x, z) && yard.loose(x, z),
@@ -413,7 +415,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     const c = Math.cos(state.yaw), s = -Math.sin(state.yaw);
     const nx = car.position.x + c * v * dt, nz = car.position.z + s * v * dt;
     const ox = car.position.x, oz = car.position.z;
-    if (blocked(ox, oz) || !blocked(nx, nz)) car.position.set(nx, car.position.y, nz); // (if stuck inside something, let it drive out)
+    if (!blocked(nx, nz) || (blocked(ox, oz) && !state.world.hard?.(nx, nz))) car.position.set(nx, car.position.y, nz); // (if stuck inside something, let it drive out, but never through a wall)
     else if (!glance(ox, oz, v * dt)) {
       state.hits++;
       if (!blocked(nx, oz)) { car.position.x = nx; v *= 0.85; }

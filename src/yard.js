@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
 import { heightAt } from './terrain.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mat, glow, shadowy, rng } from './props.js';
 
 // The backyard: the finale of the test drive, behind the board's back edge. Two wooden plank
@@ -25,7 +26,7 @@ export const GAP = { x: 5, z: -102, half: 1.4 }; // between two castles, slide t
 export const TOP = { x: 9, z: -90, r: 3.2 }; // the spinning top's orbit
 // the jumps: a big toy shovel in the main sandbox, a little one in the drift park (into a 180)
 const jump = (ax, az, yaw, L, h, hw, land, boost) => ({ ax, az, ux: Math.cos(yaw), uz: -Math.sin(yaw), yaw, L, h, hw, land, boost });
-export const JUMPS = [jump(36, -85.5, Math.PI / 2, 4, 1.15, 1.3, 9, 11.5), jump(10.5, -102, 0, 3.4, 0.75, 1.2, 6, 9.5)];
+export const JUMPS = [jump(40, -100, -Math.PI / 2, 4, 1.15, 1.3, 9, 11.5), jump(10.5, -102, 0, 3.4, 0.75, 1.2, 6, 9.5)];
 export const SPIN180 = { x0: 15, x1: 27, z0: -108, z1: -99 }; // where the drift park's shovel lands
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -45,7 +46,7 @@ function sandRaw(x, z) {
   h += 0.35 * smooth(2.2, 0, edge);
   // flat spots: the photo spot, round the ramp's foot, the jumps' run-ups and landings
   const flat = (cx, cz, r) => smooth(r + 2, r, Math.hypot(x - cx, z - cz));
-  let f = Math.max(flat(PHOTO.x, PHOTO.z, 3), flat(28, -72, 3.5), flat(BUCKET.x, BUCKET.z, 4.5), flat(GAP.x, GAP.z, 3.2));
+  let f = Math.max(flat(PHOTO.x, PHOTO.z, 3), flat(28, -72, 3.5), flat(BUCKET.x, BUCKET.z, 4.5), flat(GAP.x, GAP.z, 3.2), flat(PUDDLE.x, PUDDLE.z, PUDDLE.r + 1.6));
   for (const j of JUMPS) {
     const { u, v } = jl(j, x, z);
     f = Math.max(f, smooth(j.hw + 2.5, j.hw + 0.8, Math.abs(v)) * smooth(-7, -5, u) * smooth(j.L + j.land + 3, j.L + j.land + 1, u));
@@ -53,7 +54,7 @@ function sandRaw(x, z) {
   h *= 1 - f;
   // the watering can's puddle sits in a hollow
   const dp = Math.hypot(x - PUDDLE.x, z - PUDDLE.z);
-  h -= 0.38 * smooth(PUDDLE.r + 1.6, PUDDLE.r - 0.6, dp);
+  h -= 0.6 * smooth(PUDDLE.r + 1.6, PUDDLE.r - 0.6, dp);
   return SAND + h;
 }
 function sandAt(x, z) {
@@ -83,8 +84,8 @@ function pathOf(points, width, yOf) {
 const dropTo = (y0) => (f) => y0 + (PATIO.y - y0) * smooth(0.04, 0.82, f);
 const yW = heightAt(-4.3, -36), yE = heightAt(59.8, -36);
 // each starts a little way onto the board, on top of the road it carries on from
-export const plankW = pathOf([[-4.3, -34.6], [-4.3, -38.6], [-1.6, -43.4], [5, -46.8], [13.5, -48.6], [21, -49.4], [25.6, -50.3], [27.7, -52.2], [28, -56]], 3.0, dropTo(yW));
-export const plankE = pathOf([[59.8, -34.6], [59.8, -38.6], [57.1, -43.4], [50.6, -46.8], [42.5, -48.6], [35, -49.4], [30.4, -50.3], [28.3, -52.2], [28, -56]], 3.0, dropTo(yE));
+export const plankW = pathOf([[-4.3, -34.6], [-4.3, -38.6], [-1.6, -43.4], [5, -46.8], [13.5, -48.6], [21, -49.4], [25.6, -50.3], [27.7, -52.2], [28, -56]], 3.4, dropTo(yW));
+export const plankE = pathOf([[59.8, -34.6], [59.8, -38.6], [57.1, -43.4], [50.6, -46.8], [42.5, -48.6], [35, -49.4], [30.4, -50.3], [28.3, -52.2], [28, -56]], 3.4, dropTo(yE));
 const RAMP_Z0 = -60.6, RAMP_Z1 = -73.5;
 export const ramp = pathOf([[28, -59.5], [28, -66], [28, RAMP_Z1]], 3.6, (f, p) => {
   const t = clamp01((RAMP_Z0 - p.z) / (RAMP_Z0 - RAMP_Z1));
@@ -121,7 +122,7 @@ export const CONES = [[3.5, -82.5], [8.5, -82.5], [13.5, -82.5], [18.5, -82.5], 
 solids.push([BUCKET.x, BUCKET.z, BUCKET.r]);
 const EXC = { x: 51, z: -103, yaw: 2.6 };
 solids.push([EXC.x, EXC.z, 2.0], [EXC.x - 1.6, EXC.z + 1.8, 1.0]);
-const CAN = { x: 55.6, z: -70.4 };
+const CAN = { x: 56.2, z: -70.4 }; // (its solid reaches the frame, so there's no pocket behind it)
 solids.push([CAN.x, CAN.z, 1.3]);
 // the shovels' handles lie on the sand off to one side of the blade, clear of the run-up
 // (in the shovel's own frame: u along the run-up, v across it)
@@ -144,6 +145,53 @@ function painted(geo, colorFor) {
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geo.computeVertexNormals();
   return geo;
+}
+// Fewer draw calls: meshes are flattened into one geometry with the colours baked into the
+// vertices, so a whole toy (or the whole static backyard) is drawn in one go.
+const tmpC = new THREE.Color();
+function bakeColors(o, rel) {
+  let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'color') g.deleteAttribute(k);
+  g.applyMatrix4(rel);
+  const n = g.attributes.position.count, col = new Float32Array(n * 3), src = g.attributes.color;
+  tmpC.copy(o.material.color);
+  for (let i = 0; i < n; i++) {
+    col[i * 3] = tmpC.r * (src ? src.getX(i) : 1); col[i * 3 + 1] = tmpC.g * (src ? src.getY(i) : 1); col[i * 3 + 2] = tmpC.b * (src ? src.getZ(i) : 1);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+function fuse(root, name, extra = {}) {
+  root.updateMatrixWorld(true);
+  const inv = root.matrixWorld.clone().invert(), parts = [];
+  root.traverse((o) => { if (o.isMesh) parts.push(bakeColors(o, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld))); });
+  const m = new THREE.Mesh(mergeGeometries(parts), mat(0xffffff, { vertexColors: true, side: THREE.DoubleSide, ...extra }));
+  m.name = name;
+  m.castShadow = true;
+  return m;
+}
+// the backyard's static meshes, merged by how they're drawn (shadows, sides, roughness)
+function fuseStatic(group) {
+  group.updateMatrixWorld(true);
+  const inv = group.matrixWorld.clone().invert(), sets = new Map(), done = [];
+  group.traverse((o) => {
+    if (!o.isMesh || o.name || Array.isArray(o.material)) return;
+    const m = o.material;
+    if (m.transparent || m.map || !m.isMeshStandardMaterial || (m.emissive && m.emissive.getHex() !== 0) || m.polygonOffset) return;
+    const key = [o.castShadow, o.receiveShadow, m.side, m.roughness].join('|');
+    if (!sets.has(key)) sets.set(key, { cast: o.castShadow, receive: o.receiveShadow, side: m.side, rough: m.roughness, parts: [] });
+    sets.get(key).parts.push(bakeColors(o, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)));
+    done.push(o);
+  });
+  done.forEach((o) => o.parent.remove(o));
+  for (const set of sets.values()) {
+    const m = new THREE.Mesh(mergeGeometries(set.parts), mat(0xffffff, { vertexColors: true, side: set.side, roughness: set.rough }));
+    m.castShadow = set.cast;
+    m.receiveShadow = set.receive;
+    m.name = 'yard-static';
+    group.add(m);
+  }
 }
 const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 
@@ -425,8 +473,9 @@ function cone() {
   const band = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.2, 0.14, 8), flat('#fff8ee'));
   band.position.y = 0.55;
   g.add(base, body, band);
-  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.name = 'cone'; } }); // (they get knocked about, so they're never merged)
-  return g;
+  const out = new THREE.Group(); // (they get knocked about, so they're drawn on their own)
+  out.add(fuse(g, 'cone'));
+  return out;
 }
 
 function bucket() {
@@ -555,8 +604,9 @@ function spinningTop() {
     g.add(s);
   }
   g.add(disc, lower, upper, stem);
-  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.name = 'top'; } });
-  return g;
+  const out = new THREE.Group();
+  out.add(fuse(g, 'top'));
+  return out;
 }
 
 function woodSign(lines, color = P.woodDark) {
@@ -602,7 +652,7 @@ function tripodCamera() {
     const a = (k / 3) * Math.PI * 2;
     const l = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 1.7, 5), leg);
     l.position.set(Math.cos(a) * 0.3, 0.8, Math.sin(a) * 0.3);
-    l.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
+    l.rotation.set(-Math.sin(a) * 0.35, 0, Math.cos(a) * 0.35); // (splayed out at the feet)
     g.add(l);
   }
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.45, 0.4), flat('#e45a4c'));
@@ -641,7 +691,7 @@ export function buildYard() {
 
   const water = new THREE.Mesh(new THREE.CircleGeometry(PUDDLE.r + 0.5, 14), flat(P.water, { transparent: true, opacity: 0.85, roughness: 0.2 }));
   water.rotation.x = -Math.PI / 2;
-  water.position.set(PUDDLE.x, SAND - 0.22, PUDDLE.z);
+  water.position.set(PUDDLE.x, SAND - 0.3, PUDDLE.z);
   water.receiveShadow = true;
   group.add(water);
   group.add(wateringCan(), excavator());
@@ -656,12 +706,22 @@ export function buildYard() {
   put(woodSign(['PHOTO SPOT', 'park here  →'], '#c2453a'), 34, -71.6, -0.2);
   solids.push([23.5, -71.2, 0.7], [34, -71.6, 0.7]);
   const flags = ['#e45a4c', '#ffd35a', '#3fb5a6', '#8b70d9'];
+  const pennants = [];
   {
     const ax = 30.5, az = -73.5, bx = PHOTO.x - 1.2, bz = PHOTO.z + 2.4, L = Math.hypot(bx - ax, bz - az);
     const nx = -(bz - az) / L, nz = (bx - ax) / L;
     for (let k = 0; k < 5; k++) {
       const t = (k + 1) / 6, x = ax + (bx - ax) * t, z = az + (bz - az) * t;
-      for (const s of [-1, 1]) { put(pennant(flags[k % 4]), x + s * nx * 2.1, z + s * nz * 2.1, 0.8); solids.push([x + s * nx * 2.1, z + s * nz * 2.1, 0.12]); }
+      // they're bendy: drive into one and it leans out of the way and springs back (yard.tick)
+      for (const s of [-1, 1]) {
+        const px = x + s * nx * 2.1, pz = z + s * nz * 2.1;
+        const o = put(pennant(flags[k % 4]), px, pz, 0);
+        const inner = new THREE.Group(); // leans about its foot
+        o.children.slice().forEach((m) => inner.add(m));
+        inner.rotation.y = 0.8;
+        o.add(fuse(inner, 'pennant'));
+        pennants.push({ o, x: px, z: pz, ax: 0, az: 0, vx: 0, vz: 0 });
+      }
     }
   }
   { // a toy camera on a tripod, watching the photo spot
@@ -694,11 +754,11 @@ export function buildYard() {
   for (let x = LAWN_X0 + 3; x < LAWN_X1 - 2; x += 2.6) { const b = bush(rand, 1.5); b.position.set(x, LAWN, -122 + rand()); group.add(b); }
 
   // where the sun goes down (main.js shows it in the backyard)
-  const sun = new THREE.Mesh(new THREE.CircleGeometry(16, 32), new THREE.MeshBasicMaterial({ color: '#ffd98a', fog: false, transparent: true, opacity: 0 }));
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(13, 32), new THREE.MeshBasicMaterial({ color: '#ffd98a', fog: false, transparent: true, opacity: 0 }));
   sun.position.set(28 - 120, 26, -86 - 120);
   sun.lookAt(28, 0, -86);
   sun.name = 'sunset';
-  const halo = new THREE.Mesh(new THREE.CircleGeometry(30, 32), new THREE.MeshBasicMaterial({ color: '#ffb46e', fog: false, transparent: true, opacity: 0, depthWrite: false }));
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(24, 32), new THREE.MeshBasicMaterial({ color: '#ffc27a', fog: false, transparent: true, opacity: 0, depthWrite: false }));
   halo.position.set(-0.2, 0, -0.5);
   halo.name = 'sunset-halo';
   sun.add(halo);
@@ -708,6 +768,18 @@ export function buildYard() {
   // --- per frame: cones and the top --------------------------------------------------
   const events = [];
   function tick(dt, t, car, speed) {
+    for (const p of pennants) {
+      // pushed over by the car (lean away from it), then a damped spring back upright
+      let gx = 0, gz = 0;
+      if (car) {
+        const dx = p.x - car.position.x, dz = p.z - car.position.z, d = Math.hypot(dx, dz);
+        if (d < 1.1) { const k = (1.1 - d) / 1.1 * 1.3; gx = (dx / (d || 1)) * k; gz = (dz / (d || 1)) * k; }
+      }
+      p.vx += ((gx - p.ax) * 60 - p.vx * 7) * dt; p.vz += ((gz - p.az) * 60 - p.vz * 7) * dt;
+      p.ax += p.vx * dt; p.az += p.vz * dt;
+      if (Math.abs(p.ax) + Math.abs(p.az) + Math.abs(p.vx) + Math.abs(p.vz) < 1e-3) { p.ax = p.az = p.vx = p.vz = 0; }
+      p.o.rotation.set(p.az, 0, -p.ax, 'XYZ');
+    }
     const a = t * 0.55;
     topMover.x = TOP.x + Math.cos(a) * TOP.r * 1.2;
     topMover.z = TOP.z + Math.sin(a * 2) * TOP.r * 0.6;
@@ -739,6 +811,7 @@ export function buildYard() {
     }
   }
 
+  fuseStatic(group);
   return { group, lights, ticks: [], taken: [], tick, events, topMover, sun, halo };
 }
 
@@ -761,6 +834,14 @@ export const yardWorld = {
     const r = roadNear(x, z);
     if (r && r.d <= -0.15) return false;
     if (inBox(x, z, 0.6)) return solidHit(x, z, 0.5) || Math.hypot(x - PUDDLE.x, z - PUDDLE.z) < PUDDLE.r + 0.3;
+    return z > -36 ? undefined : true;
+  },
+  // a wall (not just a thing in the way): never driven through, even when the car is stuck in something
+  hard(x, z) {
+    if (onPatio(x, z, 0.55)) return false;
+    const r = roadNear(x, z);
+    if (r && r.d <= -0.15) return false;
+    if (inBox(x, z, 0.6)) return false;
     return z > -36 ? undefined : true;
   },
   loose: (x, z) => inBox(x, z),

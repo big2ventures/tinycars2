@@ -21,7 +21,7 @@ import { bakeStatic } from './bake.js';
 import { createFx } from './fx.js';
 import { createRace } from './race.js';
 import { createDriftScore, createGymkhana } from './drift.js';
-import { buildYard, yardWorld, PHOTO, BUCKET, GAP, SPIN180, PATIO } from './yard.js';
+import { buildYard, yardWorld, PHOTO, BUCKET, GAP, SPIN180, PATIO, plankW, plankE, ramp } from './yard.js';
 
 // --- Renderer, scene, camera ------------------------------------------------
 const app = document.getElementById('app');
@@ -345,12 +345,14 @@ function bayCheck() {
 // behind it, and the "Buy this car" button comes up.
 const photoEl = document.getElementById('photo');
 const photo = { on: false, armed: true, t: 0, k: 0, from: null, fromT: null, yaw0: 0, yaw1: 0, x0: 0, z0: 0, welcomed: false };
-const PHOTO_CAM = new THREE.Vector3(0.8, 0, 0.6).normalize(); // the camera stands south-east of the car, looking back at the sunset
+const PHOTO_CAM = new THREE.Vector3(0.73, 0, 0.68).normalize(); // the camera stands south-east of the car, looking back at the sunset
 const camAt = new THREE.Vector3(), lookAt = new THREE.Vector3();
 function photoPose() {
   camAt.set(PHOTO.x + PHOTO_CAM.x * 6.6, 0, PHOTO.z + PHOTO_CAM.z * 6.6);
-  camAt.y = Math.max(board.ground(camAt.x, camAt.z) + 0.6, board.ground(PHOTO.x, PHOTO.z) + 1.25);
-  lookAt.set(PHOTO.x - PHOTO_CAM.x * 1.2, board.ground(PHOTO.x, PHOTO.z) + 1.25, PHOTO.z - PHOTO_CAM.z * 1.2);
+  // low, about level with the car's roof, so the car sits mid-frame with the sunset above it
+  const g = board.ground(PHOTO.x, PHOTO.z);
+  camAt.y = Math.max(board.ground(camAt.x, camAt.z) + 0.45, g + 0.75);
+  lookAt.set(PHOTO.x - PHOTO_CAM.x * 1.5, g + 0.62, PHOTO.z - PHOTO_CAM.z * 1.5);
 }
 function enterPhoto() {
   photo.on = true;
@@ -584,4 +586,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, yard, yardWorld, gymkhana, photo, leavePhoto, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, yard, yardWorld, yardRoads: { plankW, plankE, ramp }, gymkhana, photo, leavePhoto, frameOnce: render, step: simulate, pause: (p) => (paused = p) };

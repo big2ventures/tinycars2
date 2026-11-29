@@ -155,7 +155,7 @@ const SPARKS = [['#ffd35a', '#fff3b0'], ['#ff5a4e', '#ffc2a8'], ['#4fc3ff', '#d6
 export function createFx(scene) {
   const skids = skidMarks(scene);
   const smoke = puffs(scene, { max: 90, color: 0xf4f1ee, opacity: 0.6, size: 0.22 });
-  const dust = puffs(scene, { max: 160, color: 0xf0d39a, opacity: 0.8, size: 0.3 }); // sand clouds
+  const dust = puffs(scene, { max: 160, color: 0xf0d39a, opacity: 0.6, size: 0.24 }); // sand clouds
   const confetti = bits(scene, {
     max: 320, gravity: 5, drag: 2.2, spin: 7,
     geometry: new THREE.PlaneGeometry(0.16, 0.1),
@@ -172,7 +172,7 @@ export function createFx(scene) {
   // In sand the wheels always leave tracks, and sliding throws up big clouds of sand.
   const last = [null, null];
   let smokeAcc = 0, dustAcc = 0;
-  const TRACK = [0.62, 0.45, 0.27];
+  const TRACK = [0.42, 0.28, 0.15];
   function tyres(dt, wheels, skid, moving, sand = false, speed = 0, slip = 0) {
     if (sand) {
       wheels.forEach((w, k) => {
@@ -183,7 +183,7 @@ export function createFx(scene) {
         last[k] = w;
       });
       const kick = Math.max(skid, Math.min(1, Math.abs(slip) * 2.2)) * (speed > 2.5 ? 1 : 0);
-      dustAcc += dt * (kick > 0.08 ? 34 * kick : speed > 6 ? 5 : 0);
+      dustAcc += dt * (kick > 0.08 ? 24 * kick : speed > 6 ? 4 : 0);
       while (dustAcc > 1) {
         dustAcc -= 1;
         const w = wheels[Math.floor(Math.random() * wheels.length)];

@@ -53,7 +53,7 @@ export function createGymkhana({ drive, car, yard, events }) {
   const el = document.getElementById('drift');
   const num = el.querySelector('.drift-num'), tag = el.querySelector('.drift-tag');
   const LINK = 1.8; // seconds to link the next move
-  const S = { slide: null, chain: null, hide: 0, best: 0, total: 0, last: '', ring: 0, ringLast: null, ringQuiet: 0, spin: null, prevX: 0, prevZ: 0, landings: 0, hits: 0, lastBank: null };
+  const S = { slide: null, chain: null, hide: 0, best: 0, total: 0, last: '', ring: 0, ringLast: null, ringQuiet: 0, spin: null, prevX: 0, prevZ: 0, landings: 0, hits: 0, lastBank: null, count: {} };
   const show = (n, label, cls) => {
     num.textContent = (n > 0 ? '+' : '') + n.toLocaleString('en-US');
     tag.textContent = label;
@@ -67,6 +67,7 @@ export function createGymkhana({ drive, car, yard, events }) {
     S.chain.mult += 1;
     S.chain.wait = 0;
     S.chain.moves.push(label);
+    S.count[label] = (S.count[label] || 0) + 1;
     if (label !== 'slide' || !S.last) S.last = label;
     S.hide = 0;
   }
@@ -137,7 +138,7 @@ export function createGymkhana({ drive, car, yard, events }) {
 
     // sideways through the gap between the two castles
     if ((S.prevX - GAP.x) * (x - GAP.x) <= 0 && x !== S.prevX && Math.abs(z - GAP.z) < GAP.half + 0.4) {
-      if (slip > 0.22) add(700, 'sideways through the gap!'); else add(100, 'through the gap');
+      if (slip > 0.16) add(700, 'sideways through the gap!'); else add(100, 'through the gap');
     }
 
     // a 180 after landing off the drift park's shovel
