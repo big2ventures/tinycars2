@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { TILES, HALF, ROAD_W, drift, summit, cave, CAVE, SNOW_ROAD, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask, seeThrough, onRange } from './terrain.js';
+import { TILES, HALF, ROAD_W, drift, summit, cave, CAVE, SNOW_ROAD, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask } from './terrain.js';
 import { mat, glow, shadowy, makeContext, streetLamp, rock } from './props.js';
 
 // Tiles 8-10: Lantern Ridge. A cedar-forest mountain with a narrow drift road over it: three
@@ -142,10 +142,7 @@ function wallsAndRails(ctx) {
   };
   wallRun(S, [[-S.hl - 0.05, S.d0 + 0.3], [-S.hl - 0.05, S.d1 + 0.05], [-0.62, S.d1 + 0.05]]);
   wallRun(S, [[0.62, S.d1 + 0.05], [S.hl + 0.05, S.d1 + 0.05], [S.hl + 0.05, S.d0 + 0.3]]);
-  const wm = walls.mesh(), rm = rails.mesh({ roughness: 0.75 });
-  seeThrough(wm, onRange, -0.5); // (the range's roads fade with it while you're in the cave)
-  seeThrough(rm, onRange, -0.5);
-  ctx.group.add(wm, rm);
+  ctx.group.add(walls.mesh(), rails.mesh({ roughness: 0.75 }));
 }
 
 // --- Trees: cedars (tall, dark, layered) and pines ---------------------------------

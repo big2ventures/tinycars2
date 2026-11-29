@@ -944,33 +944,35 @@ export function buildTerrain() {
   return group;
 }
 
-// The range's tiles turn see-through while you drive through the cave inside it (main.js sets
-// SEE.value from 0 to 1): the rock above the cave's floor fades to a ghost of itself, so you can
-// look down into the cave, like the Mountain Pass tunnel's cutaway. The low ground round it stays.
-export const RANGE_TILES = [10, 15, 16];
-export const SEE = { value: 0 };
-export const seeMats = [];
-// (also the roads, walls and rails up on the range: anything high up behind the back row's edge)
-export const onRange = (x, z) => z < BACK_Z - 1 && x < 12;
-export function seeThrough(mesh, mask = null, order = -1) {
-  const pos = mesh.geometry.attributes.position, see = new Float32Array(pos.count);
-  for (let i = 0; i < pos.count; i++) see[i] = smooth(1.9, 3.4, pos.getY(i)) * (!mask || mask(pos.getX(i), pos.getZ(i)) ? 1 : 0);
-  if (mask && !see.some((v) => v > 0)) return; // (nothing of it up there)
-  mesh.geometry.setAttribute('see', new THREE.BufferAttribute(see, 1));
-  const m = mesh.material;
-  m.transparent = true;
+// The cave's two doorways: the ground can't overhang, so at each mouth the rock face comes right
+// down to the road. Its shader cuts a doorway-shaped hole in the face, so you can see (and drive,
+// and look) straight in and out (cave.js closes the cave in with walls and a ceiling behind it).
+export const DOORS = [];
+const DOOR_TILES = [10, 11, 15, 16];
+function cutDoorways(m) {
+  if (!DOORS.length) {
+    for (const [i, hw, h] of [[CAVE.iE, 2.0, 2.85], [CAVE.iH, 2.1, 2.95]]) {
+      const p = cave[i];
+      DOORS.push(new THREE.Vector4(p.x, p.z, p.y, Math.atan2(p.tz, p.tx)), new THREE.Vector4(hw, h, 0, 0));
+    }
+  }
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uSee = SEE;
-    sh.vertexShader = 'attribute float see;\nvarying float vSee;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vSee = see;');
-    sh.fragmentShader = 'uniform float uSee;\nvarying float vSee;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\n  gl_FragColor.a *= 1.0 - uSee * vSee * 0.88;');
+    sh.uniforms.uDoor = { value: DOORS };
+    sh.vertexShader = 'varying vec3 vDoorW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vDoorW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = 'varying vec3 vDoorW;\nuniform vec4 uDoor[4];\n' + sh.fragmentShader.replace('void main() {', `void main() {
+  for (int k = 0; k < 2; k++) {
+    vec4 d = uDoor[k * 2]; vec2 size = uDoor[k * 2 + 1].xy;
+    vec2 o = vDoorW.xz - d.xy, t = vec2(cos(d.w), sin(d.w));
+    float lo = dot(o, t), la = abs(dot(o, vec2(-t.y, t.x)));
+    if (abs(lo) < 0.75 && la < size.x && vDoorW.y > d.z - 0.3 && vDoorW.y < d.z + size.y) discard;
+  }`);
   };
-  m.customProgramCacheKey = () => 'see-through';
-  mesh.renderOrder = order; // (the ground drawn first of the see-through things, then what's on it)
-  seeMats.push(m);
+  m.customProgramCacheKey = () => 'doorways';
 }
 
 // the mountain's cuts are sharp, so its tiles get a finer mesh
-const segs = (tile) => (tile.name === 'Lantern Ridge' ? SEGMENTS * 2 : tile.name === 'Snowy Peaks' ? Math.round(SEGMENTS * 1.5) : SEGMENTS);
+// (and the two tiles with the cave's mouths in them, so the rock face round each doorway is clean)
+const segs = (tile) => (tile.name === 'Lantern Ridge' || tile.ix === 11 || tile.ix === 16 ? SEGMENTS * 2 : tile.name === 'Snowy Peaks' ? Math.round(SEGMENTS * 1.5) : SEGMENTS);
 function buildTile(tile) {
   const group = new THREE.Group();
   const seg = segs(tile);
@@ -984,7 +986,7 @@ function buildTile(tile) {
   paintFaces(geo, groundColor);
   const ground = new THREE.Mesh(geo, flat(0xffffff, { vertexColors: true }));
   ground.receiveShadow = true;
-  if (RANGE_TILES.includes(tile.ix)) seeThrough(ground);
+  if (DOOR_TILES.includes(tile.ix)) cutDoorways(ground.material);
   group.add(ground);
 
   group.add(buildSkirt(tile));
@@ -1193,7 +1195,6 @@ function buildRoad() {
     group.add(stripMesh(dirt, P.dirt, { roughness: 0.95 }));
     group.add(stripMesh(ruts, P.dirtDark, { roughness: 0.95 }));
     group.add(stripMesh(lines, P.roadLine));
-    for (const m of [...group.children]) if (m.isMesh) seeThrough(m, onRange, -0.5);
   }
   for (const r of [road, track, exitLane]) {
     const hw = r.width / 2;

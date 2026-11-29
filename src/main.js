@@ -123,7 +123,7 @@ function placeLamps(target) {
     l.distance = src.distance;
     l.decay = src.decay;
     // (the cave's torches and lanterns light up in the day too, while you're in there)
-    l.intensity = near[i].cave ? Math.max(src.intensity, caveSee * 1.4) : src.intensity;
+    l.intensity = near[i].cave ? Math.max(src.intensity, caveSee * 2.4) : src.intensity;
     l.visible = l.intensity > 0.01 && !roomLit; // off in the day and in the bedroom, so the shaders skip them
   });
 }
@@ -151,8 +151,8 @@ const room = buildRoom(toyTrack, { board, onHint: (text) => showToast(text, 3200
 desk.group.add(room.group);
 toyTrack.glance = room.glance; // the camera catches the glowing bed during the drop
 const drive = createDrive({ car, camera, controls, world: board, track: toyTrack, trackFrom: desk.world, trackTo: room.world });
-// inside the range's pirate cave the mountain turns see-through
-const caveView = createCaveView({ car, camera, drive, hide: [...snowPeaks.range, ...jungle.range], mouths: caveCtx.mouths, solids: caveCtx.solids });
+// inside the range's pirate cave the camera drops into the tunnel behind the car
+const caveView = createCaveView({ car, camera, drive, mouths: caveCtx.mouths, solids: caveCtx.solids, ceilAt: caveCtx.ceilAt });
 
 // the desk's 3D printer prints the car at the start of every test drive
 const printer = makePrinter();
@@ -196,10 +196,16 @@ const presets = {
 const tmp = { top: C(0), bottom: C(0), fog: C(0), hemiSky: C(0), hemiGround: C(0), sunColor: C(0) };
 const lerp = (a, b, t) => a + (b - a) * t;
 const underBlue = new THREE.Color('#7f98ff'), underNavy = new THREE.Color('#1d2450');
+const caveDark = new THREE.Color('#120e18'), caveWarm = new THREE.Color('#c08a5a');
 let lastDim = 0;
 function applyTime(t) {
   const a = presets.day, b = presets.dusk;
   for (const k of Object.keys(tmp)) tmp[k].lerpColors(a[k], b[k], t);
+  // in the pirate cave the lights go down: the sky and the far-off board fade into the dark
+  const cd = caveSee;
+  if (cd > 0) { tmp.top.lerp(caveDark, cd); tmp.bottom.lerp(caveDark, cd); tmp.fog.lerp(caveDark, cd); }
+  scene.fog.near = lerp(140, 22, cd);
+  scene.fog.far = lerp(390, 58, cd);
   paintSky(tmp.top, tmp.bottom);
   scene.fog.color.copy(tmp.fog);
   hemi.color.copy(tmp.hemiSky);
@@ -234,8 +240,19 @@ function applyTime(t) {
     hemi.color.lerp(underBlue, 0.5 * d);
     hemi.groundColor.lerp(underNavy, 0.6 * d);
   }
-  bloom.strength = lerp(a.bloom, b.bloom, t);
-  bloom.enabled = t > 0.01; // the day's bloom is too faint to see, so it only runs from dusk
+  // ...and inside it, only the torches, the lanterns and the car's own headlights light the way
+  if (cd > 0) {
+    hemi.intensity *= 1 - 0.4 * cd;
+    sun.intensity *= 1 - 0.85 * cd;
+    hemi.color.lerp(caveWarm, 0.55 * cd);
+    hemi.groundColor.lerp(caveWarm, 0.35 * cd);
+    carBeam.intensity = Math.max(carBeam.intensity, 16 * cd);
+    carBeam.visible = carBeam.intensity > 0.01;
+    glow.head.emissiveIntensity = Math.max(glow.head.emissiveIntensity, 2.5 * cd);
+    glow.tail.emissiveIntensity = Math.max(glow.tail.emissiveIntensity, 2.0 * cd);
+  }
+  bloom.strength = lerp(lerp(a.bloom, b.bloom, t), 0.7, cd);
+  bloom.enabled = t > 0.01 || cd > 0.01; // the day's bloom is too faint to see, so it only runs from dusk (and in the cave)
   renderer.toneMappingExposure = lerp(a.exposure, b.exposure, t);
 }
 let timeNow = 0, timeGoal = 0;
@@ -263,7 +280,7 @@ window.addEventListener('keydown', (e) => {
 });
 // while driving: switch between the follow camera, a chase camera and one from the side (V)
 const camBtn = document.getElementById('cam-toggle');
-const camNames = { follow: 'Follow', chase: 'Chase', side: 'Side' };
+const camNames = { follow: 'Follow', chase: 'Chase', side: 'Side', tunnel: 'Cave' };
 const camLabel = () => { camBtn.querySelector('.mode').textContent = camNames[drive.cam]; };
 let shownCam = drive.cam;
 const nextCam = () => { if (drive.on && !intro.playing) { drive.cycleCam(); camLabel(); } };
@@ -446,7 +463,7 @@ function simulate(dt) {
   driftScore.tick(dt);
   caveView.tick(dt);
   if (drive.cam !== shownCam) { shownCam = drive.cam; camLabel(); } // (the toy track switches it to Follow and back)
-  if (Math.abs(caveView.see - caveSee) > 0.001) { caveSee = caveView.see; lampAt = null; }
+  if (Math.abs(caveView.see - caveSee) > 0.001) { caveSee = caveView.see; lampAt = null; applyTime(timeNow); }
   tyreFx(dt);
   fx.tick(dt);
   room.tick(dt, t, { car, driving: drive.on && drive.world === room.world });

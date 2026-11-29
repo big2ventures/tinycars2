@@ -10,8 +10,7 @@ import { mergeGroup } from './bake.js';
 // On its east face, towards the rest of the board, a little ski chalet on a ledge with a snowman
 // and a sled, and a frozen waterfall. Snowy pines high up, forest lower down, and snow falling
 // over it all. (The pirate cave inside it is in cave.js, the range's tail and the jungle at its
-// foot in jungle.js.) Everything here is hidden while the car is in the cave, so the mountain can
-// turn see-through, which is why it's merged into a few named meshes of its own.
+// foot in jungle.js.) It's merged into a few meshes of its own.
 // The other back-row tiles are plain grass and rock for now.
 
 const TILES_SNOW = TILES.filter((t) => t.name === 'Snowy Peaks');
@@ -310,7 +309,6 @@ export function buildSnowPeaks() {
 
   snowfall(ctx);
   mergeGroup(ctx.group, 'snowy-peaks');
-  ctx.range = [ctx.group]; // (hidden in the cave)
   return ctx;
 }
 
