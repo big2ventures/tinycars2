@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, drift } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit } from './terrain.js';
 import { mountainBlocks } from './mountain.js';
 
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
@@ -50,8 +50,15 @@ export function boardWorld(footprints) {
       }
       return false;
     },
+    // never to be crossed, even by a car that's got stuck inside something: off the board, into
+    // Lantern Ridge's mountainside, or further out from its roads' edges (only back towards them)
+    hard: (x, z, ox, oz) => {
+      if (!onLand(x, z) || ridgeBlocks(x, z, true)) return true;
+      const e = ridgeEdge(x, z);
+      return e > 0 && e >= ridgeEdge(ox, oz);
+    },
     offRoad: (x, z) => nearestRoad(x, z).d > 1.3,
-    slippery: (x, z) => x < 12 && z < 6 && nearestRoad(x, z).road === drift,
+    slippery: (x, z) => { if (x > 12 || z > 6) return false; const r = nearestRoad(x, z).road; return r === drift || r === summit; },
     // the raceway's jump is the one place the car leaves the ground; everywhere else it hugs the hills
     air: (x, z) => x > JUMP.lip - 0.5 && x < JUMP.land && Math.abs(z - JUMP.z) < 2.4,
     // driving off the lip: from the ramp, forwards over the gap (not off its sides, not backwards)
@@ -401,7 +408,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     const c = Math.cos(state.yaw), s = -Math.sin(state.yaw);
     const nx = car.position.x + c * v * dt, nz = car.position.z + s * v * dt;
     const ox = car.position.x, oz = car.position.z;
-    if (blocked(ox, oz) || !blocked(nx, nz)) car.position.set(nx, car.position.y, nz); // (if stuck inside something, let it drive out)
+    if (!blocked(nx, nz) || (blocked(ox, oz) && !state.world.hard?.(nx, nz, ox, oz))) car.position.set(nx, car.position.y, nz); // (if stuck inside something, let it drive out, but never off the board or into the mountain)
     else if (!glance(ox, oz, v * dt)) {
       state.hits++;
       if (!blocked(nx, oz)) { car.position.x = nx; v *= 0.85; }

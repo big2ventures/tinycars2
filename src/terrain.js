@@ -97,22 +97,36 @@ export const seaDist = (x, z) => Math.hypot(x - sea.x, z - sea.z);
 // Lantern Ridge's mountain: a heightfield massif over the west strip and the notch. Its mask is
 // exactly zero over the meadow and the Mountain Pass tile, so those tiles keep their shape.
 const RIDGE = [
-  { x: -21, z: -29, h: 8.2, r: 9.5 }, // the main massif behind the summit
-  { x: -24, z: -32.5, h: 3.4, r: 3.6 }, // and its peak
-  { x: -31, z: -15, h: 3.0, r: 6.5 }, // the western shoulder the hairpins climb
-  { x: -7.5, z: -27.5, h: 4.6, r: 5.5 }, // the ridge the downhill run comes off
-  { x: -3.5, z: -23, h: 3.6, r: 4.2 }, // and the spur it runs down
-  { x: 2.5, z: -20.5, h: 3.2, r: 3.8 },
-  { x: 7, z: -23.5, h: 2.2, r: 3.4 },
-  { x: 2, z: -33.5, h: 1.6, r: 4 },
-  { x: -33, z: -31, h: 3.4, r: 5 },
+  { x: -21, z: -29, h: 12.6, r: 9.5 }, // the main massif behind the summit
+  { x: -24, z: -32.5, h: 6.6, r: 3.8 }, // and its peak
+  { x: -16.5, z: -33, h: 3.6, r: 3.2 }, // a second, lower peak beside it
+  { x: -11, z: -35.5, h: 7.0, r: 4.2 }, // the col the summit road runs out through
+  { x: -31, z: -15, h: 4.6, r: 6.5 }, // the western shoulder the hairpins climb
+  { x: -7.5, z: -27.5, h: 7.0, r: 5.5 }, // the ridge the downhill run comes off
+  { x: -3.5, z: -23, h: 5.4, r: 4.2 }, // and the spur it runs down
+  { x: 2.5, z: -20.5, h: 4.8, r: 3.8 },
+  { x: 7, z: -23.5, h: 3.3, r: 3.4 },
+  { x: 2, z: -33.5, h: 2.4, r: 4 },
+  { x: -33, z: -31, h: 5.4, r: 5 },
 ];
 export const ridgeMask = (x, z) => (1 - (1 - smooth(-12, -16, z)) * (1 - smooth(-12, -16, x))) * smooth(12, 7, x);
+// rock layers: the slopes step up in shelves with short steep cliffs between them
+const LAYER = 1.45;
+function layered(h) {
+  const t = h / LAYER, f = Math.floor(t), r = t - f, s = r < 0.55 ? 0 : (r - 0.55) / 0.45;
+  return (f + s * s * (3 - 2 * s)) * LAYER;
+}
 function ridgeHeight(x, z) {
   let h = 0;
   for (const k of RIDGE) h += k.h * Math.exp(-((x - k.x) ** 2 + (z - k.z) ** 2) / (k.r * k.r));
+  // the south face the hairpins zigzag up: a steady slope, so each leg is cut into the hill on
+  // its uphill side and built out over it on the downhill side
+  const face = (0.9 - 0.35 * z) * smooth(0, -4, z) * smooth(-12, -17, x);
+  h = (h + face + Math.sqrt((h - face) ** 2 + 1)) / 2;
   // craggy lumps so it reads as a rocky mountain, not a smooth blob
-  h += Math.min(1, h / 2) * (0.35 * Math.sin(x * 0.9 + z * 0.4) * Math.cos(z * 0.8 - x * 0.3) + 0.2 * Math.sin(x * 1.9 - z * 1.3));
+  h += Math.min(1, h / 2) * (0.5 * Math.sin(x * 0.9 + z * 0.4) * Math.cos(z * 0.8 - x * 0.3) + 0.28 * Math.sin(x * 1.9 - z * 1.3) + 0.14 * Math.sin(x * 3.1 + z * 2.3));
+  // and layered ridges: shelves and cliffs, more of them higher up
+  h += (layered(h) - h) * 0.55 * Math.min(1, h / 3);
   return h;
 }
 
@@ -289,7 +303,8 @@ for (let k = 0; k < 40; k++) { const p = link[link.length - 1 - k]; p.y += (road
 // board's back edge, where the backyard will join on. Its height is its own, not the ground's:
 // the mountain is cut away above it (stone walls) and built up below it (guard rails).
 export const DRIFT_PIN_R = 3.25;
-export const drift = makeRoad([
+const RISE = 1.5; // (the road climbs half as high again as it first did, with the taller mountain)
+const DRIFT_PTS = [
   [-19.5, 3.0, 0.42], [-19.6, 0.6, 0.55], [-20.8, -1.7, 0.85], [-23.5, -2.6, 1.15], // off the link road and round to the west
   [-27, -2.6, 1.55], [-29.4, -2.6, 1.8], // first leg
   [-31.7, -3.55, 2.0], [-32.65, -5.85, 2.1], [-31.7, -8.15, 2.2], // hairpin 1 (west)
@@ -298,11 +313,21 @@ export const drift = makeRoad([
   [-20.6, -15.6, 3.95], [-25, -15.6, 4.5], [-29.4, -15.6, 5.0], // third leg
   [-31.7, -16.55, 5.15], [-32.65, -18.85, 5.25], [-31.7, -21.15, 5.35], // hairpin 3 (west)
   [-29.4, -22.1, 5.5], [-25, -22.4, 5.85], [-20.5, -23.3, 6.2], // past the shrine
-  [-16, -24.4, 6.45], [-12.5, -25, 6.55], [-9, -25, 6.45], // the summit, by the lookout
+  [-16, -24.4, 6.45], [-12.5, -25, 6.55], [-9, -25, 6.55], // the summit, by the lookout (level across the summit road's mouth)
   [-5, -23.6, 6.0], [-1.6, -20.6, 5.2], [2.4, -18.6, 4.3], [6.2, -19.4, 3.6], // and down: a long right-hander
   [8.3, -22.6, 3.0], [7.6, -26.6, 2.4], [4.6, -29.4, 1.85], // ...round the end of the ridge
   [0.4, -30.2, 1.35], [-3.4, -31.6, 0.95], [-4.6, -34, 0.7], [-4.3, -36, 0.6], // a left kink and off the back edge
-], { width: 3.2, name: 'drift' });
+].map(([x, z, y]) => [x, z, y > 0.6 ? y + (y - 0.6) * (RISE - 1) * smooth(0.8, 2.6, y) : y]); // (gently at first, off the link road)
+{
+  // the run down from the summit: an even grade all the way to the back edge, easing in at the top
+  const k0 = DRIFT_PTS.findIndex(([x, z]) => x === -9 && z === -25), K = DRIFT_PTS.length - 1;
+  const c = [0];
+  for (let k = k0 + 1; k <= K; k++) c.push(c[c.length - 1] + Math.hypot(DRIFT_PTS[k][0] - DRIFT_PTS[k - 1][0], DRIFT_PTS[k][1] - DRIFT_PTS[k - 1][1]));
+  const y0 = DRIFT_PTS[k0][2], y1 = DRIFT_PTS[K][2], C = c[c.length - 1];
+  for (let k = k0 + 1; k < K; k++) { const u = 1 - c[k - k0] / C; DRIFT_PTS[k][2] = y1 + (y0 - y1) * (0.75 * u + 0.25 * u * u * (3 - 2 * u)); }
+}
+export const drift = makeRoad(DRIFT_PTS, { width: 3.2, name: 'drift' });
+
 {
   // it leaves the link road level with it, then climbs
   for (let i = 0; i < 60; i++) {
@@ -311,6 +336,17 @@ export const drift = makeRoad([
     for (const q of link) { const d = (q.x - p.x) ** 2 + (q.z - p.z) ** 2; if (d < bd) { bd = d; ly = q.y; } }
     p.y = ly + (p.y - ly) * smooth(6, 60, i);
   }
+}
+// which side of a mountain road the mountain rises (a cut, with a stone wall) and which side it
+// falls away (a fill, with a guard rail), looking a little way out from each edge
+function cutsAndFills(r) {
+  const N = r.length;
+  const up = [1, -1].map((s) => r.map((p) => rawHeight(p.x + p.nx * s * (p.hw + 1.5), p.z + p.nz * s * (p.hw + 1.5)) - p.y));
+  r.forEach((p, i) => {
+    const avg = (a) => { let t = 0; for (let j = -10; j <= 10; j++) t += a[Math.min(N - 1, Math.max(0, i + j))] / 21; return t; };
+    p.upL = avg(up[0]); p.upR = avg(up[1]);
+    p.cutL = p.upL > 0.25; p.cutR = p.upR > 0.25;
+  });
 }
 {
   // wider through the hairpins, with room to slide; the mountain is cut close beside the road
@@ -325,18 +361,25 @@ export const drift = makeRoad([
     p.pin = k > 0.2; // a hairpin
     p.f = smooth(40, 70, i); // 0 where it leaves the link road, 1 once it's on the mountain
   });
-  // which side of the road the mountain rises (a cut, with a stone wall) and which side it falls
-  // away (a fill, with a guard rail), looking a little way out from each edge
-  const up = [1, -1].map((s) => drift.map((p) => rawHeight(p.x + p.nx * s * (p.hw + 1.5), p.z + p.nz * s * (p.hw + 1.5)) - p.y));
-  drift.forEach((p, i) => {
-    const avg = (a) => { let t = 0; for (let j = -10; j <= 10; j++) t += a[Math.min(N - 1, Math.max(0, i + j))] / 21; return t; };
-    p.upL = avg(up[0]); p.upR = avg(up[1]);
-    p.cutL = p.upL > 0.25; p.cutR = p.upR > 0.25;
-  });
+  cutsAndFills(drift);
 }
 // the drift road is fenced in from here on (before it, it's still on the link road)
 export const DRIFT_FENCE = drift.findIndex((p) => link.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > link.width / 2 + p.hw + 0.4));
 const nearIx = (r, x, z) => { let b = 0, bd = Infinity; r.forEach((p, i) => { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; b = i; } }); return b; };
+// The summit road: at the top of the pass a short road turns off north, through a rocky col
+// between the peaks, to the board's back edge. It's closed with a barrier for now; snowy peaks
+// will carry on from there. It leaves the drift road with a flared mouth, level with it.
+const SUMMIT_X = -10.6;
+const sy = drift[nearIx(drift, SUMMIT_X, -25)].y;
+export const summit = makeRoad([[SUMMIT_X, -25, sy], [-10.5, -27.6, sy + 0.05], [-11, -30.6, sy + 0.3], [-11.6, -33.4, sy + 0.6], [-11.7, -36, sy + 0.75]], { width: 3.1, name: 'summit' });
+summit.forEach((p, i) => {
+  p.hw = summit.width / 2 + 1.3 * smooth(32, 14, i);
+  p.kap = 0; p.pin = false; p.f = 1;
+});
+cutsAndFills(summit);
+// where it leaves the drift road: the drift road's samples beside its mouth, and its first
+// sample clear of the drift road
+export const SUMMIT_MOUTH = { a: drift.findIndex((p) => Math.abs(p.x - SUMMIT_X) < 3.0 && p.z < -23), b: drift.findLastIndex((p) => Math.abs(p.x - SUMMIT_X) < 3.0 && p.z < -23), i0: summit.findIndex((p) => p.z < -26.9), in: summit.findIndex((p) => p.z < -25 - drift.width / 2) };
 // Flat spots cut into the mountain beside the drift road, level with it: the summit lookout's
 // parking spot (on the valley side, for the view) and the niche at the foot of the shrine's steps
 function flatBeside(i, side, depth, half) {
@@ -348,7 +391,7 @@ export const SHRINE = flatBeside(nearIx(drift, -25.6, -22.35), -1, 2.3, 2.1);
 const FLATS = [LOOKOUT, SHRINE];
 export const flatLocal = (f, x, z) => ({ u: (x - f.cx) * f.ux + (z - f.cz) * f.uz, v: (x - f.cx) * f.vx + (z - f.cz) * f.vz });
 export const inFlat = (f, x, z, m = 0) => { const { u, v } = flatLocal(f, x, z); return Math.abs(u) < f.hl - m && v > 0 && v < f.d1 - m; };
-export const roads = [road, track, exitLane, link, drift];
+export const roads = [road, track, exitLane, link, drift, summit];
 
 // Road sample index at a fraction t (0..1) of the stretch of a road inside a tile
 export function roadAt(tileIx, t, r = road) {
@@ -396,7 +439,22 @@ const surface = (p, hw, x, z) => p.y + (p.bk ? Math.max(-hw, Math.min(hw, (x - p
 
 export function heightAt(x, z) {
   const raw = rawHeight(x, z);
-  const { d, p, road: r } = nearestRoad(x, z, tgrid);
+  let { d, p, road: r, i } = nearestRoad(x, z, tgrid);
+  if (r === summit) {
+    // (the summit road's flared mouth reaches a long way forward: its height comes from the
+    // sample really alongside)
+    let bd = Infinity;
+    let at = 0;
+    for (let k = Math.max(0, i - 30); k < Math.min(summit.length, i + 31); k++) { const q = summit[k], dd = (q.x - x) ** 2 + (q.z - z) ** 2; if (dd < bd) { bd = dd; p = q; at = k; } }
+    // on the drift road itself it's the drift road's height, and just past its edge it eases
+    // from that into the summit road's own
+    const M = SUMMIT_MOUTH;
+    if (at < M.in + 16) {
+      let dp = drift[M.a], dd0 = Infinity;
+      for (let k = M.a - 30; k < M.b + 30; k++) { const q = drift[k], dd = (q.x - x) ** 2 + (q.z - z) ** 2; if (dd < dd0) { dd0 = dd; dp = q; } }
+      if (at < M.in) { p = dp; r = drift; } else p = { ...p, y: dp.y + (p.y - dp.y) * smooth(M.in, M.in + 16, at) };
+    }
+  }
   let t = smooth(ROAD_W / 2 + 0.3, ROAD_W / 2 + 2.4, d);
   if (p.f) {
     // on the mountain, the ground is cut away sharply on the uphill side and falls away below
@@ -404,7 +462,7 @@ export function heightAt(x, z) {
     const tm = cut ? smooth(ROAD_W / 2 + 0.3, ROAD_W / 2 + 0.62, d) : smooth(ROAD_W / 2 + 0.35, ROAD_W / 2 + 2.0, d);
     t += (tm - t) * p.f;
   }
-  let h = surface(p, r.width / 2, x, z) * (1 - t) + raw * t;
+  let h = surface(p, p.hw ?? r.width / 2, x, z) * (1 - t) + raw * t;
   if (x < 0 && z < -15) for (const f of FLATS) {
     const { u, v } = flatLocal(f, x, z);
     if (v < -0.5 || v > f.d1 + 0.3 || Math.abs(u) > f.hl + 0.3) continue;
@@ -416,17 +474,28 @@ export function heightAt(x, z) {
 
 // Drive mode on Lantern Ridge: on the drift road the guard rails and walls keep the car on the
 // road (it slides along them), the lookout is open, and the forest off the road is out of bounds
-export function ridgeBlocks(x, z) {
+// (deep: only the mountain and forest away from the road, not the strip along its edges where the
+// rails and walls stand; a car caught in that strip can always get back onto the road)
+export function ridgeBlocks(x, z, deep = false) {
   if (x > 12 || z > 6) return false;
   if (inFlat(LOOKOUT, x, z, 0.6)) return false;
   const { d, road: r, i } = nearestRoad(x, z);
-  if (r === drift && i >= DRIFT_FENCE) {
+  if ((r === drift && i >= DRIFT_FENCE) || r === summit) {
     // (d is the distance past the edge of a ROAD_W road, so the road's own edge is at ROAD_W / 2)
     if (d <= ROAD_W / 2 - 0.12) return false;
-    if (d < ROAD_W / 2 + 1.3) return true;
+    if (d < ROAD_W / 2 + 1.3) return !deep;
   }
   if (r === drift && i < DRIFT_FENCE) return false;
   return ridgeMask(x, z) > 0.2 && rawHeight(x, z) > 1.0;
+}
+
+// How far into the strip along a mountain road's edge a point is (0 on the road, or off the
+// mountain roads), so a car caught in it is only let out towards the road
+export function ridgeEdge(x, z) {
+  if (x > 12 || z > 6 || inFlat(LOOKOUT, x, z, 0.6)) return 0;
+  const { d, road: r, i } = nearestRoad(x, z);
+  if (!((r === drift && i >= DRIFT_FENCE) || r === summit)) return 0;
+  return Math.max(0, d - (ROAD_W / 2 - 0.12));
 }
 
 // The raised bits of the track (the bridge and the jump's ramps): the deck under a point, if any
@@ -496,11 +565,17 @@ function groundColor(x, y, z, c, f = 0, ny = 1) {
   if (x < 12 && z < 0 && y > 0.45 && ridgeMask(x, z) > 0.5) {
     // Lantern Ridge: dark cedar-forest green, mossy rock where it's steep, bare rock up top
     const nr = nearestRoad(x, z, tgrid);
-    if (nr.road === drift && nr.d < ROAD_W / 2 + 0.12 && ny > 0.8) return c.copy(colors.shoulder);
-    if (ny < 0.6) return c.copy(hash(f) < 0.3 ? ridgeCols.moss : ridgeCols.cliff).offsetHSL(0, 0, (hash(f + 3) - 0.5) * 0.07);
-    if (y > 8.6) return c.copy(ridgeCols.snow);
-    if (y > 7.4) return c.copy(ridgeCols.high).offsetHSL(0, 0, (hash(f) - 0.5) * 0.05);
-    return c.copy(ridgeCols.forest).lerp(ridgeCols.forestHigh, clamp01((y - 1) / 6)).offsetHSL(0, 0, (hash(f) - 0.5) * 0.04);
+    if ((nr.road === drift || nr.road === summit) && nr.d < ROAD_W / 2 + 0.12 && ny > 0.8) return c.copy(colors.shoulder);
+    // near the top a light dusting of snow: a few flecks on the ledges at first, more higher up,
+    // and the top of the peak white (snowy peaks will carry on from here)
+    const dust = smooth(9.5, 17.5, y);
+    if (ny < 0.6) {
+      if (hash(f + 5) < dust * 0.45) return c.copy(ridgeCols.snow).offsetHSL(0, 0, -0.03);
+      return c.copy(hash(f) < 0.3 * (1 - dust) ? ridgeCols.moss : y > 9 ? ridgeCols.high : ridgeCols.cliff).offsetHSL(0, 0, (hash(f + 3) - 0.5) * 0.07);
+    }
+    if (hash(f + 7) < 0.1 + dust * 0.75 && y > 9.0) return c.copy(ridgeCols.snow).offsetHSL(0, 0, (hash(f + 2) - 0.5) * 0.03);
+    if (y > 11.2) return c.copy(ridgeCols.high).offsetHSL(0, 0, (hash(f) - 0.5) * 0.05);
+    return c.copy(ridgeCols.forest).lerp(ridgeCols.forestHigh, clamp01((y - 1) / 9)).offsetHSL(0, 0, (hash(f) - 0.5) * 0.04);
   }
   if (Math.hypot(x - pond.x, z - pond.z) < pond.r + 0.4) return c.copy(colors.pondBed);
   if (x > 60 && z > -6 && y < creekBed + 0.3 && (creekDist(x, z) < 1.4 || Math.hypot(x - SPRING.x, z - SPRING.z) < SPRING.r + 0.6)) return c.copy(colors.pondBed);
@@ -648,12 +723,27 @@ export function stripMesh(verts, color, extra = {}) {
 }
 
 // like band(), but the offsets are worked out per sample (the drift road changes width)
-export function bandBy(r, fa, fb, lift, from = 0, to = r.length - 1) {
+// (ground: the strip follows the ground's height instead of the road's own, like the summit road's mouth)
+export function bandBy(r, fa, fb, lift, from = 0, to = r.length - 1, ground = null) {
   const v = [];
+  if (ground) {
+    for (let i = from; i < to; i++) {
+      const p = r[i], q = r[i + 1], a0 = fa(p), b0 = fb(p), a1 = fa(q), b1 = fb(q);
+      const pt = (o, w) => { const x = o.x + o.nx * w, z = o.z + o.nz * w; return [x, ground(x, z) + lift, z]; };
+      // (in narrow pieces across, so it follows the ground's shape)
+      const n = Math.max(1, Math.ceil(Math.max(b0 - a0, b1 - a1) / 0.35));
+      for (let k = 0; k < n; k++) {
+        const pa = a0 + ((b0 - a0) * k) / n, pb = a0 + ((b0 - a0) * (k + 1)) / n, qa = a1 + ((b1 - a1) * k) / n, qb = a1 + ((b1 - a1) * (k + 1)) / n;
+        v.push(...pt(p, pb), ...pt(p, pa), ...pt(q, qa), ...pt(p, pb), ...pt(q, qa), ...pt(q, qb));
+      }
+    }
+    return v;
+  }
   for (let i = from; i < to; i++) {
     const p = r[i], q = r[i + 1], a0 = fa(p), b0 = fb(p), a1 = fa(q), b1 = fb(q);
-    v.push(p.x + p.nx * b0, p.y + lift, p.z + p.nz * b0, p.x + p.nx * a0, p.y + lift, p.z + p.nz * a0, q.x + q.nx * a1, q.y + lift, q.z + q.nz * a1);
-    v.push(p.x + p.nx * b0, p.y + lift, p.z + p.nz * b0, q.x + q.nx * a1, q.y + lift, q.z + q.nz * a1, q.x + q.nx * b1, q.y + lift, q.z + q.nz * b1);
+    const pk = p.bk || 0, qk = q.bk || 0; // (tilted across, where it's banked)
+    v.push(p.x + p.nx * b0, p.y + lift + b0 * pk, p.z + p.nz * b0, p.x + p.nx * a0, p.y + lift + a0 * pk, p.z + p.nz * a0, q.x + q.nx * a1, q.y + lift + a1 * qk, q.z + q.nz * a1);
+    v.push(p.x + p.nx * b0, p.y + lift + b0 * pk, p.z + p.nz * b0, q.x + q.nx * a1, q.y + lift + a1 * qk, q.z + q.nz * a1, q.x + q.nx * b1, q.y + lift + b1 * qk, q.z + q.nz * b1);
   }
   return v;
 }
@@ -673,7 +763,17 @@ function buildRoad() {
     // (the edge lines start once it's clear of the link road)
     const e0 = drift.findIndex((p) => link.every((q) => Math.hypot(q.x - p.x, q.z - p.z) > link.width / 2 + p.hw - 0.2));
     lines.push(...bandBy(drift, (p) => p.hw - 0.24, (p) => p.hw - 0.12, 0.062, e0));
-    lines.push(...bandBy(drift, (p) => -p.hw + 0.12, (p) => -p.hw + 0.24, 0.062, e0));
+    // (the right-hand line breaks for the summit road's mouth)
+    lines.push(...bandBy(drift, (p) => -p.hw + 0.12, (p) => -p.hw + 0.24, 0.062, e0, SUMMIT_MOUTH.a));
+    lines.push(...bandBy(drift, (p) => -p.hw + 0.12, (p) => -p.hw + 0.24, 0.062, SUMMIT_MOUTH.b));
+    // the summit road, from just inside the drift road's edge
+    const s0 = summit.findIndex((p) => p.z < -26.2);
+    // (its mouth follows the ground, which eases from the drift road's height into its own)
+    const g = (x, z) => heightAt(x, z), ends = summit.length - 1;
+    group.add(stripMesh(bandBy(summit, (p) => -p.hw, (p) => p.hw, 0.05, s0, ends, g), P.road, { roughness: 0.85 })); // (over the drift road's edge)
+    for (let i = SUMMIT_MOUTH.i0 + 14; i < summit.length - 8; i += 9) lines.push(...band(summit, -0.07, 0.07, 0.062, i, i + 4));
+    lines.push(...bandBy(summit, (p) => p.hw - 0.24, (p) => p.hw - 0.12, 0.062, SUMMIT_MOUTH.i0 + 12, ends, g));
+    lines.push(...bandBy(summit, (p) => -p.hw + 0.12, (p) => -p.hw + 0.24, 0.062, SUMMIT_MOUTH.i0 + 12, ends, g));
     group.add(stripMesh(lines, P.roadLine));
   }
   for (const r of [road, track, exitLane]) {

@@ -36,7 +36,9 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 
 **8–10. Lantern Ridge** (the notch west of the Mountain Pass, plus a full strip down the west side of the board, so the board stays one rectangle)
 - The bed's passage now comes out at the west edge of this strip, and a short road runs along the foot of the mountain to Meadow Road
-- A cedar-and-pine mountain with a narrow two-lane drift road: it branches off at a wooden LANTERN RIDGE sign, climbs the south face in three tight back-to-back hairpins, passes a shrine gate, crosses the summit and sweeps down the far side in long flowing curves to the board's back edge, where a striped barrier stands for now. That's where the backyard will join on (the raceway's exit lane ends on the same edge)
+- A tall cedar-and-pine mountain (its peak stands about 17 high, the road's summit about 9.5) with steep rocky cliffs and layered ridges, all inside the same three tiles. A narrow two-lane drift road branches off at a wooden LANTERN RIDGE sign, climbs the south face in three tight back-to-back hairpins cut into the slope, passes a shrine gate, crosses the summit and sweeps down the far side in long flowing curves at an even grade to the board's back edge, where a striped barrier stands for now (the raceway's exit lane ends on the same edge). There's no fourth hairpin: there isn't room for one between the link road and the first leg
+- Near the top there's a light dusting of snow on the rocks and trees, more of it higher up
+- The summit road: at the top of the pass a short road turns off north through a rocky col between the peaks, to the board's back edge, closed with a striped barrier for now. That's where a snowy peaks tile can join on
 - Built for drifting: the hairpins are wider, with orange-and-white chevron boards round the outside and a stone lantern on the knoll inside. The road has its own height: the mountain is cut away above it (mossy stone walls) and drops away below it (white guard rails). The rails and walls keep you on the road and slide you along them, even if you hit them nearly head-on, so you never get wedged or fall off. The forest off the road is out of bounds
 - The shrine: a red gate at the back of a little niche, stone lanterns either side, and steps up to a tiny shrine on the hillside
 - The summit lookout: a paved parking spot on the valley side with two bays, a glowing vending machine, a bench, a coin viewer, a SUMMIT sign and a string of paper lanterns, with a view over the whole board
@@ -104,7 +106,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | File | What it holds |
 | --- | --- |
 | `src/palette.js` | The shared colour palette |
-| `src/terrain.js` | Tiles, hills, pond, sea, soil sides, the main road, the race track (bank, bridge deck, jump ramps), the creek, the exit lane, and Lantern Ridge's mountain, link road, drift road, flat spots and fence |
+| `src/terrain.js` | Tiles, hills, pond, sea, soil sides, the main road, the race track (bank, bridge deck, jump ramps), the creek, the exit lane, and Lantern Ridge's mountain, link road, drift road, summit road, flat spots and fence |
 | `src/car.js` | The little car |
 | `src/props.js` | Shared builders (trees, cottages, lamps, rocks, flowers, clouds) and the Meadow Road tile |
 | `src/cove.js` | The Lighthouse Cove tile |
@@ -114,7 +116,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/printer.js` | The desk's 3D printer and the print-the-car intro |
 | `src/toytrack.js` | The orange toy track from the desk to the rug, its clamps, booster, loop, spiral and stands, and the toy bin and backpack under the desk |
 | `src/room.js` | The bedroom floor: boards, rug, cat, blocks, book, crayons, sock, brick house, bed, sunbeams, the hints, the passage under the bed, and driving on the floor and out onto the board |
-| `src/ridge.js` | The Lantern Ridge tiles: stone walls, guard rails, cedars and pines, chevron boards, lamps, the shrine, the summit lookout, signs |
+| `src/ridge.js` | The Lantern Ridge tiles: stone walls, guard rails, cedars and pines (snowy up high), chevron boards, lamps, the shrine, the summit lookout, signs, barriers |
 | `src/drift.js` | The drift score on the drift road |
 | `src/race.js` | The race: grid trigger, start lights, lap timer, the blue car's driving, the podium |
 | `src/fx.js` | Tyre smoke, skid marks, confetti and fireworks |

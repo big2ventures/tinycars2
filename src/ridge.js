@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { TILES, HALF, ROAD_W, drift, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask } from './terrain.js';
+import { TILES, HALF, ROAD_W, drift, summit, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask } from './terrain.js';
 import { mat, glow, shadowy, makeContext, streetLamp, rock } from './props.js';
 
 // Tiles 8-10: Lantern Ridge. A cedar-forest mountain with a narrow drift road over it: three
@@ -48,25 +48,28 @@ function builder() {
 }
 
 // --- Retaining walls (the uphill side) and guard rails (the downhill side) -------------
-function wallsAndRails(ctx) {
-  const walls = builder(), rails = builder();
+// along one mountain road from sample `from`, except where skip(p, side, i) says not to
+function roadSides(walls, rails, r, from, skip) {
+  const n = r.length, rat = (i) => r[Math.min(n - 1, Math.max(0, i))];
   const stones = P.wallStone;
   for (const side of [1, -1]) {
-    for (let i = DRIFT_FENCE; i < N - 3; i += 3) {
-      const p = at(i), q = at(i + 3);
+    for (let i = from; i < n - 3; i += 3) {
+      // (heights taken at the road's edge, which is tilted where the road is)
+      const tilt = (o) => { if (r !== summit) return o; const [x, z] = off(o, side, o.hw - 0.1); return { ...o, y: heightAt(x, z) }; };
+      const p = tilt(rat(i)), q = tilt(rat(i + 3));
       const cut = side > 0 ? p.cutL : p.cutR;
-      if (inFlatRange(LOOKOUT, p, side) || inFlatRange(SHRINE, p, side, 0)) continue;
+      if (skip(p, side, i)) continue;
       if (cut) {
         // a wall of mossy stone blocks, as high as the cut (up to a point: above that it's rock)
-        const top = (r) => { const [x, z] = off(r, side, r.hw + 0.7); return Math.min(heightAt(x, z) - r.y, 1.7) + 0.06; };
+        const top = (o) => { const [x, z] = off(o, side, o.hw + 0.7); return Math.min(heightAt(x, z) - o.y, 1.7) + 0.06; };
         const tp = top(p), tq = top(q);
         if (Math.max(tp, tq) < 0.25) continue;
         const [ax, az] = off(p, side, p.hw + 0.26), [bx, bz] = off(q, side, q.hw + 0.26);
         const [cx, cz] = off(p, side, p.hw + 0.52), [dx, dz] = off(q, side, q.hw + 0.52);
         const rows = Math.max(1, Math.ceil(Math.max(tp, tq) / 0.36));
-        for (let r = 0; r < rows; r++) {
-          const f0 = r / rows, f1 = (r + 1) / rows;
-          const col = r === rows - 1 && hash(i, r) < 0.6 ? P.moss : stones[Math.floor(hash(Math.floor((i / 3 + (r % 2) * 1.5) / 2), r) * stones.length)];
+        for (let k = 0; k < rows; k++) {
+          const f0 = k / rows, f1 = (k + 1) / rows;
+          const col = k === rows - 1 && hash(i, k) < 0.6 ? P.moss : stones[Math.floor(hash(Math.floor((i / 3 + (k % 2) * 1.5) / 2), k) * stones.length)];
           walls.quad([ax, p.y - 0.15 + (tp + 0.15) * f0, az], [bx, q.y - 0.15 + (tq + 0.15) * f0, bz], [bx, q.y - 0.15 + (tq + 0.15) * f1, bz], [ax, p.y - 0.15 + (tp + 0.15) * f1, az], col);
         }
         walls.quad([ax, p.y + tp, az], [bx, q.y + tq, bz], [dx, q.y + tq, dz], [cx, p.y + tp, cz], P.moss);
@@ -74,13 +77,20 @@ function wallsAndRails(ctx) {
         // a white guard rail on short posts
         const [ax, az] = off(p, side, p.hw + 0.3), [bx, bz] = off(q, side, q.hw + 0.3);
         rails.quad([ax, p.y + 0.3, az], [bx, q.y + 0.3, bz], [bx, q.y + 0.5, bz], [ax, p.y + 0.5, az], P.rail);
-        if (i % 12 === 0) {
+        if ((i - from) % 12 === 0) {
           const [px, pz] = off(p, side, p.hw + 0.38);
           rails.box(px, p.y + 0.2, pz, 0.09, 0.52, 0.09, 0, P.railPost);
         }
       }
     }
   }
+}
+function wallsAndRails(ctx) {
+  const walls = builder(), rails = builder();
+  const M = SUMMIT_MOUTH;
+  roadSides(walls, rails, drift, DRIFT_FENCE, (p, side, i) =>
+    inFlatRange(LOOKOUT, p, side) || inFlatRange(SHRINE, p, side, 0) || (side < 0 && i + 3 > M.a && i < M.b)); // (open where the summit road turns off)
+  roadSides(walls, rails, summit, M.i0, () => false);
   // rails round the lookout and walls round the shrine's niche
   const L = LOOKOUT, S = SHRINE;
   const lw = (f, u, v) => [f.cx + f.ux * u + f.vx * v, f.cz + f.uz * u + f.vz * v];
@@ -144,6 +154,26 @@ function pine(rand, s) {
   });
   return shadowy(g);
 }
+// a dusting of snow on a tree high up: a white tip on the top cone and, higher still, a band of
+// snow on each tier of branches
+const snowMat = mat(P.snow, { roughness: 0.9 });
+const smooth01 = (t) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
+function snowy(tree, amount) {
+  const cones = tree.children.filter((m) => m.geometry?.type === 'ConeGeometry');
+  cones.forEach((c, k) => {
+    const { radius: r, height: h } = c.geometry.parameters;
+    const top = k === cones.length - 1;
+    if (!top && amount < 0.45) return;
+    // the top 45% of the top cone, or a band from 40% to 65% up a lower one, a little bigger
+    const a = top ? 0.55 : 0.4, b = top ? 1 : 0.65;
+    const geo = new THREE.CylinderGeometry(r * (1 - b) * 1.1 + 0.001, r * (1 - a) * 1.1, h * (b - a), 6, 1, !top);
+    const m = new THREE.Mesh(geo, snowMat);
+    m.position.y = c.position.y - h / 2 + h * (a + b) / 2;
+    m.rotation.y = c.rotation.y;
+    m.castShadow = true;
+    tree.add(m);
+  });
+}
 function forest(ctx, tile, count) {
   const { rand } = ctx;
   let planted = 0, tries = 0;
@@ -155,10 +185,11 @@ function forest(ctx, tile, count) {
     if (inFlat(LOOKOUT, x, z, -1.2) || inFlat(SHRINE, x, z, -3)) continue;
     const y = heightAt(x, z);
     const slope = Math.hypot(heightAt(x + 0.4, z) - y, heightAt(x, z + 0.4) - y) / 0.4;
-    if (slope > 1.1 || y > 8.2) continue;
+    if (slope > 1.1 || y > 12.2) continue;
     const s = 0.75 + rand() * 0.5;
     const mtn = ridgeMask(x, z) > 0.5 && y > 0.8;
     const tree = mtn ? (rand() < 0.6 ? cedar(rand, s) : pine(rand, s)) : pine(rand, s * 0.95);
+    if (mtn && y > 8.8) snowy(tree, smooth01((y - 8.8) / 2.2));
     ctx.place(tree, { x, z, y: y - 0.08, yaw: rand() * 6.28 }, 0.5);
     planted++;
   }
@@ -485,7 +516,8 @@ export function buildRidge() {
     }
   }
 
-  // an entrance sign where it leaves the link road, and a barrier at the back edge for now
+  // an entrance sign where it leaves the link road, and barriers at the back edge for now (the
+  // drift road's end and the summit road's)
   {
     const p = at(DRIFT_FENCE + 10);
     const [x, z] = off(p, -1, p.hw + 1.4);
@@ -493,8 +525,8 @@ export function buildRidge() {
     sign.scale.setScalar(0.85);
     ctx.place(sign, { x, z, y: heightAt(x, z) - 0.05, yaw: -0.25 }, 0.6);
   }
-  {
-    const p = at(N - 4);
+  for (const r of [drift, summit]) {
+    const p = r[r.length - 4];
     const g = new THREE.Group();
     const hw = p.hw + 0.2;
     for (let k = 0; k < 8; k++) {
