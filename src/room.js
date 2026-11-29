@@ -1103,8 +1103,13 @@ export function roomWorld(track, board) {
   return {
     ground(wx, wz) {
       const [x, z] = L(wx, wz);
-      return x >= RAMP.x1 ? heightAt(wx, wz) : DESK.top + groundLocal(x, z);
+      return x >= RAMP.x1 ? board.ground(wx, wz) : DESK.top + groundLocal(x, z);
     },
+    setRef: (y) => board.setRef(y),
+    boost(wx, wz) { return wx - DESK.x > RAMP.x1 + 2 ? board.boost(wx, wz) : 0; },
+    air: (wx, wz) => board.air(wx, wz),
+    launch: (fromX, wx, wz) => board.launch(fromX, wx, wz),
+    airYaw: (wx, wz) => board.airYaw(wx, wz),
     blocked(wx, wz) {
       const [x, z] = L(wx, wz);
       // past the ramp: the diorama board's own rules (but let the car up over its very edge)

@@ -21,12 +21,17 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - The front half of the mountain is cut away like a cutaway diorama, showing layers of rock and the road inside
 - Stone portals, warm tunnel lamps, a low wall along the open side, pine forest on the foothills
 
-**4–5. Hilltop Raceway** (two tiles east of the pass)
+**4–7. Hilltop Raceway** (a 2 × 2 block east of the pass, above the cove)
 - The road out of the mountain tunnel runs straight onto the start straight, under the chequered arch
-- One flowing lap over the hills: up a climb after the start, a tight hairpin at the far end, a long rolling back straight with a small jump crest where the car gets a little air, and a sweeping bend back to the start
-- Red-and-white curbs on the corners and down the start straight, white edge lines, tyre stacks round the outside of the corners
-- After a lap, take the exit lane: painted arrows bend off the start straight, an EXIT sign stands where it splits, and the curbs have a gap. It ends at the tile's north edge, ready for the next area
-- Two grandstands overlooking the start straight, a pit garage in the infield, a golden trophy on the infield hill and two race cars doing laps
+- A figure-eight lap: up a climb after the start, round a long banked turn, over a bridge where the track crosses itself, round the southern loop, over the jump, up the east side and back under the bridge to a hairpin before the start
+- The banked turn tilts up to about 32 degrees on the outside, so you can take it flat out; the car leans with it
+- The bridge has stone sides on its ramps, an open span on four pillars over the lower road, and red-and-white railings all the way along, so you can't drive off it. The lower road dips a little to pass under it
+- The jump: yellow boost chevrons up a wooden ramp, a gap over a little creek, and a long landing ramp that flares out a bit. The boost means you always clear it, and the car straightens up in the air towards the landing
+- The creek starts at a small spring pool, runs under the jump and drops off the south edge as a little waterfall
+- Red-and-white curbs on the corners and down the start straight, white edge lines, tyre stacks round the outside of the corners with room to run wide
+- After a lap, take the exit lane: painted arrows bend off the start straight, an EXIT sign stands where it splits, and the curbs have a gap. It ends at the north edge, ready for the next area
+- Two grandstands overlooking the start straight, a pit garage in the infield, a golden trophy on the infield hill and two race cars doing laps (they bank through the turn and fly the jump too)
+- Lighthouse Cove's bay reaches into the raceway's south-west tile, so the board stays one rectangle along the east side
 
 **The Desk** (its own area, off to the west, not joined to any tile)
 - A narrow kid's wooden desk at toy scale in the bedroom, with a window behind it and a slanting sunbeam
@@ -84,17 +89,17 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | File | What it holds |
 | --- | --- |
 | `src/palette.js` | The shared colour palette |
-| `src/terrain.js` | Tiles, hills, pond, sea, soil sides, the main road, the race track, its jump crest and exit lane |
+| `src/terrain.js` | Tiles, hills, pond, sea, soil sides, the main road, the race track (bank, bridge deck, jump ramps), the creek and the exit lane |
 | `src/car.js` | The little car |
 | `src/props.js` | Shared builders (trees, cottages, lamps, rocks, flowers, clouds) and the Meadow Road tile |
 | `src/cove.js` | The Lighthouse Cove tile |
 | `src/mountain.js` | The Mountain Pass tile: cutaway mountain, tunnel, portals |
-| `src/raceway.js` | The two-tile Hilltop Raceway |
+| `src/raceway.js` | The four-tile Hilltop Raceway: bridge, jump, creek and all the trackside props |
 | `src/desk.js` | The desk area: furniture, paper road drawing, pencils, mugs, laptop, signs |
 | `src/printer.js` | The desk's 3D printer and the print-the-car intro |
 | `src/toytrack.js` | The orange toy track from the desk to the rug, its clamps, booster, loop, spiral and stands, and the toy bin and backpack under the desk |
 | `src/room.js` | The bedroom floor: boards, rug, cat, blocks, book, crayons, sock, brick house, bed, sunbeams, the hints, the passage under the bed, and driving on the floor and out onto the board |
-| `src/drive.js` | Drive mode: controls, arcade handling, collisions, the jump at the raceway crest, the follow, chase and side cameras |
+| `src/drive.js` | Drive mode: controls, arcade handling, collisions, decks (driving over or under the bridge), the raceway jump, the follow, chase and side cameras |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |
 | `src/bake.js` | Static batching: merges every mesh that never moves into a few big ones |
 | `src/main.js` | Renderer, camera, lighting, the street-lamp light pool, bloom, day/dusk switch, animation loop |

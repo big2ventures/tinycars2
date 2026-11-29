@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
 import { makeCar } from './car.js';
-import { TILES, HALF, track, exitLane, road, beside, band, stripMesh, nearestRoad, heightAt, ROAD_W, CREST } from './terrain.js';
+import { TILES, HALF, track, exitLane, road, beside, band, stripMesh, nearestRoad, heightAt, ROAD_W, BRIDGE, JUMP, CREEK, SPRING, creekBed, BASE_Y } from './terrain.js';
 import { mat, shadowy, makeContext, settle, scatterTrees, scatterFlowers, rock, streetLamp } from './props.js';
 
-// Hilltop Raceway (ref 29), two tiles wide. The tunnel road runs straight onto the start
-// straight under the chequered arch. The circuit climbs a hill, drops into a tight hairpin,
-// rolls back over the jump crest and sweeps round to the start again. After a lap, a painted
-// exit lane with an EXIT sign peels off to the north edge, where the next area will join.
+// Hilltop Raceway (ref 29), a figure-eight over four tiles. The tunnel road runs straight onto
+// the start straight under the chequered arch. The circuit climbs into a long banked turn, comes
+// down over a bridge across the middle, loops round the south past a little spring, flies over its
+// creek on the jump, runs back north under the bridge and round to the start. After a lap, a
+// painted exit lane with an EXIT sign peels off to the north edge, where the next area will join.
 
 const HW = track.width / 2;
 const N = track.length;
@@ -108,8 +109,8 @@ const arrowShape = (() => {
   g.rotateX(-Math.PI / 2);
   return g;
 })();
-function paintArrow(group, x, z, y, yaw, scale = 1) {
-  const m = new THREE.Mesh(arrowShape, mat(P.curbWhite, { side: THREE.DoubleSide }));
+function paintArrow(group, x, z, y, yaw, scale = 1, color = P.curbWhite) {
+  const m = new THREE.Mesh(arrowShape, mat(color, { side: THREE.DoubleSide }));
   m.position.set(x, y, z);
   m.rotation.y = yaw;
   m.scale.setScalar(scale);
@@ -322,19 +323,167 @@ function raceCar(body, ctx, speed, lane, offset) {
     const a = track[i], b = track[(i + 1) % N];
     racer.position.set(
       a.x + (b.x - a.x) * f + a.nx * lane,
-      a.y + (b.y - a.y) * f + 0.045,
+      a.y + (b.y - a.y) * f + 0.045 + lane * a.bk,
       a.z + (b.z - a.z) * f + a.nz * lane
     );
-    // nose up and down with the hills
+    // nose up and down with the hills, and lean into the banked turn
     const ahead = track[(i + 7) % N], behind = track[(i - 7 + N) % N];
-    racer.rotation.set(0, Math.atan2(-a.tz, a.tx), Math.atan2(ahead.y - behind.y, 1.46));
+    racer.rotation.set(-Math.atan(a.bk), Math.atan2(-a.tz, a.tx), Math.atan2(ahead.y - behind.y, 1.46));
     racer.wheels.forEach((w) => (w.rotation.z = -t * speed * 3.4));
   });
 }
 
-// Tiles 4 and 5: Hilltop Raceway, one flowing circuit across two tiles
+
+// quads between two lists of points (a ribbon), for walls and rails
+function ribbon(top, bottom) {
+  const v = [];
+  for (let k = 0; k < top.length - 1; k++) {
+    const a = top[k], b = top[k + 1], c = bottom[k + 1], d = bottom[k];
+    v.push(...a, ...d, ...c, ...a, ...c, ...b);
+  }
+  return v;
+}
+const edgePt = (p, lat, dy = 0) => [p.x + p.nx * lat, p.y + dy, p.z + p.nz * lat];
+
+// The bridge where the eight crosses itself: solid stone sides down the ramps, an open span with
+// four pillars over the lower road, and red-and-white railings all the way along the top
+function buildBridge(group) {
+  const idx = [];
+  for (let k = -400; k <= 400; k++) { const i = wrap(BRIDGE.i + k); if (track[i].deck === 'bridge') idx.push(i); }
+  const wall = [], under = [], rails = [], posts = [];
+  const side = HW + 0.06;
+  for (const sgn of [1, -1]) {
+    // walls where it's solid, a thin fascia over the open span
+    let run = [];
+    const flush = () => {
+      if (run.length < 2) { run = []; return; }
+      const top = run.map((p) => edgePt(p, sgn * side, 0.05));
+      const bot = run.map((p) => { const e = edgePt(p, sgn * side); return [e[0], p.open ? p.y - 0.45 : heightAt(e[0], e[2]) - 0.25, e[2]]; });
+      wall.push(...ribbon(top, bot));
+      run = [];
+    };
+    idx.forEach((i, k) => { run.push(track[i]); if (k === idx.length - 1) flush(); });
+    // railings: a rail at the top on little posts, from where the deck is high enough to need it
+    const high = idx.filter((i) => track[i].y - heightAt(track[i].x, track[i].z) > 0.5);
+    const railTop = high.map((i) => edgePt(track[i], sgn * (side + 0.04), 0.62));
+    const railBot = high.map((i) => edgePt(track[i], sgn * (side + 0.04), 0.48));
+    rails.push(...ribbon(railTop, railBot));
+    high.forEach((i, k) => { if (k % 11 === 0) posts.push(edgePt(track[i], sgn * (side + 0.04), 0.3)); });
+  }
+  // the underside of the open span
+  const span = idx.filter((i) => track[i].open);
+  under.push(...ribbon(span.map((i) => edgePt(track[i], side, -0.45)), span.map((i) => edgePt(track[i], -side, -0.45))));
+  const stone = mat('#d9cbb4'), red = mat(P.curbRed), white = mat(P.curbWhite);
+  group.add(stripMesh(wall, '#d9cbb4'), stripMesh(under, '#bfb09a'), stripMesh(rails, P.curbRed));
+  posts.forEach(([x, y, z]) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.1), white);
+    m.position.set(x, y, z);
+    group.add(m);
+  });
+  // pillars either side of the lower road, under the ends of the open span
+  BRIDGE.pillars = [];
+  const ends = [span[0], span[span.length - 1]];
+  for (const i of ends) for (const sgn of [1, -1]) {
+    const p = track[i], x = p.x + p.nx * sgn * 1.3, z = p.z + p.nz * sgn * 1.3;
+    const g = heightAt(x, z) - 0.2, h = p.y - 0.45 - g;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.55, h, 0.55), stone);
+    m.position.set(x, g + h / 2, z);
+    m.rotation.y = Math.atan2(-p.tz, p.tx);
+    group.add(m);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.7), red);
+    cap.position.set(x, p.y - 0.5, z);
+    cap.rotation.y = m.rotation.y;
+    group.add(cap);
+    BRIDGE.pillars.push([x, z]);
+  }
+  shadowy(group);
+}
+
+// The jump's two ramps: wooden-sided wedges with a striped lip, and yellow boost chevrons up the
+// take-off ramp
+function buildJump(group) {
+  const ramps = [[], []];
+  track.forEach((p, i) => { if (p.deck === 'ramp') ramps[p.x < JUMP.lip + 0.01 ? 0 : 1].push(i); });
+  const sides = [], apron = [];
+  for (const list of ramps) {
+    list.sort((a, b) => track[a].x - track[b].x);
+    // sides (and the flared edges of the landing, outside the curbs)
+    for (const sgn of [1, -1]) {
+      const top = list.map((i) => edgePt(track[i], sgn * ((track[i].dw || HW) + 0.02), 0.05));
+      const bot = list.map((i) => { const e = edgePt(track[i], sgn * ((track[i].dw || HW) + 0.02)); return [e[0], heightAt(e[0], e[2]) - 0.2, e[2]]; });
+      sides.push(...ribbon(top, bot));
+      const inner = list.map((i) => edgePt(track[i], sgn * (HW - 0.05), 0.04));
+      if (list.some((i) => track[i].dw > HW + 0.05)) apron.push(...(sgn > 0 ? ribbon(top, inner) : ribbon(inner, top)));
+    }
+    // the end facing the gap: a striped face
+    const p = track[list[list === ramps[0] ? list.length - 1 : 0]], w = (p.dw || HW) + 0.02;
+    const face = ribbon([edgePt(p, w, 0.05), edgePt(p, -w, 0.05)], [edgePt(p, w, -1.4), edgePt(p, -w, -1.4)]);
+    const red = [], white = [];
+    for (let k = 0; k < 6; k++) {
+      const a = -w + (k * 2 * w) / 6, b = a + (2 * w) / 6;
+      (k % 2 ? white : red).push(...ribbon([edgePt(p, a, 0.06), edgePt(p, b, 0.06)], [edgePt(p, a, -0.12), edgePt(p, b, -0.12)]));
+    }
+    group.add(stripMesh(face, P.woodDark), stripMesh(red, P.curbRed), stripMesh(white, P.curbWhite));
+  }
+  group.add(stripMesh(apron, '#f0b65c'));
+  group.add(stripMesh(sides, '#e7a54b'));
+  // chevrons on the boost strip
+  for (const x of [JUMP.up0 - 1.2, JUMP.up0 + 0.2, JUMP.up0 + 1.6]) {
+    const i = nearestIndex(track, x, JUMP.z);
+    const p = track[i];
+    paintArrow(group, p.x, p.z, p.y + 0.07, Math.atan2(-p.tz, p.tx), 1.1, '#ffd35a');
+  }
+  shadowy(group);
+}
+
+// The spring, its creek down under the jump and the little waterfall off the edge of the board
+function buildCreek(group) {
+  const wm = mat(P.water, { transparent: true, opacity: 0.82, roughness: 0.25 });
+  const y = creekBed + 0.3;
+  const pts = [];
+  for (let k = 0; k < CREEK.length - 1; k++) {
+    const [ax, az] = CREEK[k], [bx, bz] = CREEK[k + 1];
+    for (let f = 0; f < 1; f += 0.1) pts.push([ax + (bx - ax) * f, az + (bz - az) * f]);
+  }
+  pts.push([CREEK[CREEK.length - 1][0], 12 + 0.02]);
+  const L = [], R = [];
+  pts.forEach(([x, z], k) => {
+    const [nx2, nz2] = pts[Math.min(pts.length - 1, k + 1)], [px, pz] = pts[Math.max(0, k - 1)];
+    const tx = nx2 - px, tz = nz2 - pz, l = Math.hypot(tx, tz) || 1;
+    const w = 0.75;
+    L.push([x - (tz / l) * w, y, z + (tx / l) * w]);
+    R.push([x + (tz / l) * w, y, z - (tx / l) * w]);
+  });
+  const water = new THREE.Mesh(new THREE.BufferGeometry(), wm);
+  water.geometry.setAttribute('position', new THREE.Float32BufferAttribute(ribbon(L, R), 3));
+  water.geometry.computeVertexNormals();
+  water.material.side = THREE.DoubleSide;
+  water.receiveShadow = true;
+  group.add(water);
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(SPRING.r + 0.5, 12), wm);
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.set(SPRING.x, y, SPRING.z);
+  group.add(pool);
+  // the waterfall off the south edge, pouring down the soil side onto the plinth ledge
+  const fx = CREEK[CREEK.length - 1][0];
+  const fall = new THREE.Mesh(new THREE.BoxGeometry(1.5, y - (BASE_Y + 0.02), 0.14), wm);
+  fall.position.set(fx, (y + BASE_Y + 0.02) / 2 - 0.02, 12.07);
+  group.add(fall);
+  const splash = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.08, 0.4), mat(0xeaf7f6, { transparent: true, opacity: 0.85 }));
+  splash.position.set(fx, BASE_Y + 0.04, 12.22);
+  group.add(splash);
+  // a few stepping stones and reeds by the pool
+  for (const [dx, dz] of [[1.6, -0.9], [-1.4, 1.1], [1.2, 1.5]]) {
+    const r = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), mat(P.rock));
+    r.position.set(SPRING.x + dx, y + 0.05, SPRING.z + dz);
+    r.scale.y = 0.6;
+    group.add(r);
+  }
+}
+
+// Tiles 4-7: Hilltop Raceway, a figure-eight across four tiles
 export function buildRaceway() {
-  const tiles = [TILES[3], TILES[4]];
+  const tiles = [TILES[3], TILES[4], TILES[5], TILES[6]];
   const ctx = makeContext(37);
   ctx.racers = [];
   const onBoard = (x, z, m = 0.5) => tiles.some((t) => Math.abs(x - t.cx) < HALF - m && Math.abs(z - t.cz) < HALF - m);
@@ -378,9 +527,9 @@ export function buildRaceway() {
   }
 
   // Two grandstands on the far side of the start straight, looking across it at the arch
-  [44.2, 51.6].forEach((x) => {
+  [45, 51.8].forEach((x) => {
     const i = nearestTrackIndex(x, -28.4);
-    const z = track[i].z - (HW + 2.3);
+    const z = track[i].z - (HW + 3.3);
     ctx.place(grandstand(), { x, z, y: settle(x, z, 1.4), yaw: 0 }, 2.6);
   });
   // Pit garage in the infield, doors onto the start straight
@@ -391,13 +540,18 @@ export function buildRaceway() {
   }
   // Golden trophy on top of the infield hill
   {
-    const x = 52, z = -22.4;
+    const x = 53, z = -24.5;
     ctx.place(trophy(), { x, z, y: settle(x, z, 0.6), yaw: 0.3 }, 1.4);
   }
 
-  // Little pennant flags on both sides of the jump crest, so you can see it coming
+  // The bridge, the jump's ramps and the creek under them
+  buildBridge(ctx.group);
+  buildJump(ctx.group);
+  buildCreek(ctx.group);
+
+  // Little pennant flags on both sides of the jump's lip, so you can see it coming
   {
-    const i = nearestTrackIndex(CREST.x, CREST.z);
+    const i = nearestIndex(track, JUMP.lip - 0.3, JUMP.z);
     const pole = mat(P.curbWhite);
     [1, -1].forEach((side, k) => {
       const [x, z] = sideAt(i, side, HW + CURB + 0.35);
@@ -416,12 +570,12 @@ export function buildRaceway() {
   for (let i = 0; i < N; i += 16) {
     if (Math.abs(CURV[i]) < 1 / 9) continue;
     const out = -Math.sign(CURV[i]);
-    const [x, z] = sideAt(i, out, HW + CURB + 0.75);
-    if (!onBoard(x, z) || !clearOfLanes(x, z, 0.8) || distTo(track, x, z) < HW + CURB + 0.5 || !ctx.free(x, z, 0.35)) continue;
+    const [x, z] = sideAt(i, out, HW + CURB + 1.25); // a car's width of run-off before them
+    if (!onBoard(x, z) || !clearOfLanes(x, z, 0.8) || distTo(track, x, z) < HW + CURB + 1 || !ctx.free(x, z, 0.35)) continue;
     ctx.place(tyreStack(ctx.rand), { x, z, y: heightAt(x, z) - 0.03, yaw: ctx.rand() * 3 }, 0.45);
   }
-  // and a little wall of them on the hairpin's outside and where the jump lands
-  for (const [ax, az] of [[81.3, -27.6], [81.0, -30.4], [55.3, -14.0], [52.4, -13.6]]) {
+  // and a little wall of them past the end of the jump's landing ramp
+  for (const [ax, az] of [[78.2, 11.2], [79.2, 10.6]]) {
     if (onBoard(ax, az, 0.4) && ctx.free(ax, az, 0.35) && distTo(track, ax, az) > HW + CURB + 0.4) ctx.place(tyreStack(ctx.rand), { x: ax, z: az, y: heightAt(ax, az) - 0.03 }, 0.45);
   }
 
@@ -430,9 +584,8 @@ export function buildRaceway() {
   raceCar(P.raceCar2, ctx, 5.6, 0.65, 380);
 
   // Street lamps round the circuit (they light up at dusk)
-  [[48.6, -1], [66, 1], [77.5, -1], [70, 1], [58, 1], [46, -1], [41.6, 1]].forEach(([x, side], k) => {
-    const zGuess = k < 3 ? -30 : -18;
-    const i = nearestTrackIndex(x, k === 6 ? -21 : zGuess);
+  [[48.6, -28.5, -1], [66, -30.6, 1], [52.5, -20.4, 1], [43.6, -22.9, 1], [60, 8.6, -1], [81.8, 1, 1], [58.2, 3, 1], [76, -7.9, -1]].forEach(([x, zz, side]) => {
+    const i = nearestTrackIndex(x, zz);
     for (const s of [side, -side]) {
       const at = beside(i, s, HW + CURB + 0.45, track);
       if (!onBoard(at.x, at.z) || !clearOfLanes(at.x, at.z, 0.6) || !ctx.free(at.x, at.z, 0.4)) continue;
@@ -444,7 +597,8 @@ export function buildRaceway() {
 
   // Trees on the hills round the circuit, flowers and rocks
   tiles.forEach((tile) => {
-    scatterTrees(ctx, tile, 24, { ok: (x, z) => (!insideTrack(x, z) || ctx.rand() < 0.12) && Math.hypot(x - CREST.x, z - CREST.z) > 3, pineOdds: 0.5, blossomOdds: 0.12 });
+    const wet = (x, z) => x > 60 && z > -4 && (Math.hypot(x - SPRING.x, z - SPRING.z) < SPRING.r + 1.5 || CREEK.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 2.2));
+    scatterTrees(ctx, tile, tile.cz > -12 ? 18 : 24, { ok: (x, z, y) => (!insideTrack(x, z) || ctx.rand() < 0.12) && !wet(x, z) && y > 0.3, pineOdds: 0.5, blossomOdds: 0.12 });
     for (let k = 0; k < 8; k++) {
       const x = tile.cx + (ctx.rand() * 2 - 1) * 11, z = tile.cz + (ctx.rand() * 2 - 1) * 11;
       if (!ctx.free(x, z, 0.5) || nearestRoad(x, z).d < ROAD_W / 2 + 0.8) continue;
