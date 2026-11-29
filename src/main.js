@@ -16,7 +16,7 @@ import { buildToyTrack } from './toytrack.js';
 import { buildRoom } from './room.js';
 import { createDrive, boardWorld } from './drive.js';
 import { P } from './palette.js';
-import { createOutline } from './outline.js';
+import { bakeStatic } from './bake.js';
 
 // --- Renderer, scene, camera ------------------------------------------------
 const app = document.getElementById('app');
@@ -83,6 +83,39 @@ const desk = buildDesk(); // its own area off to the west, not joined to any til
 const tiles = [buildMeadow(), buildCove(), buildMountain(), buildRaceway(), desk];
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
+// Every street lamp has its own light, but a light costs every pixel on screen something, even
+// far away. So the lamps' lights are taken out and a pool of LAMP_POOL lights is moved each moment
+// to the lamps nearest to where the camera is looking. The far lamps still glow; they just don't
+// light the ground round them.
+const LAMP_POOL = 10;
+scene.updateMatrixWorld(true);
+const lampSpots = lampLights.map((l) => {
+  const spot = { light: l, pos: new THREE.Vector3().setFromMatrixPosition(l.matrixWorld), d: 0 };
+  l.parent.remove(l);
+  return spot;
+});
+const lampPool = Array.from({ length: Math.min(LAMP_POOL, lampSpots.length) }, () => {
+  const l = new THREE.PointLight(0xffffff, 0, 7, 1.6);
+  l.visible = false;
+  scene.add(l);
+  return l;
+});
+let lampAt = null;
+function placeLamps(target) {
+  if (lampAt && lampAt.distanceToSquared(target) < 1) return;
+  lampAt = (lampAt || new THREE.Vector3()).copy(target);
+  lampSpots.forEach((s) => (s.d = s.pos.distanceToSquared(target)));
+  const near = [...lampSpots].sort((a, b) => a.d - b.d);
+  lampPool.forEach((l, i) => {
+    const src = near[i].light;
+    l.position.copy(near[i].pos);
+    l.color.copy(src.color);
+    l.distance = src.distance;
+    l.decay = src.decay;
+    l.intensity = src.intensity;
+    l.visible = src.intensity > 0.01 && !roomLit; // off in the day and in the bedroom, so the shaders skip them
+  });
+}
 const ticks = tiles.flatMap((t) => t.ticks);
 const clouds = buildClouds();
 scene.add(clouds);
@@ -127,8 +160,6 @@ car.add(carBeam, carBeam.target);
 const target = new THREE.WebGLRenderTarget(app.clientWidth, app.clientHeight, { samples: 4, type: THREE.HalfFloatType });
 const composer = new EffectComposer(renderer, target);
 composer.addPass(new RenderPass(scene, camera));
-const outline = createOutline(renderer, scene, camera);
-composer.addPass(outline.pass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(app.clientWidth, app.clientHeight), 0.15, 0.55, 0.86);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -174,7 +205,9 @@ function applyTime(t) {
   glow.beam.opacity = lerp(0, 0.22, t);
   glow.beam.visible = t > 0.02;
   carBeam.intensity = lerp(a.beam, b.beam, t);
+  carBeam.visible = carBeam.intensity > 0.01;
   lampLights.forEach((l) => (l.intensity = lerp(a.lampLight, b.lampLight, t)));
+  if (lampAt) { lampAt = null; placeLamps(controls.target); }
   desk.setTime(t);
   room.setTime(t);
   // under the bed it's dim and blue: the room light drops away round the flashlight
@@ -186,6 +219,7 @@ function applyTime(t) {
     hemi.groundColor.lerp(underNavy, 0.6 * d);
   }
   bloom.strength = lerp(a.bloom, b.bloom, t);
+  bloom.enabled = t > 0.01; // the day's bloom is too faint to see, so it only runs from dusk
   renderer.toneMappingExposure = lerp(a.exposure, b.exposure, t);
 }
 let timeNow = 0, timeGoal = 0;
@@ -211,20 +245,17 @@ toggle.addEventListener('click', () => setGoal(timeGoal < 0.5));
 window.addEventListener('keydown', (e) => {
   if (e.key === 'n' || e.key === 'N') setGoal(timeGoal < 0.5);
 });
-const inkToggle = document.getElementById('ink-toggle');
-function setInk(on) {
-  outline.pass.enabled = on;
-  inkToggle.setAttribute('aria-pressed', String(on));
-  inkToggle.querySelector('.label').textContent = on ? 'Outlines on' : 'Outlines off';
-}
-inkToggle.addEventListener('click', () => setInk(!outline.pass.enabled));
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'o' || e.key === 'O') setInk(!outline.pass.enabled);
-});
+// while driving: switch between the follow camera, one from above and one from the side (V)
+const camBtn = document.getElementById('cam-toggle');
+const camNames = { follow: 'Follow', top: 'Top', side: 'Side' };
+const camLabel = () => { camBtn.querySelector('.mode').textContent = camNames[drive.cam]; };
+const nextCam = () => { if (drive.on && !intro.playing) { drive.cycleCam(); camLabel(); } };
+camBtn.addEventListener('click', () => { nextCam(); camBtn.blur(); });
+window.addEventListener('keydown', (e) => { if ((e.key === 'v' || e.key === 'V') && !e.repeat) nextCam(); });
 const driveBtn = document.getElementById('drive-toggle');
 const driveLabel = () => {
   driveBtn.setAttribute('aria-pressed', String(drive.on));
-  driveBtn.querySelector('.label').textContent = drive.on ? 'Stop driving' : 'Drive';
+  driveBtn.querySelector('.label').innerHTML = drive.on ? 'Stop<span class="word"> driving</span>' : 'Drive';
   if (!drive.on) car.userData.baseY = car.position.y;
 };
 function toggleDrive() {
@@ -294,9 +325,69 @@ function flyStep(dt) {
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (reduceMotion) controls.autoRotate = false;
 
+// --- Static batching: merge everything that never moves (see bake.js) -------------
+// The probe runs each animation through a spread of states: tile animations at a few times,
+// the toy track with its booster on, day and dusk, a honk, and the car visiting the cat, the
+// bed's curtains and the passage, so anything that moves or changes is left out of the merge.
+const baked = bakeStatic(scene, {
+  roots: [scene],
+  skip: [car, clouds, printer.group],
+  probe(check) {
+    const home = car.position.clone(), yaw = car.rotation.y;
+    const spots = [[-10.2, 29.8], [-15.4, 24.7], [28.6, 22.8], [33.6, 15.4], [36, 15.4], [40, 14], [44, 16], [48, 17.4], [42, 10], [37, 18]];
+    [0.3, 1.7, 4.1, 9.6, 13.3].forEach((t, i) => {
+      ticks.forEach((f) => f(t));
+      toyTrack.tick(0.15, true);
+      applyTime(i % 2 ? 1 : 0.5);
+      check();
+    });
+    room.honk(car.position);
+    spots.forEach(([x, z], i) => {
+      car.position.set(DESK.x + x, DESK.top - 14 + 0.1, DESK.z + z);
+      for (let k = 0; k < 4; k++) room.tick(0.2, 20 + i + k * 0.3, { car, driving: true });
+      if (i === 0) room.honk(car.position);
+      check();
+    });
+    car.position.copy(home);
+    car.rotation.y = yaw;
+    for (let k = 0; k < 40; k++) room.tick(0.1, 30 + k * 0.1, { car, driving: false });
+    check();
+    applyTime(0);
+    ticks.forEach((f) => f(0));
+  },
+});
+console.info('[Tiny Cars] static batching', baked);
+
+// The bedroom's own lights (the glow under the blanket, the flashlight and the lamps under the bed)
+// only light the bedroom, so they're switched off while the camera is over the diorama, and the
+// shaders skip them. Each mix of lights needs its own shader versions, so they're all compiled now
+// rather than with a stutter the first time you look at the room or switch to dusk.
+const roomLights = [];
+room.group.traverse((o) => { if (o.isLight) roomLights.push(o); });
+let roomLit = true;
+function lightRoom(on) {
+  if (on === roomLit) return;
+  roomLit = on;
+  roomLights.forEach((l) => (l.visible = on));
+  lampAt = null; // the street lamps take over from the bedroom's lights on the board, and back
+}
+{
+  for (const dusk of [false, true]) for (const lit of [true, false]) {
+    lampPool.forEach((l) => (l.visible = dusk && !lit));
+    carBeam.visible = dusk;
+    roomLights.forEach((l) => (l.visible = lit));
+    renderer.compile(scene, camera);
+  }
+  roomLights.forEach((l) => (l.visible = true));
+  applyTime(0);
+}
+
 // --- Loop ---------------------------------------------------------------------
 const clock = new THREE.Clock();
 const water = scene.getObjectByName('water');
+function render() {
+  composer.render();
+}
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
@@ -318,10 +409,13 @@ function frame() {
   room.tick(dt, t, { car, driving: drive.on && drive.world === room.world });
   if (Math.abs(room.dim - lastDim) > 0.0005) { lastDim = room.dim; applyTime(timeNow); }
   bayCheck();
+  clouds.visible = !(drive.on && drive.cam === 'top'); // they'd drift right between the top camera and the car
+  const tx = controls.target.x;
+  if (roomLit ? tx > DESK.x + 58 : tx < DESK.x + 54) lightRoom(!roomLit); // the room ends where the board begins
+  placeLamps(controls.target);
   flyStep(Math.max(dt, 1 / 60));
-  controls.update();
-  outline.renderNormals();
-  composer.render();
+  if (controls.enabled) controls.update(); // (off while the top or side camera is on)
+  render();
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -335,10 +429,9 @@ function resize() {
   renderer.setSize(w, h);
   composer.setSize(w, h);
   bloom.setSize(w, h);
-  outline.setSize();
 }
 window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, frameOnce: render };

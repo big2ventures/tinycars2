@@ -54,13 +54,21 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 
 **Everywhere**
 - A day-to-dusk switch (button or the `N` key): lamps, windows and headlights glow at dusk
-- Cartoon ink outlines around every shape (toggle with the button or the `O` key)
 - Orbit camera: drag to look around, scroll or pinch to zoom
-- Test drive (the Drive button or `C`): a short intro prints your car on the desk's 3D printer layer by layer, the build plate slides out and the car drops onto the paper road (Skip, Space or Esc skips it). Then drive with WASD or the arrow keys, Space to brake, `R` to put the car back on the road, Esc to stop. On touch screens, on-screen buttons appear. The camera follows the car, and you bump into pencils, erasers, signs, the laptop and the desk edge, and drive up over the ruler bridge
+- Test drive (the Drive button or `C`): a short intro prints your car on the desk's 3D printer layer by layer, the build plate slides out and the car drops onto the paper road (Skip, Space or Esc skips it). Then drive with WASD or the arrow keys, Space to brake, `R` to put the car back on the road, Esc to stop. `V` or the camera button switches between three cameras: the follow camera, one from above the car and one riding alongside it. On touch screens, on-screen buttons appear. The camera follows the car, and you bump into pencils, erasers, signs, the laptop and the desk edge, and drive up over the ruler bridge
 - Park back in the bay in front of the printer to get a "Print it for real" button (for now it only logs the click; the shop isn't built yet)
 - After the landing ramp you can explore the bedroom floor, and drive through the passage under the bed out onto Meadow Road and the rest of the diorama
 
 Everything is built in code from simple flat-shaded shapes. The only textures are drawn in code too (the paper road, wood grain, floorboards, rug, blanket, letters and signs). The tile colours come from one palette in `src/palette.js`.
+
+## Performance
+
+The world is a few thousand small shapes, so a few things keep it quick:
+- Once everything is built, `bake.js` merges every mesh that never moves into one mesh per material and per tile-sized cell. It finds what moves by running every animation through a few states first, so anything animated is left alone
+- Street lamps don't each have a light. A pool of ten lights follows the camera to the nearest lamps, and only at dusk
+- The bedroom's lights switch off while you look at the diorama, and the street lamps switch off while you're in the bedroom
+- Bloom only runs from dusk on, when there's something to glow
+- Every mix of lights is compiled at load, so nothing stutters when you switch to dusk or fly to the desk
 
 ## Run it
 
@@ -86,7 +94,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/printer.js` | The desk's 3D printer and the print-the-car intro |
 | `src/toytrack.js` | The orange toy track from the desk to the rug, its clamps, booster, loop, spiral and stands, and the toy bin and backpack under the desk |
 | `src/room.js` | The bedroom floor: boards, rug, cat, blocks, book, crayons, sock, brick house, bed, sunbeams, the hints, the passage under the bed, and driving on the floor and out onto the board |
-| `src/drive.js` | Drive mode: controls, arcade handling, collisions, the jump at the raceway crest, follow camera |
+| `src/drive.js` | Drive mode: controls, arcade handling, collisions, the jump at the raceway crest, the follow, top and side cameras |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |
-| `src/outline.js` | The cartoon ink-line pass (depth + normal edges) |
-| `src/main.js` | Renderer, camera, lighting, bloom, day/dusk switch, animation loop |
+| `src/bake.js` | Static batching: merges every mesh that never moves into a few big ones |
+| `src/main.js` | Renderer, camera, lighting, the street-lamp light pool, bloom, day/dusk switch, animation loop |

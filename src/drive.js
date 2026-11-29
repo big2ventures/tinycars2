@@ -4,7 +4,8 @@ import { mountainBlocks } from './mountain.js';
 
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
 // The camera keeps its orbit angle and simply follows the car, so you still look into
-// the mountain's cutaway while you drive through the tunnel.
+// the mountain's cutaway while you drive through the tunnel. Two other cameras can be switched
+// to (V): one from above the car and one from the side.
 
 const MAX = 11, REVERSE = 4.5, ACCEL = 9, BRAKE = 18, DRAG = 2.2, STEER = 2.3, CAR_R = 0.75;
 
@@ -49,6 +50,36 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   const look = new THREE.Vector3();
   const aim = new THREE.Vector3();
   const front = car.wheels.filter((w) => w.position.x > 0);
+  // the other cameras: 'top' looks down from above the car, 'side' rides alongside it
+  const CAMS = ['follow', 'top', 'side'];
+  const cam = { mode: 'follow', f: new THREE.Vector3(1, 0, 0), pos: new THREE.Vector3(), look: new THREE.Vector3(), side: 1, fresh: true };
+  const want3 = new THREE.Vector3(), right = new THREE.Vector3();
+  function rig(dt, hx, hz) {
+    const L = Math.hypot(hx, hz);
+    if (L > 0.3) cam.f.lerp(want3.set(hx / L, 0, hz / L), cam.fresh ? 1 : Math.min(1, dt * 3)).normalize(); // (straight up or down in the loop: keep the last heading)
+    const f = cam.f, p = car.position;
+    if (cam.mode === 'top') {
+      want3.copy(p).addScaledVector(f, -6); want3.y += 19;
+      look.copy(p).addScaledVector(f, 2);
+    } else {
+      // stay on the side facing the room (towards +z), where nothing is in the way
+      right.set(-f.z, 0, f.x);
+      if (cam.side * right.z < -0.35) cam.side = -cam.side;
+      want3.copy(p).addScaledVector(right, cam.side * 9).addScaledVector(f, -1); want3.y += 2.6;
+      look.copy(p).addScaledVector(f, 1); look.y += 0.6;
+    }
+    if (cam.fresh) { cam.pos.copy(camera.position); cam.look.copy(controls.target); cam.fresh = false; }
+    cam.pos.lerp(want3, Math.min(1, dt * 5)); cam.look.lerp(look, Math.min(1, dt * 6));
+    camera.position.copy(cam.pos);
+    camera.lookAt(cam.look);
+    controls.target.copy(cam.look);
+  }
+  function cycleCam() {
+    cam.mode = CAMS[(CAMS.indexOf(cam.mode) + 1) % CAMS.length];
+    cam.fresh = true;
+    controls.enabled = cam.mode === 'follow';
+    if (cam.mode === 'follow') { controls.target.copy(car.position); controls.target.y += 0.6; }
+  }
   car.rotation.order = 'YXZ'; // so rotation.y is always the heading
 
   // a spot is blocked if the world says so, or if the ground under the car would jump up or
@@ -136,6 +167,8 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     state.air = false;
     state.vy = 0;
     document.body.classList.toggle('driving', on);
+    controls.enabled = !on || cam.mode === 'follow';
+    cam.fresh = true;
     if (on) {
       controls.autoRotate = false;
       if (!keepCamera) {
@@ -150,6 +183,21 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     } else {
       controls.minDistance = 14;
     }
+  }
+
+  // a glancing hit on a wall or a tunnel mouth: slide off along it and turn with it a little,
+  // instead of stopping dead
+  function glance(ox, oz, step) {
+    for (const turn of [0.3, -0.3, 0.6, -0.6]) {
+      const a = state.yaw + turn, gx = ox + Math.cos(a) * step * 0.8, gz = oz - Math.sin(a) * step * 0.8;
+      if (!blocked(gx, gz)) {
+        car.position.x = gx;
+        car.position.z = gz;
+        state.yaw += Math.sign(turn) * 0.05;
+        return true;
+      }
+    }
+    return false;
   }
 
   const k = (...names) => names.some((n) => keys.has(n));
@@ -225,6 +273,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       aim.set(0.12, 0.62, 0.78).normalize().multiplyScalar(off.length());
       off.lerp(aim, Math.min(1, dt * 0.9));
     }
+    if (cam.mode !== 'follow') { rig(dt, f.T.x, f.T.z); return; }
     look.copy(car.position);
     look.y += 0.6;
     controls.target.add(look.sub(controls.target).multiplyScalar(Math.min(1, dt * 6)));
@@ -272,9 +321,11 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     const nx = car.position.x + c * v * dt, nz = car.position.z + s * v * dt;
     const ox = car.position.x, oz = car.position.z;
     if (blocked(ox, oz) || !blocked(nx, nz)) car.position.set(nx, car.position.y, nz); // (if stuck inside something, let it drive out)
-    else if (!blocked(nx, oz)) { car.position.x = nx; v *= 0.85; }
-    else if (!blocked(ox, nz)) { car.position.z = nz; v *= 0.85; }
-    else v = -v * 0.25; // bonk
+    else if (!glance(ox, oz, v * dt)) {
+      if (!blocked(nx, oz)) { car.position.x = nx; v *= 0.85; }
+      else if (!blocked(ox, nz)) { car.position.z = nz; v *= 0.85; }
+      else v = -v * 0.25; // bonk
+    } else v *= 0.9;
     state.speed = v;
     fly(dt);
 
@@ -283,6 +334,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
 
     // camera follows: move the orbit target and the camera together
     fwd.set(c, 0, s);
+    if (cam.mode !== 'follow') { rig(dt, c, s); return; }
     look.copy(car.position).addScaledVector(fwd, Math.min(3, Math.abs(v) * 0.25) * Math.sign(v));
     look.y += 0.6;
     const delta = look.sub(controls.target).multiplyScalar(Math.min(1, dt * 5));
@@ -290,5 +342,5 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     camera.position.add(delta);
   }
 
-  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; } };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get cam() { return cam.mode; }, cycleCam };
 }

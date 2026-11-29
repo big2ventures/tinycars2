@@ -29,8 +29,11 @@ const fromTunnel = (s, v) => ({ x: A.x + dir.x * s + back.x * v, z: A.z + dir.z 
 export function mountainBlocks(x, z, r = 0) {
   const { s, v } = toTunnel(x, z);
   if (s < -r || s > LEN + r) return false;
-  if (v > V_RAIL - 0.22 - r && v < V_RAIL + 0.22 + r) return true; // front wall
-  if (v > V_WALL - 0.15 - r && v < V_BACK - 1.2) return true; // the mountain behind the tunnel
+  // the mouths are a little funnel-shaped, so a car coming in wide off the hairpin is steered in
+  // along the rock instead of stopping dead against the portal
+  const mouth = Math.max(0, 1.4 - Math.min(s + r, LEN + r - s)) * 0.9;
+  if (v > V_RAIL - 0.22 - r - mouth && v < V_RAIL + 0.22 + r) return true; // front wall
+  if (v > V_WALL - 0.15 - r + mouth && v < V_BACK - 1.2) return true; // the mountain behind the tunnel
   return false;
 }
 
@@ -212,8 +215,10 @@ export function buildMountain() {
   ceilingLamps(frame, []);
   ctx.group.add(frame);
 
-  // the mountain's footprint, so trees keep off it
-  for (let s = 0; s <= LEN; s += 1.5) {
+  // the mountain's footprint, so trees keep off it (kept inside the tunnel's length, so it doesn't
+  // stick out past the portals where a car swings wide into the mouth)
+  const n = Math.ceil((LEN - 2.2) / 1.5);
+  for (let k = 0, s = 1.1; k <= n; k++, s = 1.1 + ((LEN - 2.2) * k) / n) {
     for (let v = V_WALL + 1.1; v <= V_BACK; v += 1.5) {
       const p = fromTunnel(s, v);
       ctx.taken.push([p.x, p.z, 1.1]);
