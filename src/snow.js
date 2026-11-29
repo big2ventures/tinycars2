@@ -1,20 +1,18 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { TILES, HALF, ROAD_W, BACK_Z, SNOW_PADS, summit, heightAt, nearestRoad } from './terrain.js';
+import { TILES, HALF, ROAD_W, SNOW_PADS, MINE_DOOR, summit, mine, heightAt, nearestRoad, snowLine } from './terrain.js';
 import { mat, glow, shadowy, makeContext, rock } from './props.js';
-import { cedar, pine, snowy } from './ridge.js';
+import { cedar, pine, snowy, woodSign } from './ridge.js';
 
-// The back row. Its west tile, Snowy Peaks, is a winter wonderland behind Lantern Ridge: the summit
-// road carries on as an icy road over a snowy col, round a sheltered basin and down in wide curves
-// to the edge of the next tile. Snowy pines, a little ski chalet with warm windows, a frozen pond,
-// a frozen waterfall on the big peak's face, a snowman, and snow falling over it all.
+// The back rows. Over their two west tiles, behind Lantern Ridge, one big snowy mountain: the
+// summit road wraps round it as a road of packed snow and ice, down to the edge of the next tile.
+// On its east face, towards the rest of the board, a little ski chalet on a ledge with a snowman
+// and a sled, and a frozen waterfall; at its foot an old boarded-up mine door, where the lower
+// Lantern Ridge road ends. Snowy pines high up, forest lower down, and snow falling over it all.
 // The other back-row tiles are plain grass and rock for now.
 
-const TILE = TILES[10];
-const N = summit.length;
-const at = (i) => summit[Math.min(N - 1, Math.max(0, i))];
-const nearIx = (x, z) => { let b = 0, bd = Infinity; summit.forEach((p, i) => { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; b = i; } }); return b; };
-const inSnow = (x, z) => z < BACK_Z - 0.8 && x < -12.6 && x > -35.4 && z > -59.4;
+const TILES_SNOW = TILES.filter((t) => t.name === 'Snowy Peaks');
+const X0 = -36, X1 = -12, Z0 = -84, Z1 = -36; // (the mountain's two tiles)
 
 // --- the chalet: log walls, a steep roof under a thick layer of snow, warm windows ----------
 const chaletGlass = new THREE.MeshStandardMaterial({ color: P.chaletWindow, emissive: P.chaletGlow, emissiveIntensity: 0.8, flatShading: true, roughness: 0.4 });
@@ -163,65 +161,124 @@ function sled() {
   return shadowy(g);
 }
 
-// --- the frozen waterfall: ice columns spilling down the big peak's face into a frozen pool -----
+// --- the frozen waterfall: a sheet of ice down the east face, bulging over each ledge, with
+// icicles hanging off the lips and a frozen pool at the bottom ----------------------------------
 const iceMat = mat(P.ice, { roughness: 0.35 });
 const iceDeep = mat(P.iceDeep, { roughness: 0.35 });
 const iceLight = mat(P.iceLine, { roughness: 0.3 });
 function frozenFall(ctx, top, bottom) {
   const g = new THREE.Group();
-  const steps = 14;
   const dx = bottom.x - top.x, dz = bottom.z - top.z, len = Math.hypot(dx, dz);
   const ux = dx / len, uz = dz / len, vx = -uz, vz = ux; // down the fall, and across it
-  for (let k = 0; k <= steps; k++) {
-    const t = k / steps;
-    const x = top.x + dx * t, z = top.z + dz * t, y = heightAt(x, z);
-    const wide = 0.9 + 0.5 * Math.sin(t * Math.PI); // wider in the middle
-    for (let c = -2; c <= 2; c++) {
-      const r = 0.16 + ctx.rand() * 0.14, h = 0.9 + ctx.rand() * 0.9;
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.7, r, h, 6), (c + k) % 3 === 0 ? iceDeep : (c + k) % 3 === 1 ? iceMat : iceLight);
-      const o = (c / 2) * wide * 0.55 + (ctx.rand() - 0.5) * 0.15;
-      col.position.set(x + vx * o, y + h * 0.35, z + vz * o);
-      col.rotation.set((ctx.rand() - 0.5) * 0.2, ctx.rand() * 3, (ctx.rand() - 0.5) * 0.2);
-      g.add(col);
+  const steps = 26, W = 0.85;
+  const pos = [];
+  const pt = (t, c) => {
+    const x = top.x + dx * t + vx * c, z = top.z + dz * t + vz * c;
+    return [x + ux * 0.18, heightAt(x, z) + 0.16 + 0.12 * Math.cos(c * 2.2), z + uz * 0.18];
+  };
+  const across = [-W, -W / 2, 0, W / 2, W];
+  for (let k = 0; k < steps; k++) {
+    const t0 = k / steps, t1 = (k + 1) / steps;
+    const w0 = 0.75 + 0.35 * Math.sin(t0 * Math.PI), w1 = 0.75 + 0.35 * Math.sin(t1 * Math.PI);
+    for (let c = 0; c < across.length - 1; c++) {
+      const a = pt(t0, across[c] * w0), b = pt(t0, across[c + 1] * w0), cc = pt(t1, across[c + 1] * w1), d = pt(t1, across[c] * w1);
+      pos.push(...a, ...b, ...cc, ...a, ...cc, ...d);
     }
   }
-  // icicles hanging off the lip at the top
-  const ty = heightAt(top.x, top.z);
-  for (let c = -3; c <= 3; c++) {
-    const l = 0.4 + ctx.rand() * 0.5;
-    const ic = new THREE.Mesh(new THREE.ConeGeometry(0.09, l, 5), iceLight);
-    ic.rotation.x = Math.PI;
-    ic.position.set(top.x + vx * c * 0.28 - ux * 0.2, ty + 0.4 - l / 2 + 0.6, top.z + vz * c * 0.28 - uz * 0.2);
-    g.add(ic);
+  const sheetGeo = new THREE.BufferGeometry();
+  sheetGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  sheetGeo.computeVertexNormals();
+  const sheet = new THREE.Mesh(sheetGeo, mat(P.ice, { roughness: 0.3, side: THREE.DoubleSide }));
+  sheet.receiveShadow = true;
+  g.add(sheet);
+  // bulging columns of ice where it pours over the steep bits, and icicles off the lips
+  for (let k = 1; k < steps; k++) {
+    const t = k / steps, [x, y, z] = pt(t, 0);
+    const [, y2] = pt(t + 1 / steps, 0);
+    if (y - y2 < 0.45) continue; // (only where it drops)
+    for (const c of [-0.5, 0, 0.5]) {
+      const h = 0.6 + ctx.rand() * 0.5, r = 0.16 + ctx.rand() * 0.08;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r, h, 6), c === 0 ? iceLight : iceMat);
+      col.position.set(x + vx * c * 0.8 + ux * 0.1, y - h * 0.35, z + vz * c * 0.8 + uz * 0.1);
+      g.add(col);
+    }
+    for (let j = 0; j < 4; j++) {
+      const l = 0.25 + ctx.rand() * 0.35;
+      const ic = new THREE.Mesh(new THREE.ConeGeometry(0.06, l, 5), iceLight);
+      ic.rotation.x = Math.PI;
+      const c = (j / 3 - 0.5) * 1.6;
+      ic.position.set(x + vx * c + ux * 0.25, y - l / 2 + 0.05, z + vz * c + uz * 0.25);
+      g.add(ic);
+    }
   }
   // the frozen pool at the bottom: a slab of ice with lumps of ice round it
-  const by = heightAt(bottom.x, bottom.z);
-  const pool = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.05, 0.16, 9), iceMat);
+  const by = SNOW_PADS.pool.y;
+  const pool = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, 0.16, 10), iceMat);
   pool.position.set(bottom.x, by + 0.05, bottom.z);
   g.add(pool);
-  for (let k = 0; k < 7; k++) {
-    const a = (k / 7) * Math.PI * 2;
-    const lump = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22 + ctx.rand() * 0.12, 0), k % 2 ? iceDeep : iceLight);
-    lump.position.set(bottom.x + Math.cos(a) * 1.0, by + 0.12, bottom.z + Math.sin(a) * 1.0);
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const lump = new THREE.Mesh(new THREE.DodecahedronGeometry(0.2 + ctx.rand() * 0.12, 0), k % 2 ? iceDeep : iceLight);
+    lump.position.set(bottom.x + Math.cos(a) * 1.3, by + 0.12, bottom.z + Math.sin(a) * 1.3);
     g.add(lump);
   }
   ctx.group.add(shadowy(g));
-  ctx.taken.push([bottom.x, bottom.z, 1.3], [(top.x + bottom.x) / 2, (top.z + bottom.z) / 2, 1.2], [top.x, top.z, 1.0]);
+  for (let k = 0; k <= 6; k++) ctx.taken.push([top.x + (dx * k) / 6, top.z + (dz * k) / 6, 1.4]);
 }
 
-// --- falling snow over the tile -------------------------------------------------------------
+// --- the old mine door at the mountain's foot: a timber frame round boarded-up planks ---------
+function mineDoor() {
+  const g = new THREE.Group();
+  const timber = mat(P.chaletDark), plank = [mat(P.chaletWood), mat('#8a5432'), mat('#b07045')];
+  const W = 2.6, H = 2.5;
+  // dark mouth behind the boards
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(W - 0.2, H - 0.1, 0.6), mat('#2a2230'));
+  mouth.position.set(0, H / 2, -0.35);
+  g.add(mouth);
+  for (const s of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, H + 0.2, 0.26), timber);
+    post.position.set(s * (W / 2), (H + 0.2) / 2, 0);
+    post.rotation.z = s * 0.04;
+    g.add(post);
+  }
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(W + 0.7, 0.3, 0.32), timber);
+  lintel.position.set(0, H + 0.15, 0);
+  g.add(lintel);
+  // planks nailed across (a little crooked), and a cross brace
+  for (let k = 0; k < 6; k++) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(W - 0.1, 0.3, 0.07), plank[k % 3]);
+    p.position.set(0, 0.25 + k * 0.4, 0.08);
+    p.rotation.z = (k % 2 ? 1 : -1) * 0.03 * (1 + (k % 3));
+    g.add(p);
+  }
+  for (const s of [-1, 1]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(W, H) - 0.3, 0.22, 0.07), plank[1]);
+    b.position.set(0, H / 2, 0.15);
+    b.rotation.z = s * Math.atan2(H - 0.4, W);
+    g.add(b);
+  }
+  // a sign and a couple of lanterns
+  const sign = woodSign(['OLD MINE', 'closed']);
+  sign.scale.setScalar(0.7);
+  sign.position.set(W / 2 + 0.75, 0, 0.4);
+  sign.rotation.y = -0.35;
+  g.add(sign);
+  return shadowy(g);
+}
+
+// --- falling snow over the mountain --------------------------------------------------------------
 function snowfall(ctx) {
-  const COUNT = 320, Y0 = 2, Y1 = 24;
-  const geo = new THREE.OctahedronGeometry(0.075, 0);
-  const flakes = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff' }), COUNT);
+  const COUNT = 420, Y0 = 2, Y1 = 32;
+  const geo = new THREE.OctahedronGeometry(0.05, 0);
+  const flakes = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 }), COUNT);
   flakes.userData.live = true;
   flakes.frustumCulled = false;
   const seed = [];
-  for (let k = 0; k < COUNT; k++) seed.push({ x: TILE.cx + (ctx.rand() * 2 - 1) * (HALF - 0.4), z: TILE.cz + (ctx.rand() * 2 - 1) * (HALF - 0.4), y: ctx.rand(), sp: 0.7 + ctx.rand() * 0.6, ph: ctx.rand() * 6.28, s: 0.7 + ctx.rand() * 0.7 });
+  for (let k = 0; k < COUNT; k++) seed.push({ x: X0 + 0.4 + ctx.rand() * (X1 - X0 - 0.8), z: Z0 + 0.4 + ctx.rand() * (Z1 - Z0 - 0.8), y: ctx.rand(), sp: 0.7 + ctx.rand() * 0.6, ph: ctx.rand() * 6.28, s: 0.7 + ctx.rand() * 0.6 });
   const m = new THREE.Object3D();
   const place = (t) => {
     seed.forEach((f, k) => {
-      const fall = (f.y + (t * 0.06 * f.sp)) % 1;
+      const fall = (f.y + (t * 0.05 * f.sp)) % 1;
       const y = Y1 - fall * (Y1 - Y0);
       m.position.set(f.x + Math.sin(t * 0.7 + f.ph) * 0.35, y, f.z + Math.cos(t * 0.5 + f.ph) * 0.35);
       m.rotation.set(t * f.sp, t * 0.7 + f.ph, 0);
@@ -240,86 +297,77 @@ export function buildSnowPeaks() {
   const ctx = makeContext(97);
   const { rand } = ctx;
 
-  // the chalet in the basin, facing the pond, with a snowman, a sled and a lantern path
-  const C = SNOW_PADS.chalet, Pd = SNOW_PADS.pond;
+  // the chalet on its ledge, facing out over the board, with a snowman and a sled
+  const L = SNOW_PADS.ledge;
   {
     const h = chalet();
-    const yaw = Math.atan2(Pd.x - C.x, Pd.z - C.z); // its front (+z) faces the pond
-    h.position.set(C.x, C.y - 0.02, C.z);
+    h.scale.setScalar(1.35);
+    const yaw = Math.PI / 2 - 0.25; // (its front faces east, a little towards the front of the board)
+    h.position.set(L.x - 0.5, L.y - 0.02, L.z);
     h.rotation.y = yaw;
     ctx.group.add(h);
     ctx.lights.push(h.userData.light);
-    ctx.taken.push([C.x, C.z, 2.2]);
+    ctx.taken.push([L.x, L.z, L.r + 0.3]);
     const fx = Math.sin(yaw), fz = Math.cos(yaw), sx = Math.cos(yaw), sz = -Math.sin(yaw);
     const sm = snowman();
-    ctx.place(sm, { x: C.x + fx * 2.1 + sx * 1.3, z: C.z + fz * 2.1 + sz * 1.3, y: heightAt(C.x + fx * 2.1 + sx * 1.3, C.z + fz * 2.1 + sz * 1.3) - 0.05, yaw: yaw + 0.4 }, 0.6);
+    sm.scale.setScalar(1.25);
+    const smx = L.x - 0.5 + fx * 2.1 + sx * 1.4, smz = L.z + fz * 2.1 + sz * 1.4;
+    ctx.place(sm, { x: smx, z: smz, y: L.y - 0.05, yaw: yaw + 0.3 });
     const sl = sled();
-    ctx.place(sl, { x: C.x + fx * 1.9 - sx * 1.5, z: C.z + fz * 1.9 - sz * 1.5, y: heightAt(C.x + fx * 1.9 - sx * 1.5, C.z + fz * 1.9 - sz * 1.5), yaw: yaw + 1.2 }, 0.6);
+    sl.scale.setScalar(1.2);
+    ctx.place(sl, { x: L.x - 0.5 + fx * 1.9 - sx * 1.6, z: L.z + fz * 1.9 - sz * 1.6, y: L.y, yaw: yaw + 1.2 });
   }
-  // the frozen pond
+  // the frozen waterfall down the east face, into its pool
   {
-    const ice = new THREE.Mesh(new THREE.CylinderGeometry(Pd.r, Pd.r + 0.1, 0.12, 12), mat(P.ice, { roughness: 0.3 }));
-    ice.position.set(Pd.x, Pd.y + 0.02, Pd.z);
-    ice.receiveShadow = true;
-    ctx.group.add(ice);
-    // skate marks
-    const marks = new THREE.Mesh(new THREE.TorusGeometry(Pd.r * 0.55, 0.025, 3, 18), mat(P.iceLine));
-    marks.rotation.x = Math.PI / 2;
-    marks.scale.set(1, 0.6, 1);
-    marks.position.set(Pd.x, Pd.y + 0.09, Pd.z);
-    ctx.group.add(marks);
-    ctx.taken.push([Pd.x, Pd.z, Pd.r + 0.6]);
+    const B = SNOW_PADS.pool;
+    frozenFall(ctx, { x: -21.4, z: B.z + 0.2 }, { x: B.x, z: B.z });
   }
-  // the frozen waterfall down the big peak's face, above the road's way back
+  // the old mine door at the end of the lower road
   {
-    // (where the road comes closest to the front, so the whole fall fits on the board behind it)
-    const i = nearIx(-21.6, -52.2), p = at(i);
-    const side = p.cutL ? 1 : -1; // (the uphill side)
-    const ux = p.nx * side, uz = p.nz * side;
-    const bx = p.x + ux * (p.hw + 2.1), bz = p.z + uz * (p.hw + 2.1);
-    const EDGE = TILE.cz - HALF + 1.2; // (the board's back edge, less a margin for the ice)
-    const len = Math.min(4.2, uz < 0 ? (bz - EDGE) / -uz : 4.2);
-    frozenFall(ctx, { x: bx + ux * len, z: bz + uz * len }, { x: bx, z: bz });
+    const e = mine[mine.length - 1], d = mineDoor();
+    const yaw = Math.atan2(e.tx, e.tz) + Math.PI; // (facing back down the road)
+    d.position.set(e.x - e.tx * 0.1, heightAt(e.x, e.z) - 0.04, e.z - e.tz * 0.1);
+    d.rotation.y = yaw;
+    ctx.group.add(d);
+    ctx.taken.push([MINE_DOOR.x, MINE_DOOR.z, 2.4]);
   }
 
-  // snowy pines everywhere it isn't too steep, away from the road
+  // trees: snowy pines up high, the forest carrying on from Lantern Ridge lower down
   let planted = 0;
-  for (let tries = 0; tries < 3000 && planted < 110; tries++) {
-    const x = TILE.cx + (rand() * 2 - 1) * (HALF - 0.7), z = TILE.cz + (rand() * 2 - 1) * (HALF - 0.7);
-    if (!inSnow(x, z)) continue;
+  for (let tries = 0; tries < 6000 && planted < 190; tries++) {
+    const x = X0 + 0.6 + rand() * (X1 - X0 - 1.2), z = Z0 + 0.6 + rand() * (Z1 - Z0 - 1.2);
     const nr = nearestRoad(x, z);
     if (nr.d < ROAD_W / 2 + 1.3 || !ctx.free(x, z, 0.55)) continue;
     const y = heightAt(x, z);
     const slope = Math.hypot(heightAt(x + 0.4, z) - y, heightAt(x, z + 0.4) - y) / 0.4;
-    if (slope > 1.0 || y > 13.5) continue;
-    const s = 0.7 + rand() * 0.55;
-    const tree = rand() < 0.55 ? pine(rand, s) : cedar(rand, s * 0.95);
-    snowy(tree, 0.6 + rand() * 0.4);
+    if (slope > 1.0 || y > 19) continue;
+    const line = snowLine(x, z), s = 0.75 + rand() * 0.55;
+    const tree = y > line - 1 ? pine(rand, s) : rand() < 0.6 ? cedar(rand, s) : pine(rand, s);
+    if (y > line - 2.5) snowy(tree, Math.min(1, Math.max(0.3, (y - line + 2.5) / 3)));
     ctx.place(tree, { x, z, y: y - 0.08, yaw: rand() * 6.28 }, 0.5);
     planted++;
   }
   // snow-capped boulders
   const snowRock = mat(P.snowRock[0]);
-  for (let k = 0; k < 18; k++) {
-    const x = TILE.cx + (rand() * 2 - 1) * (HALF - 0.8), z = TILE.cz + (rand() * 2 - 1) * (HALF - 0.8);
-    if (!inSnow(x, z) || nearestRoad(x, z).d < ROAD_W / 2 + 1.1 || !ctx.free(x, z, 0.5)) continue;
-    rock(ctx, x, z, 0.25 + rand() * 0.35, snowRock);
+  for (let k = 0; k < 30; k++) {
+    const x = X0 + 0.8 + rand() * (X1 - X0 - 1.6), z = Z0 + 0.8 + rand() * (Z1 - Z0 - 1.6);
+    if (nearestRoad(x, z).d < ROAD_W / 2 + 1.1 || !ctx.free(x, z, 0.5)) continue;
+    rock(ctx, x, z, 0.25 + rand() * 0.4, snowRock);
   }
 
   snowfall(ctx);
   return ctx;
 }
 
-// The rest of the back row: plain grass with a few rocks, for now
+// The rest of the back rows: plain grass with a few rocks, for now
 export function buildBackCountry() {
   const ctx = makeContext(131);
   const { rand } = ctx;
   const stone = [mat(P.backRock[0]), mat(P.backRock[1])];
-  for (const t of [TILES[11], TILES[12], TILES[13], TILES[14]]) {
+  for (const t of TILES.filter((q) => q.name === 'Back Country')) {
     for (let k = 0; k < 16; k++) {
       const x = t.cx + (rand() * 2 - 1) * (HALF - 1), z = t.cz + (rand() * 2 - 1) * (HALF - 1);
-      if (nearestRoad(x, z).d < ROAD_W / 2 + 1.5 || !ctx.free(x, z, 0.8)) continue;
-      // little clusters of rocks
+      if (nearestRoad(x, z).d < ROAD_W / 2 + 1.5 || !ctx.free(x, z, 0.8) || heightAt(x, z) > 1.6) continue; // (not on the mountain's foothills)
       const n = 1 + Math.floor(rand() * 3);
       for (let j = 0; j < n; j++) rock(ctx, x + (rand() - 0.5) * 1.2, z + (rand() - 0.5) * 1.2, 0.25 + rand() * 0.45, stone[j % 2]);
       ctx.taken.push([x, z, 1]);

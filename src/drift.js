@@ -1,4 +1,4 @@
-import { nearestRoad, drift, summit } from './terrain.js';
+import { nearestRoad, drift, summit, mine } from './terrain.js';
 
 // The drift score on Lantern Ridge's drift road (and on the summit road and the icy snow road). Slide through a corner and a small score counts
 // up while you're sideways; finish the slide without touching a rail or a wall and it pops up,
@@ -28,7 +28,7 @@ export function createDriftScore({ drive, car }) {
   function tick(dt) {
     if (S.hide > 0 && (S.hide -= dt) <= 0) { el.className = ''; el.hidden = true; }
     const r = drive.on && !drive.onTrack ? nearestRoad(car.position.x, car.position.z).road : null;
-    const on = r === drift || r === summit; // (Lantern Ridge's drift road, and the summit road and the snow road)
+    const on = r === drift || r === summit || r === mine; // (Lantern Ridge's drift road, and the summit road and the snow road)
     if (!on) { if (S.active) { S.active = false; S.hide = 0.01; } return; }
     const slip = Math.abs(drive.slip), sp = Math.abs(drive.speed);
     if (slip > 0.15 && sp > 4.5 && !drive.air) {

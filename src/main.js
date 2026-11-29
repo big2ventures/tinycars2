@@ -35,8 +35,8 @@ renderer.localClippingEnabled = true; // for printing the car layer by layer
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const BOARD_VIEW = new THREE.Vector3(50, 92, 118); // where the camera looks at the whole board from
-const camera = new THREE.PerspectiveCamera(32, app.clientWidth / app.clientHeight, 0.5, 380);
+const BOARD_VIEW = new THREE.Vector3(58, 106, 136); // where the camera looks at the whole board from
+const camera = new THREE.PerspectiveCamera(32, app.clientWidth / app.clientHeight, 0.5, 440);
 camera.position.set(CENTER_X + BOARD_VIEW.x, BOARD_VIEW.y, CENTER_Z + BOARD_VIEW.z); // far enough back to see the whole board
 
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -45,7 +45,7 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.enablePan = false;
 controls.minDistance = 14;
-controls.maxDistance = 220;
+controls.maxDistance = 250;
 controls.minPolarAngle = 0.25;
 controls.maxPolarAngle = 1.32; // never dip under the board
 controls.autoRotate = true;
@@ -67,7 +67,7 @@ function paintSky(top, bottom) {
   skyCtx.fillRect(0, 0, 2, 256);
   skyTex.needsUpdate = true;
 }
-scene.fog = new THREE.Fog(0xffffff, 120, 330);
+scene.fog = new THREE.Fog(0xffffff, 140, 390);
 
 // --- Lights ---------------------------------------------------------------
 const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
@@ -75,7 +75,7 @@ scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffffff, 1);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -112, right: 112, top: 80, bottom: -80, near: 1, far: 240 });
+Object.assign(sun.shadow.camera, { left: -120, right: 120, top: 92, bottom: -92, near: 1, far: 260 });
 sun.target.position.set(CENTER_X - 40, 0, CENTER_Z); // shifted west so the desk and the bedroom get shadows too
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.03;

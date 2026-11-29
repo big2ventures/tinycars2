@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { TILES, HALF, ROAD_W, drift, summit, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask } from './terrain.js';
+import { TILES, HALF, ROAD_W, drift, summit, mine, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask } from './terrain.js';
 import { mat, glow, shadowy, makeContext, streetLamp, rock } from './props.js';
 
 // Tiles 8-10: Lantern Ridge. A cedar-forest mountain with a narrow drift road over it: three
@@ -101,6 +101,7 @@ function wallsAndRails(ctx) {
   roadSides(walls, rails, drift, DRIFT_FENCE, (p, side, i) =>
     inFlatRange(LOOKOUT, p, side) || inFlatRange(SHRINE, p, side, 0) || (side < 0 && i + 3 > M.a && i < M.b)); // (open where the summit road turns off)
   roadSides(walls, rails, summit, M.i0, () => false);
+  roadSides(walls, rails, mine, 0, () => false); // (the lower road on to the mine door)
   // rails round the lookout and walls round the shrine's niche
   const L = LOOKOUT, S = SHRINE;
   const lw = (f, u, v) => [f.cx + f.ux * u + f.vx * v, f.cz + f.uz * u + f.vz * v];
@@ -239,7 +240,7 @@ function chevronSign(dir) {
   g.add(board, post);
   return shadowy(g);
 }
-function woodSign(lines) {
+export function woodSign(lines) {
   const g = new THREE.Group();
   const face = canvasMat(256, 128, (c, w, h) => {
     c.fillStyle = '#7a4b33'; c.fillRect(0, 0, w, h);
@@ -526,8 +527,7 @@ export function buildRidge() {
     }
   }
 
-  // an entrance sign where it leaves the link road, and barriers at the back edge for now (the
-  // drift road's end and the summit road's)
+  // an entrance sign where it leaves the link road, and a barrier at the snow road's end for now
   {
     const p = at(DRIFT_FENCE + 10);
     const [x, z] = off(p, -1, p.hw + 1.4);
@@ -535,7 +535,7 @@ export function buildRidge() {
     sign.scale.setScalar(0.85);
     ctx.place(sign, { x, z, y: heightAt(x, z) - 0.05, yaw: -0.25 }, 0.6);
   }
-  for (const r of [drift, summit]) {
+  for (const r of [summit]) {
     const p = r[r.length - 4];
     const g = new THREE.Group();
     const hw = p.hw + 0.2;
