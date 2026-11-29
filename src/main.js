@@ -20,7 +20,8 @@ import { P } from './palette.js';
 import { bakeStatic } from './bake.js';
 import { createFx } from './fx.js';
 import { createRace } from './race.js';
-import { createDriftScore } from './drift.js';
+import { createDriftScore, createGymkhana } from './drift.js';
+import { buildYard, yardWorld, PHOTO, BUCKET, GAP, SPIN180, PATIO } from './yard.js';
 
 // --- Renderer, scene, camera ------------------------------------------------
 const app = document.getElementById('app');
@@ -87,6 +88,9 @@ const desk = buildDesk(); // its own area off to the west, not joined to any til
 const raceway = buildRaceway();
 const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, buildRidge(), desk];
 tiles.forEach((t) => scene.add(t.group));
+// the backyard behind the board: the end of the test drive (not a tile, so the board stays one rectangle)
+const yard = buildYard();
+scene.add(yard.group);
 const lampLights = tiles.flatMap((t) => t.lights);
 // Every street lamp has its own light, but a light costs every pixel on screen something, even
 // far away. So the lamps' lights are taken out and a pool of LAMP_POOL lights is moved each moment
@@ -136,7 +140,8 @@ const car = makeCar();
 }
 scene.add(car);
 // the board can be driven too, once the toy track joins it to the desk
-const board = boardWorld(tiles.flatMap((t) => t.taken));
+const board = boardWorld(tiles.flatMap((t) => t.taken), yardWorld);
+board.movers.push(yard.topMover); // the spinning top in the drift park
 // the orange toy track from the desk's front edge down to the floor
 const toyTrack = buildToyTrack();
 desk.group.add(toyTrack.group);
@@ -184,36 +189,67 @@ const presets = {
     sunColor: C('#ff8a5c'), sun: 0.85, sunPos: new THREE.Vector3(-36, 12, 14),
     lamp: 3.2, lampLight: 9, window: 1.8, car: 2.5, beam: 14, bloom: 0.75, exposure: 1.05,
   },
+  // the backyard always has a big warm sunset (a little later in the evening at dusk)
+  sunset: {
+    top: C('#6b7fd6'), bottom: C('#ffb370'), fog: C('#ffc89c'),
+    hemiSky: C('#ffd6b0'), hemiGround: C('#9a8a62'), hemi: 1.15,
+    sunColor: C('#ffa968'), sun: 2.3, sunPos: new THREE.Vector3(-62, 30, -44),
+    lamp: 1.6, lampLight: 3, window: 0.9, car: 1.2, beam: 5, bloom: 0.42, exposure: 1.04,
+  },
+  sunsetLate: {
+    top: C('#3b3f8e'), bottom: C('#ff8f62'), fog: C('#d98a86'),
+    hemiSky: C('#b08ad0'), hemiGround: C('#4a4058'), hemi: 0.75,
+    sunColor: C('#ff7f52'), sun: 1.3, sunPos: new THREE.Vector3(-62, 18, -44),
+    lamp: 3.2, lampLight: 8, window: 1.8, car: 2.5, beam: 12, bloom: 0.7, exposure: 1.05,
+  },
 };
 const tmp = { top: C(0), bottom: C(0), fog: C(0), hemiSky: C(0), hemiGround: C(0), sunColor: C(0) };
 const lerp = (a, b, t) => a + (b - a) * t;
+const COLS = ['top', 'bottom', 'fog', 'hemiSky', 'hemiGround', 'sunColor'];
+const NUMS = ['hemi', 'sun', 'lamp', 'lampLight', 'window', 'car', 'beam', 'bloom', 'exposure'];
+const mixP = (out, a, b, t) => {
+  for (const k of COLS) (out[k] || (out[k] = C(0))).lerpColors(a[k], b[k], t);
+  for (const k of NUMS) out[k] = lerp(a[k], b[k], t);
+  (out.sunPos || (out.sunPos = new THREE.Vector3())).lerpVectors(a.sunPos, b.sunPos, t);
+  return out;
+};
+const pBoard = {}, pYard = {}, pNow = {};
+const boardAnchor = new THREE.Vector3(CENTER_X - 40, 0, CENTER_Z), yardAnchor = new THREE.Vector3(28, 0, -84);
+const sunDisc = yard.sun, sunHalo = yard.halo;
+let yardMix = 0; // 0 over the board, 1 in the backyard (from where the camera looks)
 const underBlue = new THREE.Color('#7f98ff'), underNavy = new THREE.Color('#1d2450');
 let lastDim = 0;
 function applyTime(t) {
-  const a = presets.day, b = presets.dusk;
-  for (const k of Object.keys(tmp)) tmp[k].lerpColors(a[k], b[k], t);
-  paintSky(tmp.top, tmp.bottom);
-  scene.fog.color.copy(tmp.fog);
-  hemi.color.copy(tmp.hemiSky);
-  hemi.groundColor.copy(tmp.hemiGround);
-  hemi.intensity = lerp(a.hemi, b.hemi, t);
-  sun.color.copy(tmp.sunColor);
-  sun.intensity = lerp(a.sun, b.sun, t);
-  sun.position.lerpVectors(a.sunPos, b.sunPos, t);
-  sun.position.x += CENTER_X - 40;
-  sun.position.z += CENTER_Z;
-  glow.lamp.emissiveIntensity = lerp(a.lamp, b.lamp, t);
-  glow.window.emissiveIntensity = lerp(a.window, b.window, t);
-  glow.head.emissiveIntensity = lerp(a.car, b.car, t);
-  glow.tail.emissiveIntensity = lerp(a.car, b.car, t) * 0.8;
-  glow.lighthouse.emissiveIntensity = lerp(a.lamp, b.lamp, t) * 1.2;
-  glow.lantern.emissiveIntensity = lerp(a.lamp, b.lamp, t) * 0.9;
-  glow.vending.emissiveIntensity = lerp(0.8, 2.0, t);
+  // the board's day or dusk, blended into the backyard's sunset as the camera goes behind the board
+  mixP(pBoard, presets.day, presets.dusk, t);
+  mixP(pYard, presets.sunset, presets.sunsetLate, t);
+  const p = yardMix > 0 ? mixP(pNow, pBoard, pYard, yardMix) : pBoard;
+  const lt = lerp(t, Math.max(t, 0.45), yardMix); // how lit the lamps are, 0..1
+  paintSky(p.top, p.bottom);
+  scene.fog.color.copy(p.fog);
+  hemi.color.copy(p.hemiSky);
+  hemi.groundColor.copy(p.hemiGround);
+  hemi.intensity = p.hemi;
+  sun.color.copy(p.sunColor);
+  sun.intensity = p.sun;
+  sun.target.position.lerpVectors(boardAnchor, yardAnchor, yardMix);
+  sun.position.copy(p.sunPos).add(sun.target.position);
+  glow.lamp.emissiveIntensity = p.lamp;
+  glow.window.emissiveIntensity = p.window;
+  glow.head.emissiveIntensity = p.car;
+  glow.tail.emissiveIntensity = p.car * 0.8;
+  glow.lighthouse.emissiveIntensity = p.lamp * 1.2;
+  glow.lantern.emissiveIntensity = p.lamp * 0.9;
+  glow.vending.emissiveIntensity = lerp(0.8, 2.0, lt);
   glow.beam.opacity = lerp(0, 0.22, t);
   glow.beam.visible = t > 0.02;
-  carBeam.intensity = lerp(a.beam, b.beam, t);
+  carBeam.intensity = p.beam;
   carBeam.visible = carBeam.intensity > 0.01;
-  lampLights.forEach((l) => (l.intensity = lerp(a.lampLight, b.lampLight, t)));
+  sunDisc.material.opacity = yardMix;
+  sunHalo.material.opacity = yardMix * 0.35;
+  sunDisc.visible = yardMix > 0.01;
+  sunDisc.material.color.set(t > 0.5 ? '#ffb070' : '#ffd98a');
+  lampLights.forEach((l) => (l.intensity = p.lampLight));
   if (lampAt) { lampAt = null; placeLamps(controls.target); }
   desk.setTime(t);
   room.setTime(t);
@@ -225,9 +261,9 @@ function applyTime(t) {
     hemi.color.lerp(underBlue, 0.5 * d);
     hemi.groundColor.lerp(underNavy, 0.6 * d);
   }
-  bloom.strength = lerp(a.bloom, b.bloom, t);
-  bloom.enabled = t > 0.01; // the day's bloom is too faint to see, so it only runs from dusk
-  renderer.toneMappingExposure = lerp(a.exposure, b.exposure, t);
+  bloom.strength = p.bloom;
+  bloom.enabled = t > 0.01 || yardMix > 0.3; // the day's bloom is too faint to see, so it only runs from dusk (and at the sunset)
+  renderer.toneMappingExposure = p.exposure;
 }
 let timeNow = 0, timeGoal = 0;
 applyTime(0);
@@ -280,6 +316,7 @@ driveBtn.addEventListener('click', () => { toggleDrive(); driveBtn.blur(); });
 window.addEventListener('keydown', (e) => {
   if (intro.playing && [' ', 'Escape', 'Enter'].includes(e.key)) { intro.skip(); e.preventDefault(); return; }
   if (e.key === 'c' || e.key === 'C' || (e.key === 'Enter' && !drive.on)) { toggleDrive(); e.preventDefault(); }
+  else if (e.key === 'Escape' && photo.on) leavePhoto();
   else if (e.key === 'Escape' && drive.on) { drive.setOn(false); driveLabel(); }
 });
 document.getElementById('skip-intro').addEventListener('click', () => intro.skip());
@@ -302,6 +339,80 @@ function bayCheck() {
   if (drive.on && !inBay) bayArmed = true; // only after you've driven off once
   printBtn.hidden = !(inBay && bayArmed && Math.abs(drive.speed) < 2.5);
 }
+
+// --- The backyard: a welcome, the sunset, and the photo spot at the end of the test drive ---------
+// Park on the photo spot and the camera swings round low in front of the car with the sunset
+// behind it, and the "Buy this car" button comes up.
+const photoEl = document.getElementById('photo');
+const photo = { on: false, armed: true, t: 0, k: 0, from: null, fromT: null, yaw0: 0, yaw1: 0, x0: 0, z0: 0, welcomed: false };
+const PHOTO_CAM = new THREE.Vector3(0.8, 0, 0.6).normalize(); // the camera stands south-east of the car, looking back at the sunset
+const camAt = new THREE.Vector3(), lookAt = new THREE.Vector3();
+function photoPose() {
+  camAt.set(PHOTO.x + PHOTO_CAM.x * 6.6, 0, PHOTO.z + PHOTO_CAM.z * 6.6);
+  camAt.y = Math.max(board.ground(camAt.x, camAt.z) + 0.6, board.ground(PHOTO.x, PHOTO.z) + 1.25);
+  lookAt.set(PHOTO.x - PHOTO_CAM.x * 1.2, board.ground(PHOTO.x, PHOTO.z) + 1.25, PHOTO.z - PHOTO_CAM.z * 1.2);
+}
+function enterPhoto() {
+  photo.on = true;
+  photo.armed = false;
+  photo.k = 0;
+  drive.hold = true;
+  controls.enabled = false;
+  photo.from = camera.position.clone();
+  photo.fromT = controls.target.clone();
+  photo.x0 = car.position.x; photo.z0 = car.position.z;
+  // the car turns to show its best side: three-quarters on to the camera
+  const toCam = Math.atan2(-PHOTO_CAM.z, PHOTO_CAM.x);
+  photo.yaw0 = car.rotation.y;
+  let y1 = toCam + 0.75, d = y1 - photo.yaw0;
+  photo.yaw1 = photo.yaw0 + Math.atan2(Math.sin(d), Math.cos(d));
+  photoPose();
+  document.body.classList.add('photo');
+  photoEl.hidden = false;
+  requestAnimationFrame(() => photoEl.classList.add('show'));
+  fx.confettiBurst(PHOTO.x, board.ground(PHOTO.x, PHOTO.z) + 0.8, PHOTO.z, 120);
+  photoEl.querySelector('.buy').focus({ preventScroll: true });
+}
+function leavePhoto() {
+  if (!photo.on) return;
+  photo.on = false;
+  drive.hold = false;
+  photoEl.classList.remove('show');
+  photoEl.hidden = true;
+  document.body.classList.remove('photo');
+  controls.enabled = !drive.on || drive.cam === 'follow';
+  // back behind the car
+  const back = new THREE.Vector3(-Math.cos(car.rotation.y), 0, Math.sin(car.rotation.y)).multiplyScalar(12);
+  controls.target.copy(car.position);
+  camera.position.copy(car.position).add(back).setY(car.position.y + 8);
+}
+function photoStep(dt) {
+  if (!photo.welcomed && drive.on && car.position.z < PATIO.z1 && car.position.z > PATIO.z0 - 2) {
+    photo.welcomed = true;
+    showToast('Welcome to the backyard! Park at the 📸 photo spot, or play in the drift park.', 4200);
+  }
+  if (photo.on) {
+    if (!drive.on) { leavePhoto(); return; }
+    photo.k = Math.min(1, photo.k + dt / 1.3);
+    const e = photo.k * photo.k * (3 - 2 * photo.k);
+    const ce = Math.min(1, photo.k * 1.6), cc = ce * ce * (3 - 2 * ce);
+    drive.teleport(lerp(photo.x0, PHOTO.x, cc), lerp(photo.z0, PHOTO.z, cc), lerp(photo.yaw0, photo.yaw1, cc));
+    camera.position.lerpVectors(photo.from, camAt, e);
+    controls.target.lerpVectors(photo.fromT, lookAt, e);
+    camera.lookAt(controls.target);
+    return;
+  }
+  const at = drive.on && !drive.onTrack && yardWorld.atPhoto(car.position.x, car.position.z);
+  if (!at && Math.hypot(car.position.x - PHOTO.x, car.position.z - PHOTO.z) > PHOTO.r + 1.5) photo.armed = true;
+  if (at && photo.armed && Math.abs(drive.speed) < 1.2) { if ((photo.t += dt) > 0.5) enterPhoto(); }
+  else photo.t = 0;
+}
+photoEl.querySelector('.buy').addEventListener('click', (e) => {
+  console.log('[Tiny Cars] "Buy this car" clicked. The shop is not built yet.', { car: 'orange' });
+  showToast('The shop is coming soon!');
+  e.currentTarget.blur();
+});
+photoEl.querySelector('.again').addEventListener('click', (e) => { leavePhoto(); e.currentTarget.blur(); });
 
 // jump the camera between the diorama and the desk
 const deskBtn = document.getElementById('desk-toggle');
@@ -369,6 +480,7 @@ console.info('[Tiny Cars] static batching', baked);
 const fx = createFx(scene);
 const race = createRace({ ...raceway, car, drive, board, fx, showToast });
 const driftScore = createDriftScore({ drive, car });
+const gymkhana = createGymkhana({ drive, car, yard: { BUCKET, GAP, SPIN180, inBox: yardWorld.inBox }, events: yard.events });
 const rearWheels = car.wheels.filter((w) => w.position.x < 0);
 const wheelPos = new THREE.Vector3();
 let landings = 0;
@@ -376,8 +488,9 @@ function tyreFx(dt) {
   if (!drive.on || drive.onTrack) return;
   const g = drive.world.ground;
   const spots = rearWheels.map((w) => { w.getWorldPosition(wheelPos); return [wheelPos.x, g(wheelPos.x, wheelPos.z) + 0.06, wheelPos.z]; });
-  fx.tyres(dt, spots, drive.skid, Math.abs(drive.speed) > 1);
-  if (drive.landings !== landings) { landings = drive.landings; fx.burst(car.position.x, car.position.y, car.position.z); }
+  const sand = !!drive.world.sand?.(car.position.x, car.position.z) && !drive.air;
+  fx.tyres(dt, spots, drive.skid, Math.abs(drive.speed) > (sand ? 0.3 : 1), sand, Math.abs(drive.speed), drive.slip);
+  if (drive.landings !== landings) { landings = drive.landings; fx.burst(car.position.x, car.position.y, car.position.z, 10, !!drive.world.sand?.(car.position.x, car.position.z)); }
 }
 
 // The bedroom's own lights (the glow under the blanket, the flashlight and the lamps under the bed)
@@ -435,6 +548,12 @@ function simulate(dt) {
   tyreFx(dt);
   fx.tick(dt);
   room.tick(dt, t, { car, driving: drive.on && drive.world === room.world });
+  yard.tick(dt, t, drive.on && !drive.onTrack ? car : null, drive.speed);
+  gymkhana.tick(dt);
+  photoStep(dt);
+  // the sunset takes over as the camera looks behind the board
+  const ym = THREE.MathUtils.smoothstep(-controls.target.z, 38, 56);
+  if (Math.abs(ym - yardMix) > 0.002 || (ym !== yardMix && (ym === 0 || ym === 1))) { yardMix = ym; applyTime(timeNow); }
   if (Math.abs(room.dim - lastDim) > 0.0005) { lastDim = room.dim; applyTime(timeNow); }
   bayCheck();
   const tx = controls.target.x;
@@ -465,4 +584,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, yard, yardWorld, gymkhana, photo, leavePhoto, frameOnce: render, step: simulate, pause: (p) => (paused = p) };

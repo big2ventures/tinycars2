@@ -11,13 +11,17 @@ const MAX = 11, REVERSE = 4.5, ACCEL = 9, BRAKE = 18, DRAG = 2.2, STEER = 2.3, C
 
 // A "world" tells drive mode where the ground is and what's in the way.
 // The board world is the diorama; the desk has its own (desk.js).
-export function boardWorld(footprints) {
+// The backyard behind the board (yard.js) has its own rules: the board's world hands everything
+// behind its back edge over to it.
+export function boardWorld(footprints, yard = null) {
   // The raceway's bridge and the jump's ramps are decks above the ground. Which one the car is on
   // depends on how high it is: drive mode tells the world the car's height each step (setRef).
   // Near the bottom of a ramp, where it's barely off the ground, the deck always counts.
   let ref = 0;
   const onDeck = (p, x, z) => ref > p.y - 0.9 || p.y - heightAt(x, z) < 0.45;
+  const back = (x, z) => yard && z < -36; // behind the board: the backyard
   const ground = (x, z) => {
+    if (yard && yard.claims(x, z)) return yard.ground(x, z);
     const p = deckAt(x, z);
     return p && onDeck(p, x, z) ? p.y : heightAt(x, z);
   };
@@ -34,8 +38,9 @@ export function boardWorld(footprints) {
     setRef(y) { ref = y; },
     movers,
     blocked(x, z) {
-      if (!onLand(x, z)) return true;
       for (const m of movers) if (m.solid && Math.hypot(x - m.x, z - m.z) < m.r) return true;
+      if (yard && yard.claims(x, z)) { const b = yard.blocked(x, z); if (b !== undefined) return b; }
+      if (!onLand(x, z)) return true;
       // under a deck: only the bridge's open span over the lower road lets you through, between its pillars
       const p = deckAt(x, z);
       if (p && !onDeck(p, x, z) && !p.open) return true;
@@ -50,16 +55,20 @@ export function boardWorld(footprints) {
       }
       return false;
     },
-    offRoad: (x, z) => nearestRoad(x, z).d > 1.3,
-    slippery: (x, z) => x < 12 && z < 6 && nearestRoad(x, z).road === drift,
-    // the raceway's jump is the one place the car leaves the ground; everywhere else it hugs the hills
-    air: (x, z) => x > JUMP.lip - 0.5 && x < JUMP.land && Math.abs(z - JUMP.z) < 2.4,
+    offRoad: (x, z) => !back(x, z) && nearestRoad(x, z).d > 1.3,
+    slippery: (x, z) => back(x, z) || (x < 12 && z < 6 && nearestRoad(x, z).road === drift),
+    // loose sand (the backyard's sandbox): less grip, the tail slides out easily
+    loose: (x, z) => back(x, z) && yard.loose(x, z),
+    sand: (x, z) => back(x, z) && yard.sand(x, z),
+    // the raceway's jump is the one place on the board the car leaves the ground; everywhere else it hugs the hills
+    air: (x, z) => (back(x, z) ? yard.air(x, z) : x > JUMP.lip - 0.5 && x < JUMP.land && Math.abs(z - JUMP.z) < 2.4),
     // driving off the lip: from the ramp, forwards over the gap (not off its sides, not backwards)
-    launch: (fromX, x, z) => fromX < JUMP.lip + 0.05 && x > JUMP.lip && x < JUMP.land && Math.abs(z - JUMP.z) < 2.4,
-    airYaw: (x, z) => (x > JUMP.lip - 0.5 && x < JUMP.down1 && Math.abs(z - JUMP.z) < 3.5 ? JUMP.yaw : undefined),
+    launch: (fromX, x, z, fromZ) => (back(x, z) ? yard.launch(fromX, fromZ, x, z) : fromX < JUMP.lip + 0.05 && x > JUMP.lip && x < JUMP.land && Math.abs(z - JUMP.z) < 2.4),
+    airYaw: (x, z) => (back(x, z) ? yard.airYaw(x, z) : x > JUMP.lip - 0.5 && x < JUMP.down1 && Math.abs(z - JUMP.z) < 3.5 ? JUMP.yaw : undefined),
     // the boost strip up the jump's ramp
-    boost: (x, z) => (x > JUMP.up0 - 1.5 && x < JUMP.lip && Math.abs(z - JUMP.z) < 2 && ref > JUMP.y - 2.5 ? JUMP.boost : 0),
+    boost: (x, z) => (back(x, z) ? yard.boost(x, z) : x > JUMP.up0 - 1.5 && x < JUMP.lip && Math.abs(z - JUMP.z) < 2 && ref > JUMP.y - 2.5 ? JUMP.boost : 0),
     nearest(x, z) {
+      if (back(x, z)) return yard.nearest(x, z);
       let { p } = nearestRoad(x, z);
       if (p.gap) p = nearestRoad(x - 4, z).p; // never back over the jump's gap
       return { x: p.x, z: p.z, y: p.y, yaw: Math.atan2(-p.tz, p.tx) };
@@ -70,7 +79,7 @@ export function boardWorld(footprints) {
 export function createDrive({ car, camera, controls, world: startWorld, track = null, trackFrom = null, trackTo = null }) {
   const keys = new Set();
   const touch = { left: false, right: false, gas: false, brake: false };
-  const state = { on: false, speed: 0, yaw: car.rotation.y, steer: 0, world: startWorld, rail: null, vy: 0, air: false, airTime: 0, maxAir: 0, hold: false, skid: 0, landings: 0, slip: 0, hits: 0 };
+  const state = { loose: false, on: false, speed: 0, yaw: car.rotation.y, steer: 0, world: startWorld, rail: null, vy: 0, air: false, airTime: 0, maxAir: 0, hold: false, skid: 0, landings: 0, slip: 0, hits: 0 };
   const basis = new THREE.Matrix4();
   const fwd = new THREE.Vector3();
   const look = new THREE.Vector3();
@@ -120,7 +129,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     for (const [dx, dz] of [[0, 0], [0.55, 0], [-0.55, 0], [0, 0.55], [0, -0.55]]) {
       const d = w.ground(x + dx, z + dz) - here;
       // the one drop you may drive off: over the jump's lip, at speed
-      if (d < -0.45 && state.speed > 5 && w.launch?.(car.position.x, x + dx, z + dz)) continue;
+      if (d < -0.45 && state.speed > 5 && w.launch?.(car.position.x, x + dx, z + dz, car.position.z)) continue;
       if (Math.abs(d) > 0.45) return true;
     }
     return false;
@@ -367,9 +376,11 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     // boost strips (up the raceway's jump) hold the speed up
     const boost = state.world.boost?.(car.position.x, car.position.z);
     if (boost && v > 0.5 && !state.air) v = Math.max(v, boost);
-    // a bit slower on grass than on the road
+    // a bit slower on grass than on the road, and in soft sand
     const offRoad = state.world.offRoad(car.position.x, car.position.z);
-    const top = Math.max(offRoad ? MAX * 0.6 : MAX, boost || 0);
+    const loose = !state.air && !!state.world.loose?.(car.position.x, car.position.z);
+    state.loose = loose;
+    const top = Math.max(offRoad ? MAX * 0.6 : loose ? MAX * 0.84 : MAX, boost || 0);
     if (v > top) v = Math.max(top, v - BRAKE * 0.5 * dt);
     v = Math.max(-REVERSE, v);
 
@@ -377,23 +388,24 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     const want = (left ? 1 : 0) - (right ? 1 : 0);
     state.steer += (want - state.steer) * Math.min(1, dt * 8);
     const grip = Math.min(1, Math.abs(v) / 3) * (1 - Math.min(0.35, Math.abs(v) / 40));
-    state.yaw += state.steer * STEER * grip * Math.sign(v) * dt * (hand ? 1.5 : 1) * (state.air ? 0.35 : 1);
+    state.yaw += state.steer * STEER * grip * Math.sign(v) * dt * (hand ? 1.5 : 1) * (state.air ? 0.35 : 1) * (loose && Math.abs(state.slip) > 0.15 ? 1.12 : 1); // (sand: a slide swings the nose round)
     // tyres squeal (smoke and skid marks) when braking hard, or turning hard at speed
     const sp = Math.abs(v);
     let skid = 0;
     if (!state.air) {
       if ((back && v > 4) || (hand && sp > 3) || (!free && sp > 3)) skid = Math.min(1, sp / 9);
-      const turn = Math.abs(state.steer) * sp;
-      if (turn > 7.5) skid = Math.max(skid, Math.min(1, (turn - 7.5) / 3));
+      const turn = Math.abs(state.steer) * sp, from = loose ? 4.5 : 7.5;
+      if (turn > from) skid = Math.max(skid, Math.min(1, (turn - from) / 3));
     }
     state.skid = skid;
     // a drift: turning hard at speed (or on the handbrake) the tail steps out, so the body points
     // further into the corner than the way the car is going. It's only for the look (and the drift
     // score): the car still goes where it's steered.
+    // In loose sand the tail steps out sooner and further.
     let slipGoal = 0;
-    if (!state.air && sp > 4.5) {
-      const turn = Math.abs(state.steer) * sp;
-      if (turn > 7.5 || (hand && Math.abs(state.steer) > 0.3)) slipGoal = Math.sign(state.steer * v) * Math.min(0.5, 0.18 + Math.max(0, turn - 7.5) * 0.05 + (hand ? 0.2 : 0));
+    if (!state.air && sp > (loose ? 3.2 : 4.5)) {
+      const turn = Math.abs(state.steer) * sp, from = loose ? 4.5 : 7.5;
+      if (turn > from || (hand && Math.abs(state.steer) > 0.3)) slipGoal = Math.sign(state.steer * v) * Math.min(loose ? 0.75 : 0.5, 0.18 + Math.max(0, turn - from) * (loose ? 0.08 : 0.05) + (hand ? 0.2 : 0));
     }
     state.slip += (slipGoal - state.slip) * Math.min(1, dt * (slipGoal ? 5 : 3));
 
@@ -424,5 +436,5 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     camera.position.add(delta);
   }
 
-  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { return state.on && !state.rail ? state.slip : 0; }, get hits() { return state.hits; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { return state.on && !state.rail ? state.slip : 0; }, get hits() { return state.hits; }, get loose() { return !!state.loose; }, get airTime() { return state.airTime; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
 }

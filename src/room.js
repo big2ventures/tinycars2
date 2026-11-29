@@ -1108,7 +1108,7 @@ export function roomWorld(track, board) {
     setRef: (y) => board.setRef(y),
     boost(wx, wz) { return wx - DESK.x > RAMP.x1 + 2 ? board.boost(wx, wz) : 0; },
     air: (wx, wz) => board.air(wx, wz),
-    launch: (fromX, wx, wz) => board.launch(fromX, wx, wz),
+    launch: (fromX, wx, wz, fromZ) => board.launch(fromX, wx, wz, fromZ),
     airYaw: (wx, wz) => board.airYaw(wx, wz),
     blocked(wx, wz) {
       const [x, z] = L(wx, wz);
