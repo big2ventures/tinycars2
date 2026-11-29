@@ -127,6 +127,26 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     camera.lookAt(cam.look);
     controls.target.copy(cam.look);
   }
+  // On the toy track the camera always switches to Follow (it frames the drop, the loop and the
+  // spiral best), and goes back to whichever camera you had once the car is off the landing ramp
+  function toFollow() {
+    cam.before = cam.mode;
+    if (cam.mode === 'follow') return;
+    cam.mode = 'follow';
+    cam.fresh = true;
+    controls.enabled = true;
+    controls.target.copy(car.position);
+    controls.target.y += 0.6;
+  }
+  function camBack() {
+    const m = cam.before;
+    cam.before = null;
+    if (!m || m === cam.mode) return;
+    cam.mode = m;
+    cam.fresh = true;
+    controls.enabled = m === 'follow';
+    if (m === 'follow') { controls.target.copy(car.position); controls.target.y += 0.6; }
+  }
   function cycleCam() {
     cam.mode = CAMS[(CAMS.indexOf(cam.mode) + 1) % CAMS.length];
     cam.fresh = true;
@@ -235,7 +255,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   // keepCamera: the camera is already where it should be (after the printer intro)
   function setOn(on, { world, keepCamera = false } = {}) {
     if (world) state.world = world;
-    if (state.rail) { state.rail = null; car.rotation.set(0, state.yaw, 0); }
+    if (state.rail) { state.rail = null; car.rotation.set(0, state.yaw, 0); camBack(); }
     state.on = on;
     state.hold = false;
     state.yaw = car.rotation.y - state.slip;
@@ -328,6 +348,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       // off the landing ramp and onto the floor
       f = track.at(track.length);
       state.rail = null;
+      camBack();
       state.world = trackTo;
       state.yaw = Math.atan2(-f.T.z, f.T.x);
       state.speed = Math.min(v, 14);
@@ -374,7 +395,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     }
     if (track && state.world === trackFrom && state.speed > 0.5) {
       const e = track.entry(car.position.x, car.position.z, state.yaw);
-      if (e) { state.rail = { s: e.s, v: Math.max(state.speed, 5), lat: e.lateral * 0.5 }; return; }
+      if (e) { state.rail = { s: e.s, v: Math.max(state.speed, 5), lat: e.lateral * 0.5 }; toFollow(); return; }
     }
     if (track) track.tick(dt, false);
     state.world.setRef?.(car.position.y - 0.04);

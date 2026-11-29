@@ -265,6 +265,7 @@ window.addEventListener('keydown', (e) => {
 const camBtn = document.getElementById('cam-toggle');
 const camNames = { follow: 'Follow', chase: 'Chase', side: 'Side' };
 const camLabel = () => { camBtn.querySelector('.mode').textContent = camNames[drive.cam]; };
+let shownCam = drive.cam;
 const nextCam = () => { if (drive.on && !intro.playing) { drive.cycleCam(); camLabel(); } };
 camBtn.addEventListener('click', () => { nextCam(); camBtn.blur(); });
 window.addEventListener('keydown', (e) => { if ((e.key === 'v' || e.key === 'V') && !e.repeat) nextCam(); });
@@ -444,6 +445,7 @@ function simulate(dt) {
   race.tick(dt, t);
   driftScore.tick(dt);
   caveView.tick(dt);
+  if (drive.cam !== shownCam) { shownCam = drive.cam; camLabel(); } // (the toy track switches it to Follow and back)
   if (Math.abs(caveView.see - caveSee) > 0.001) { caveSee = caveView.see; lampAt = null; }
   tyreFx(dt);
   fx.tick(dt);

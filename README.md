@@ -135,7 +135,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/jungle.js` | The jungle at the range's foot: palms, ferns, big leaves, vine trees, temple ruins, the rope bridge and gorge stream, the Lava Island sign, and the trees on the range's tail |
 | `src/race.js` | The race: grid trigger, start lights, lap timer, the blue car's driving, the podium |
 | `src/fx.js` | Tyre smoke, snow spray, skid marks, confetti and fireworks |
-| `src/drive.js` | Drive mode: controls, arcade handling, collisions, decks (driving over or under the bridge), the raceway jump, the follow, chase and side cameras |
+| `src/drive.js` | Drive mode: controls, arcade handling, collisions, decks (driving over or under the bridge), the raceway jump, the follow, chase and side cameras (the toy track always rides in Follow, then goes back to your camera) |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |
 | `src/bake.js` | Static batching: merges every mesh that never moves into a few big ones |
 | `src/main.js` | Renderer, camera, lighting, the street-lamp light pool, bloom, day/dusk switch, animation loop |
