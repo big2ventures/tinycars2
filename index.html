@@ -110,29 +110,13 @@
   #drift.done .drift-num { color: #ffd35a; animation: driftpop .4s ease-out; }
   #drift.lost .drift-num { color: #c9cbd6; text-decoration: line-through; }
   @keyframes driftpop { 0% { transform: scale(1.5); } 60% { transform: scale(0.92); } 100% { transform: scale(1); } }
-  /* the photo spot at the end of the test drive */
-  #photo { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 16px); width: min(340px, calc(100vw - 32px));
-    background: rgba(255, 250, 242, 0.9); color: #2b2a33; border: 1px solid rgba(43, 42, 51, 0.12); border-radius: 22px; padding: 14px 16px 16px; text-align: center;
-    backdrop-filter: blur(8px); opacity: 0; transition: opacity .5s .5s, transform .5s .5s; box-sizing: border-box; }
-  #photo[hidden] { display: none; }
-  #photo.show { opacity: 1; transform: translate(-50%, 0); }
-  .photo-title { font-size: 21px; font-weight: 600; }
-  .photo-sub { font-size: 14px; opacity: 0.7; margin: 2px 0 12px; }
-  .photo-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
-  #photo button { font: 600 16px var(--font); border-radius: 999px; padding: 11px 18px; cursor: pointer; color: #2b2a33; }
-  #photo .buy { background: #ffd35a; border: 2px solid #2b2a33; box-shadow: 0 4px 0 #2b2a33; font-size: 18px; padding: 12px 24px; }
-  #photo .buy:active { transform: translateY(2px); box-shadow: 0 2px 0 #2b2a33; }
-  #photo .again { background: transparent; border: 1px solid rgba(43, 42, 51, 0.25); }
-  body.photo .hud, body.photo .pad, body.photo #drift { opacity: 0; pointer-events: none !important; }
-  body.photo .hud > * { pointer-events: none; }
-  body.photo .hud, body.photo .pad { transition: opacity .4s; }
-  @media (prefers-reduced-motion: reduce) { #race-count.pop, #podium.show, #drift.done .drift-num { animation-duration: 0.01s; } #race-count.pop { animation: none; opacity: 1; } #photo { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { #race-count.pop, #podium.show, #drift.done .drift-num { animation-duration: 0.01s; } #race-count.pop { animation: none; opacity: 1; } }
 </style>
 </head>
 <body>
   <div id="app"></div>
   <div class="hud top">
-    <div class="badge"><h1>Tiny Cars</h1><span>10 tiles · Meadow Road, Lighthouse Cove, Mountain Pass, Hilltop Raceway, Lantern Ridge · the backyard</span></div>
+    <div class="badge"><h1>Tiny Cars</h1><span>10 tiles · Meadow Road, Lighthouse Cove, Mountain Pass, Hilltop Raceway, Lantern Ridge</span></div>
   </div>
   <button id="skip-intro" class="pill" type="button" title="Skip the intro (Space)">Skip ›</button>
   <button id="print-real" type="button" hidden>🖨️ Print it for real</button>
@@ -143,11 +127,6 @@
   </div>
   <div id="podium" role="status" aria-live="polite" hidden></div>
   <div id="drift" role="status" aria-live="polite" hidden><span class="drift-num"></span><span class="drift-tag"></span></div>
-  <div id="photo" role="dialog" aria-label="Photo spot" hidden>
-    <div class="photo-title">📸 Looking good!</div>
-    <div class="photo-sub">That's the end of the test drive.</div>
-    <div class="photo-row"><button class="buy" type="button">🛒 Buy this car</button><button class="again" type="button">Keep driving</button></div>
-  </div>
   <div class="hud bottom">
     <button id="time-toggle" type="button" aria-pressed="false" title="Switch between day and dusk (N)"><span class="orb" aria-hidden="true"></span><span class="label">Day</span></button>
     <button id="drive-toggle" class="pill drive" type="button" aria-pressed="false" title="Test drive: print the car and drive it on the desk (C)"><span class="wheel" aria-hidden="true"></span><span class="label">Drive</span></button>

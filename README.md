@@ -36,23 +36,13 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 
 **8–10. Lantern Ridge** (the notch west of the Mountain Pass, plus a full strip down the west side of the board, so the board stays one rectangle)
 - The bed's passage now comes out at the west edge of this strip, and a short road runs along the foot of the mountain to Meadow Road
-- A cedar-and-pine mountain with a narrow two-lane drift road: it branches off at a wooden LANTERN RIDGE sign, climbs the south face in three tight back-to-back hairpins, passes a shrine gate, crosses the summit and sweeps down the far side in long flowing curves to the board's back edge, where it carries on into the backyard (the raceway's exit lane ends on the same edge)
+- A cedar-and-pine mountain with a narrow two-lane drift road: it branches off at a wooden LANTERN RIDGE sign, climbs the south face in three tight back-to-back hairpins, passes a shrine gate, crosses the summit and sweeps down the far side in long flowing curves to the board's back edge, where a striped barrier stands for now. That's where the backyard will join on (the raceway's exit lane ends on the same edge)
 - Built for drifting: the hairpins are wider, with orange-and-white chevron boards round the outside and a stone lantern on the knoll inside. The road has its own height: the mountain is cut away above it (mossy stone walls) and drops away below it (white guard rails). The rails and walls keep you on the road and slide you along them, even if you hit them nearly head-on, so you never get wedged or fall off. The forest off the road is out of bounds
 - The shrine: a red gate at the back of a little niche, stone lanterns either side, and steps up to a tiny shrine on the hillside
 - The summit lookout: a paved parking spot on the valley side with two bays, a glowing vending machine, a bench, a coin viewer, a SUMMIT sign and a string of paper lanterns, with a view over the whole board
 - At dusk the street lamps, the stone and paper lanterns and the vending machine glow, and the car's headlights sweep across the trees
 - **Drift score:** slide through a corner (turn hard at speed, or tap the handbrake) and the car's tail steps out and a small score counts up. Finish the slide without touching a rail or a wall and it pops up, worth double in a hairpin. Touch one and that slide's score is lost
 - Where the mountain is cut off at the board's edges it shows layers of rock, like the tunnel mountain's cutaway
-
-**The Backyard** (behind the board's back edge, not a tile, so the board stays one rectangle): the end of the test drive
-- Two wooden plank roads on trestles carry on from the bottom of the Lantern Ridge drift road and from the raceway's exit lane, curve round behind the board and meet at an open garden door: a white rose arbour in a picket fence, with fairy lights
-- Past the door a little stone patio with flower pots, then a plank ramp down into a big sandbox
-- The sand is soft dunes: the car loses some grip and top speed, slides easily, and leaves tyre tracks wherever it drives (they fade after a while). Sliding throws up big clouds of sand
-- A bucket-shaped sand castle with a flag, a big toy shovel to jump off, a half-buried toy excavator, and a tipped-over watering can with its puddle like a small lake
-- The sky here is a big warm sunset (later and redder at dusk) that takes over as the camera goes behind the board
-- **Photo spot:** follow the pennants from the foot of the ramp to the PHOTO SPOT square and stop. The camera swings round low in front of the car with the sunset behind it, confetti pops, and the "Buy this car" button comes up (for now it shows "The shop is coming soon!"). "Keep driving" (or Esc) carries on
-- **Drift park** (the west half, signposted at the foot of the ramp; optional): stacked toy tyres to slalom, a line of cones (they get knocked flying and set up again), a bucket to donut round, a narrow gap between two sand castles to slide through sideways, a spinning top wandering about, and a little shovel ramp into a 180° slide
-- **Combo score:** slides score as on the ridge, and linking them builds a combo: each slide, donut, gap, 180 or jump that follows the last within a moment adds one to the multiplier. Let it lapse and it's banked (points × combo). Bump into something or knock a cone and the combo is lost
 
 **The Desk** (its own area, off to the west, not joined to any tile)
 - A narrow kid's wooden desk at toy scale in the bedroom, with a window behind it and a slanting sunbeam
@@ -89,7 +79,7 @@ Everything is built in code from simple flat-shaded shapes. The only textures ar
 
 ## Tyre smoke and skid marks
 
-Everywhere you drive (the desk, the bedroom floor, the board, the backyard), braking hard or turning hard at speed puts puffs of low-poly smoke behind the rear wheels and lays dark skid marks that fade away after a few seconds. Landing the jump kicks up a puff too. In the sandbox the wheels always leave sand-coloured tracks, and sliding throws up big sand clouds. They come from fixed pools (1,400 mark strips, 90 smoke and 160 sand puffs, plus confetti and firework sparks), each drawn in one go, and hidden when there's nothing to show.
+Everywhere you drive (the desk, the bedroom floor, the board), braking hard or turning hard at speed puts puffs of low-poly smoke behind the rear wheels and lays dark skid marks that fade away after a few seconds. Landing the jump kicks up a puff too. They come from fixed pools (700 skid-mark strips, 90 puffs, plus confetti and firework sparks), each drawn in one go, and hidden when there's nothing to show.
 
 ## Performance
 
@@ -97,8 +87,7 @@ The world is a few thousand small shapes, so a few things keep it quick:
 - Once everything is built, `bake.js` merges every mesh that never moves into one mesh per material and per tile-sized cell. It finds what moves by running every animation through a few states first, so anything animated is left alone
 - Street lamps don't each have a light. A pool of ten lights follows the camera to the nearest lamps, and only at dusk
 - The bedroom's lights switch off while you look at the diorama, and the street lamps switch off while you're in the bedroom
-- Bloom only runs from dusk on (and at the backyard's sunset), when there's something to glow
-- The backyard's static shapes are flattened into a handful of meshes with their colours in the vertices; each cone, pennant and the spinning top are one mesh each
+- Bloom only runs from dusk on, when there's something to glow
 - Every mix of lights is compiled at load, so nothing stutters when you switch to dusk or fly to the desk
 
 ## Run it
@@ -126,8 +115,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/toytrack.js` | The orange toy track from the desk to the rug, its clamps, booster, loop, spiral and stands, and the toy bin and backpack under the desk |
 | `src/room.js` | The bedroom floor: boards, rug, cat, blocks, book, crayons, sock, brick house, bed, sunbeams, the hints, the passage under the bed, and driving on the floor and out onto the board |
 | `src/ridge.js` | The Lantern Ridge tiles: stone walls, guard rails, cedars and pines, chevron boards, lamps, the shrine, the summit lookout, signs |
-| `src/yard.js` | The backyard: plank roads, garden door, patio, sandbox and dunes, castle, shovels, excavator, watering can, drift park toys, photo spot, sunset disc, and its driving rules |
-| `src/drift.js` | The drift score on the drift road, and the backyard's combo score |
+| `src/drift.js` | The drift score on the drift road |
 | `src/race.js` | The race: grid trigger, start lights, lap timer, the blue car's driving, the podium |
 | `src/fx.js` | Tyre smoke, skid marks, confetti and fireworks |
 | `src/drive.js` | Drive mode: controls, arcade handling, collisions, decks (driving over or under the bridge), the raceway jump, the follow, chase and side cameras |

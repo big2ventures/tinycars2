@@ -485,7 +485,7 @@ export function buildRidge() {
     }
   }
 
-  // an entrance sign where it leaves the link road (the road runs on into the backyard)
+  // an entrance sign where it leaves the link road, and a barrier at the back edge for now
   {
     const p = at(DRIFT_FENCE + 10);
     const [x, z] = off(p, -1, p.hw + 1.4);
@@ -493,6 +493,22 @@ export function buildRidge() {
     sign.scale.setScalar(0.85);
     ctx.place(sign, { x, z, y: heightAt(x, z) - 0.05, yaw: -0.25 }, 0.6);
   }
+  {
+    const p = at(N - 4);
+    const g = new THREE.Group();
+    const hw = p.hw + 0.2;
+    for (let k = 0; k < 8; k++) {
+      const seg = new THREE.Mesh(new THREE.BoxGeometry((hw * 2) / 8, 0.22, 0.08), mat(k % 2 ? P.curbWhite : P.curbRed));
+      seg.position.set(-hw + (k + 0.5) * ((hw * 2) / 8), 0.62, 0);
+      g.add(seg);
+    }
+    [-hw + 0.1, hw - 0.1].forEach((x) => { const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.75, 0.1), mat(P.lampPost)); post.position.set(x, 0.37, 0); g.add(post); });
+    shadowy(g);
+    g.position.set(p.x, p.y, p.z);
+    g.rotation.y = Math.atan2(-p.tz, p.tx) + Math.PI / 2;
+    ctx.group.add(g);
+  }
+
   // cedar and pine forest over the mountain, a few lighter pines on the low ground, mossy rocks
   forest(ctx, TILES[8], 95);
   forest(ctx, TILES[7], 70);

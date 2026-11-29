@@ -9,7 +9,7 @@ const hidden = new THREE.Matrix4().makeScale(0, 0, 0);
 
 // --- Skid marks: a ring of dark quads laid on the ground behind the rear wheels, fading out ---
 function skidMarks(scene) {
-  const MAX = 1400, LIFE = 7, W = 0.13;
+  const MAX = 700, LIFE = 7, W = 0.13;
   const pos = new Float32Array(MAX * 4 * 3), col = new Float32Array(MAX * 4 * 4), idx = [];
   for (let k = 0; k < MAX; k++) { const o = k * 4; idx.push(o, o + 2, o + 1, o, o + 3, o + 2); } // (facing up)
   const geo = new THREE.BufferGeometry();
@@ -23,21 +23,18 @@ function skidMarks(scene) {
   mesh.renderOrder = 1;
   mesh.userData.live = true;
   scene.add(mesh);
-  const age = new Float32Array(MAX).fill(99), str = new Float32Array(MAX), life = new Float32Array(MAX).fill(LIFE), rgb = new Float32Array(MAX * 3);
+  const age = new Float32Array(MAX).fill(LIFE), str = new Float32Array(MAX);
   let next = 0, live = 0;
-  const DARK = [0.04, 0.035, 0.045];
-  // a strip from a to b (each [x, y, z]); strength 0..1; tyre tracks in sand are sand-brown and last longer
-  function add(a, b, s, color = DARK, span = LIFE, width = W) {
+  // a strip from a to b (each [x, y, z]); strength 0..1
+  function add(a, b, s) {
     const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz);
     if (l < 0.02 || l > 1.2) return;
-    const nx = (-dz / l) * width, nz = (dx / l) * width, k = next;
+    const nx = (-dz / l) * W, nz = (dx / l) * W, k = next;
     next = (next + 1) % MAX;
     const v = [a[0] + nx, a[1], a[2] + nz, a[0] - nx, a[1], a[2] - nz, b[0] - nx, b[1], b[2] - nz, b[0] + nx, b[1], b[2] + nz];
     pos.set(v, k * 12);
     age[k] = 0;
     str[k] = s;
-    life[k] = span;
-    rgb.set(color, k * 3);
     live = Math.min(MAX, live + 1);
     mesh.visible = true;
     geo.attributes.position.needsUpdate = true;
@@ -46,11 +43,10 @@ function skidMarks(scene) {
     if (!live) { mesh.visible = false; return; }
     let any = 0;
     for (let k = 0; k < MAX; k++) {
-      const L = life[k];
-      if (age[k] >= L) { if (age[k] < 90) { age[k] = 99; for (let v = 0; v < 4; v++) col[(k * 4 + v) * 4 + 3] = 0; } continue; }
+      if (age[k] >= LIFE) continue;
       age[k] += dt;
-      const f = age[k] >= L ? 0 : str[k] * 0.8 * Math.min(1, (L - age[k]) / 2.5);
-      for (let v = 0; v < 4; v++) { const o = (k * 4 + v) * 4; col[o] = rgb[k * 3]; col[o + 1] = rgb[k * 3 + 1]; col[o + 2] = rgb[k * 3 + 2]; col[o + 3] = f; }
+      const f = age[k] >= LIFE ? 0 : str[k] * 0.8 * Math.min(1, (LIFE - age[k]) / 2.5);
+      for (let v = 0; v < 4; v++) { const o = (k * 4 + v) * 4; col[o] = 0.04; col[o + 1] = 0.035; col[o + 2] = 0.045; col[o + 3] = f; }
       if (f > 0) any++;
     }
     live = any;
@@ -155,7 +151,6 @@ const SPARKS = [['#ffd35a', '#fff3b0'], ['#ff5a4e', '#ffc2a8'], ['#4fc3ff', '#d6
 export function createFx(scene) {
   const skids = skidMarks(scene);
   const smoke = puffs(scene, { max: 90, color: 0xf4f1ee, opacity: 0.6, size: 0.22 });
-  const dust = puffs(scene, { max: 160, color: 0xf0d39a, opacity: 0.6, size: 0.24 }); // sand clouds
   const confetti = bits(scene, {
     max: 320, gravity: 5, drag: 2.2, spin: 7,
     geometry: new THREE.PlaneGeometry(0.16, 0.1),
@@ -168,31 +163,10 @@ export function createFx(scene) {
   });
   const rockets = [];
 
-  // tyres: called every frame with the car's rear wheel spots on the ground and how hard it skids.
-  // In sand the wheels always leave tracks, and sliding throws up big clouds of sand.
+  // tyres: called every frame with the car's rear wheel spots on the ground and how hard it skids
   const last = [null, null];
-  let smokeAcc = 0, dustAcc = 0;
-  const TRACK = [0.42, 0.28, 0.15];
-  function tyres(dt, wheels, skid, moving, sand = false, speed = 0, slip = 0) {
-    if (sand) {
-      wheels.forEach((w, k) => {
-        if (!moving) { last[k] = null; return; }
-        if (!last[k]) { last[k] = w; return; }
-        if (Math.hypot(w[0] - last[k][0], w[2] - last[k][2]) < 0.3) return;
-        skids.add(last[k], w, 0.55 + skid * 0.35, TRACK, 16, 0.17);
-        last[k] = w;
-      });
-      const kick = Math.max(skid, Math.min(1, Math.abs(slip) * 2.2)) * (speed > 2.5 ? 1 : 0);
-      dustAcc += dt * (kick > 0.08 ? 24 * kick : speed > 6 ? 4 : 0);
-      while (dustAcc > 1) {
-        dustAcc -= 1;
-        const w = wheels[Math.floor(Math.random() * wheels.length)];
-        const big = kick > 0.08;
-        dust.emit(w[0] + (Math.random() - 0.5) * 0.3, w[1] + 0.1, w[2] + (Math.random() - 0.5) * 0.3,
-          (Math.random() - 0.5) * (big ? 2.4 : 0.8), (big ? 1.2 : 0.5) + Math.random() * 0.8, (Math.random() - 0.5) * (big ? 2.4 : 0.8), (big ? 0.9 : 0.6) + Math.random() * 0.6, big ? 1.1 + kick * 1.2 : 0.7);
-      }
-      return;
-    }
+  let smokeAcc = 0;
+  function tyres(dt, wheels, skid, moving) {
     wheels.forEach((w, k) => {
       if (skid > 0.05 && moving) {
         if (last[k]) skids.add(last[k], w, Math.min(1, 0.4 + skid));
@@ -209,13 +183,11 @@ export function createFx(scene) {
       }
     }
   }
-  // a cloud of dust and smoke round a point (landing a jump); a big sand cloud in the sandbox
-  function burst(x, y, z, n = 10, sand = false) {
-    if (sand) n = 22;
+  // a cloud of dust and smoke round a point (landing a jump)
+  function burst(x, y, z, n = 10) {
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2;
-      const sp = sand ? 3.2 : 2;
-      (sand ? dust : smoke).emit(x + Math.cos(a) * 0.4, y + 0.1, z + Math.sin(a) * 0.4, Math.cos(a) * sp, (sand ? 1 : 0.4) + Math.random() * 0.4, Math.sin(a) * sp, (sand ? 0.9 : 0.6) + Math.random() * 0.4, sand ? 1.7 : 1);
+      smoke.emit(x + Math.cos(a) * 0.4, y + 0.1, z + Math.sin(a) * 0.4, Math.cos(a) * 2, 0.4 + Math.random() * 0.4, Math.sin(a) * 2, 0.6 + Math.random() * 0.4, 1);
     }
   }
   function confettiBurst(x, y, z, n = 160) {
@@ -247,7 +219,6 @@ export function createFx(scene) {
     }
     skids.tick(dt);
     smoke.tick(dt);
-    dust.tick(dt);
     confetti.tick(dt);
     sparks.tick(dt);
   }
