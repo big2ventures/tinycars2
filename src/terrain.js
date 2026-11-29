@@ -168,6 +168,35 @@ function ridgeHeight(x, z) {
   return h;
 }
 
+// The saddle that joins Lantern Ridge to the tunnel mountain, so the two read as one range: a
+// rocky shoulder that climbs from the dip between them up the back of the tunnel mountain's west
+// end (behind its portal and the road into it), and a gentler slope down Lantern Ridge's east
+// cliff to the road's hairpin. Measured along the tunnel (s from portal A, v towards the back).
+const SADDLE_A = { x: 19, z: -25.4 }, SADDLE_D = { x: 13 / Math.hypot(13, 2.5), z: -2.5 / Math.hypot(13, 2.5) };
+export function saddleHeight(x, z) {
+  if (x < 6 || x > 21.5 || z > -16 || z < -40) return 0;
+  const dx = x - SADDLE_A.x, dz = z - SADDLE_A.z;
+  const s = dx * SADDLE_D.x + dz * SADDLE_D.z, v = dx * SADDLE_D.z - dz * SADDLE_D.x;
+  // the crest runs parallel to the tunnel, behind the road: high at both ends, a dip between
+  const c = x < 13 ? 4.0 + 0.8 * smooth(13, 8, x) : 4.0 + 1.5 * smooth(13, 18, x);
+  const zc = -28.75 - 0.192 * (x - 13);
+  const off = z - zc; // (towards the front is positive)
+  const wf = 6 - 3.6 * smooth(12.5, 14.5, x); // (narrower in front where the road comes round to the portal)
+  let h = c * (off > 0 ? smooth(wf, wf * 0.25, off) : smooth(-6.5, -1.2, off)) * smooth(6.5, 9, x);
+  // near the portal: clear of the road going in, and shaped like the tunnel mountain's end so it
+  // runs straight on into it (and no further: past the end it's inside the mountain)
+  h *= 1 - (1 - smooth(2.1, 3.1, v)) * smooth(-5.5, -3.5, s);
+  const face = v < 4.8 ? 5.85 : v < 6.1 ? 5.85 - (v - 4.8) * 0.73 : v < 7.3 ? 4.9 - (v - 6.1) * 1.6 : Math.max(0, 3 - (v - 7.3) * 2.2);
+  h += (Math.min(h, face - 0.25) - h) * smooth(-3, -0.4, s);
+  h *= smooth(1.2, 0.2, s);
+  // the slope down Lantern Ridge's east cliff, in front of the dip
+  h = Math.max(h, 3.4 * smooth(13.8, 10.2, x) * smooth(-17.5, -20.5, z) * smooth(-31, -27, z));
+  if (h <= 0.02) return 0;
+  // craggy and layered, like the rest of the ridge
+  h += Math.min(1, h / 2) * (0.35 * Math.sin(x * 0.9 + z * 0.4) * Math.cos(z * 0.8 - x * 0.3) + 0.2 * Math.sin(x * 1.9 - z * 1.3));
+  return Math.max(0, h + (layered(h) - h) * 0.45 * Math.min(1, h / 3));
+}
+
 function rawHeight(x, z, creek = true) {
   let h = 0.16 * Math.sin(x * 0.55 + 1.3) * Math.cos(z * 0.47 - 0.4) + 0.1 * Math.sin(x * 1.3 + z * 0.9);
   for (const k of hills) {
@@ -175,6 +204,7 @@ function rawHeight(x, z, creek = true) {
     h += k.h * Math.exp(-d2 / (k.r * k.r));
   }
   if (x < 12 && z < 0) { const m = ridgeMask(x, z); if (m > 0) h += m * ridgeHeight(x, z); }
+  { const sh = saddleHeight(x, z); if (sh > h) h = sh; }
   if (z < BACK_Z && x < -10) for (const k in SNOW_PADS) {
     const p = SNOW_PADS[k], d = Math.hypot(x - p.x, z - p.z);
     if (d < p.r + 1.6) h += (p.y - h) * smooth(p.r + 1.6, p.r, d);
@@ -545,6 +575,8 @@ export function heightAt(x, z) {
 // (deep: only the mountain and forest away from the road, not the strip along its edges where the
 // rails and walls stand; a car caught in that strip can always get back onto the road)
 export function ridgeBlocks(x, z, deep = false) {
+  // (the saddle over to the tunnel mountain is rock and forest, off the road like the ridge's)
+  if (x > 6 && x < 21.5 && z < -16 && z > -40 && saddleHeight(x, z) > 0.9 && nearestRoad(x, z).d > 0.3) return !deep;
   if (x > 12 || z > 6) return false;
   if (inFlat(LOOKOUT, x, z, 0.6)) return false;
   const { d, road: r, i } = nearestRoad(x, z);

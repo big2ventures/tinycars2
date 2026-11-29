@@ -44,6 +44,7 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - The summit lookout: a paved parking spot on the valley side with two bays, a glowing vending machine, a bench, a coin viewer, a SUMMIT sign and a string of paper lanterns, with a view over the whole board
 - At dusk the street lamps, the stone and paper lanterns and the vending machine glow, and the car's headlights sweep across the trees
 - **Drift score:** slide through a corner (turn hard at speed, or tap the handbrake) and the car's tail steps out and a small score counts up. Finish the slide without touching a rail or a wall and it pops up, worth double in a hairpin. Touch one and that slide's score is lost
+- A grassy saddle joins Lantern Ridge's east side to the tunnel mountain's west end, behind the road into the tunnel, so the two read as one range
 - Where the mountain is cut off at the board's edges it shows layers of rock, like the tunnel mountain's cutaway
 
 **11. Snowy Peaks** (one tile in the new back row, directly behind Lantern Ridge)
