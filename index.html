@@ -99,13 +99,24 @@
   .podium-time { font-size: 15px; } .podium-time strong { font-variant-numeric: tabular-nums; }
   .podium-sub { font-size: 13px; opacity: 0.7; margin-top: 2px; }
   @media (pointer: coarse) { #podium { bottom: calc(160px + env(safe-area-inset-bottom, 0px)); } }
-  @media (prefers-reduced-motion: reduce) { #race-count.pop, #podium.show { animation-duration: 0.01s; } #race-count.pop { animation: none; opacity: 1; } }
+  /* the drift score on Lantern Ridge */
+  #drift { position: fixed; left: 50%; top: calc(74px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); pointer-events: none;
+    display: flex; flex-direction: column; align-items: center; gap: 2px; transition: opacity .25s; }
+  #drift[hidden] { display: none; }
+  .drift-num { font: 600 34px/1 var(--font); font-style: italic; color: #ff9a2e; -webkit-text-stroke: 2px #2b2a33; paint-order: stroke fill;
+    text-shadow: 0 3px 0 #2b2a33; font-variant-numeric: tabular-nums; }
+  .drift-tag { font-size: 13px; font-weight: 600; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; backdrop-filter: blur(6px); }
+  #drift.live { opacity: 0.85; }
+  #drift.done .drift-num { color: #ffd35a; animation: driftpop .4s ease-out; }
+  #drift.lost .drift-num { color: #c9cbd6; text-decoration: line-through; }
+  @keyframes driftpop { 0% { transform: scale(1.5); } 60% { transform: scale(0.92); } 100% { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { #race-count.pop, #podium.show, #drift.done .drift-num { animation-duration: 0.01s; } #race-count.pop { animation: none; opacity: 1; } }
 </style>
 </head>
 <body>
   <div id="app"></div>
   <div class="hud top">
-    <div class="badge"><h1>Tiny Cars</h1><span>7 tiles · Meadow Road, Lighthouse Cove, Mountain Pass, Hilltop Raceway</span></div>
+    <div class="badge"><h1>Tiny Cars</h1><span>10 tiles · Meadow Road, Lighthouse Cove, Mountain Pass, Hilltop Raceway, Lantern Ridge</span></div>
   </div>
   <button id="skip-intro" class="pill" type="button" title="Skip the intro (Space)">Skip ›</button>
   <button id="print-real" type="button" hidden>🖨️ Print it for real</button>
@@ -115,6 +126,7 @@
     <div id="race-count" role="status" aria-live="assertive"></div>
   </div>
   <div id="podium" role="status" aria-live="polite" hidden></div>
+  <div id="drift" role="status" aria-live="polite" hidden><span class="drift-num"></span><span class="drift-tag"></span></div>
   <div class="hud bottom">
     <button id="time-toggle" type="button" aria-pressed="false" title="Switch between day and dusk (N)"><span class="orb" aria-hidden="true"></span><span class="label">Day</span></button>
     <button id="drive-toggle" class="pill drive" type="button" aria-pressed="false" title="Test drive: print the car and drive it on the desk (C)"><span class="wheel" aria-hidden="true"></span><span class="label">Drive</span></button>

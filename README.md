@@ -34,6 +34,16 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - **The race:** drive up to the grid and the blue car's waiting. The start lights on the arch count down 3, 2, 1 and go green, then it's one lap against the blue car with a lap timer and your place on screen. At the line: confetti, fireworks and a little podium with your time (your best is remembered in this browser), then the exit lane or another lap for a rematch. The blue car drives a good line, eases off a little if you fall far behind and pushes a little when you're ahead: a clean lap of about 17.4 seconds wins, about 17.9 loses. It's solid, so you can bump it, and it goes round you rather than through you. While you race, the purple car pulls over onto the grass. The blue car does a cool-down lap and stops on the grid again
 - Lighthouse Cove's bay reaches into the raceway's south-west tile, so the board stays one rectangle along the east side
 
+**8–10. Lantern Ridge** (the notch west of the Mountain Pass, plus a full strip down the west side of the board, so the board stays one rectangle)
+- The bed's passage now comes out at the west edge of this strip, and a short road runs along the foot of the mountain to Meadow Road
+- A cedar-and-pine mountain with a narrow two-lane drift road: it branches off at a wooden LANTERN RIDGE sign, climbs the south face in three tight back-to-back hairpins, passes a shrine gate, crosses the summit and sweeps down the far side in long flowing curves to the board's back edge, where a striped barrier stands for now. That's where the backyard will join on (the raceway's exit lane ends on the same edge)
+- Built for drifting: the hairpins are wider, with orange-and-white chevron boards round the outside and a stone lantern on the knoll inside. The road has its own height: the mountain is cut away above it (mossy stone walls) and drops away below it (white guard rails). The rails and walls keep you on the road and slide you along them, even if you hit them nearly head-on, so you never get wedged or fall off. The forest off the road is out of bounds
+- The shrine: a red gate at the back of a little niche, stone lanterns either side, and steps up to a tiny shrine on the hillside
+- The summit lookout: a paved parking spot on the valley side with two bays, a glowing vending machine, a bench, a coin viewer, a SUMMIT sign and a string of paper lanterns, with a view over the whole board
+- At dusk the street lamps, the stone and paper lanterns and the vending machine glow, and the car's headlights sweep across the trees
+- **Drift score:** slide through a corner (turn hard at speed, or tap the handbrake) and the car's tail steps out and a small score counts up. Finish the slide without touching a rail or a wall and it pops up, worth double in a hairpin. Touch one and that slide's score is lost
+- Where the mountain is cut off at the board's edges it shows layers of rock, like the tunnel mountain's cutaway
+
 **The Desk** (its own area, off to the west, not joined to any tile)
 - A narrow kid's wooden desk at toy scale in the bedroom, with a window behind it and a slanting sunbeam
 - A cute desktop 3D printer at the back left of the desk, facing the room, with a glowing nozzle, a spool of filament and a parking bay in front of it
@@ -63,7 +73,7 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - Orbit camera: drag to look around, scroll or pinch to zoom
 - Test drive (the Drive button or `C`): a short intro prints your car on the desk's 3D printer layer by layer, the build plate slides out and the car drops onto the paper road (Skip, Space or Esc skips it). Then drive with WASD or the arrow keys, Space to brake, `R` to put the car back on the road, Esc to stop. `V` or the camera button switches between three cameras: the follow camera, a chase camera behind and a little above the car (like in most car games) and one riding alongside it. On touch screens, on-screen buttons appear. The camera follows the car, and you bump into pencils, erasers, signs, the laptop and the desk edge, and drive up over the ruler bridge
 - Park back in the bay in front of the printer to get a "Print it for real" button (for now it only logs the click; the shop isn't built yet)
-- After the landing ramp you can explore the bedroom floor, and drive through the passage under the bed out onto Meadow Road and the rest of the diorama
+- After the landing ramp you can explore the bedroom floor, and drive through the passage under the bed out onto the board at the foot of Lantern Ridge, and on to Meadow Road and the rest of the diorama
 
 Everything is built in code from simple flat-shaded shapes. The only textures are drawn in code too (the paper road, wood grain, floorboards, rug, blanket, letters and signs). The tile colours come from one palette in `src/palette.js`.
 
@@ -94,7 +104,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | File | What it holds |
 | --- | --- |
 | `src/palette.js` | The shared colour palette |
-| `src/terrain.js` | Tiles, hills, pond, sea, soil sides, the main road, the race track (bank, bridge deck, jump ramps), the creek and the exit lane |
+| `src/terrain.js` | Tiles, hills, pond, sea, soil sides, the main road, the race track (bank, bridge deck, jump ramps), the creek, the exit lane, and Lantern Ridge's mountain, link road, drift road, flat spots and fence |
 | `src/car.js` | The little car |
 | `src/props.js` | Shared builders (trees, cottages, lamps, rocks, flowers, clouds) and the Meadow Road tile |
 | `src/cove.js` | The Lighthouse Cove tile |
@@ -104,6 +114,8 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/printer.js` | The desk's 3D printer and the print-the-car intro |
 | `src/toytrack.js` | The orange toy track from the desk to the rug, its clamps, booster, loop, spiral and stands, and the toy bin and backpack under the desk |
 | `src/room.js` | The bedroom floor: boards, rug, cat, blocks, book, crayons, sock, brick house, bed, sunbeams, the hints, the passage under the bed, and driving on the floor and out onto the board |
+| `src/ridge.js` | The Lantern Ridge tiles: stone walls, guard rails, cedars and pines, chevron boards, lamps, the shrine, the summit lookout, signs |
+| `src/drift.js` | The drift score on the drift road |
 | `src/race.js` | The race: grid trigger, start lights, lap timer, the blue car's driving, the podium |
 | `src/fx.js` | Tyre smoke, skid marks, confetti and fireworks |
 | `src/drive.js` | Drive mode: controls, arcade handling, collisions, decks (driving over or under the bridge), the raceway jump, the follow, chase and side cameras |

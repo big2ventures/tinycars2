@@ -10,6 +10,7 @@ import { buildMeadow, buildClouds, glow } from './props.js';
 import { buildCove } from './cove.js';
 import { buildRaceway } from './raceway.js';
 import { buildMountain } from './mountain.js';
+import { buildRidge } from './ridge.js';
 import { buildDesk, DESK, PRINTER, PAPER } from './desk.js';
 import { makePrinter, createIntro } from './printer.js';
 import { buildToyTrack } from './toytrack.js';
@@ -19,6 +20,7 @@ import { P } from './palette.js';
 import { bakeStatic } from './bake.js';
 import { createFx } from './fx.js';
 import { createRace } from './race.js';
+import { createDriftScore } from './drift.js';
 
 // --- Renderer, scene, camera ------------------------------------------------
 const app = document.getElementById('app');
@@ -33,7 +35,7 @@ app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(32, app.clientWidth / app.clientHeight, 0.5, 300);
-camera.position.set(CENTER_X + 40, 70, CENTER_Z + 92);
+camera.position.set(CENTER_X + 48, 84, CENTER_Z + 110); // far enough back to see the whole board
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(CENTER_X, 0.2, CENTER_Z);
@@ -83,7 +85,7 @@ scene.add(buildTerrain());
 // each tile adds its own props, lamp lights and little animations
 const desk = buildDesk(); // its own area off to the west, not joined to any tile
 const raceway = buildRaceway();
-const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, desk];
+const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, buildRidge(), desk];
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 // Every street lamp has its own light, but a light costs every pixel on screen something, even
@@ -154,7 +156,7 @@ const intro = createIntro({
   onDone: () => { drive.setOn(true, { world: desk.world, keepCamera: true }); bayArmed = false; driveLabel(); },
 });
 let bayArmed = false;
-const carBeam = new THREE.SpotLight(P.headlight, 0, 9, 0.5, 0.6, 1.2);
+const carBeam = new THREE.SpotLight(P.headlight, 0, 13, 0.55, 0.6, 1.2); // (long enough to sweep across the trees on the mountain road)
 carBeam.position.set(1.1, 0.5, 0);
 carBeam.target.position.set(5, -0.4, 0);
 car.add(carBeam, carBeam.target);
@@ -205,6 +207,8 @@ function applyTime(t) {
   glow.head.emissiveIntensity = lerp(a.car, b.car, t);
   glow.tail.emissiveIntensity = lerp(a.car, b.car, t) * 0.8;
   glow.lighthouse.emissiveIntensity = lerp(a.lamp, b.lamp, t) * 1.2;
+  glow.lantern.emissiveIntensity = lerp(a.lamp, b.lamp, t) * 0.9;
+  glow.vending.emissiveIntensity = lerp(0.8, 2.0, t);
   glow.beam.opacity = lerp(0, 0.22, t);
   glow.beam.visible = t > 0.02;
   carBeam.intensity = lerp(a.beam, b.beam, t);
@@ -303,7 +307,7 @@ function bayCheck() {
 const deskBtn = document.getElementById('desk-toggle');
 let atDesk = false;
 const views = {
-  board: { target: new THREE.Vector3(CENTER_X, 0.2, CENTER_Z), offset: new THREE.Vector3(40, 70, 92) },
+  board: { target: new THREE.Vector3(CENTER_X, 0.2, CENTER_Z), offset: new THREE.Vector3(48, 84, 110) },
   desk: { target: new THREE.Vector3(DESK.x, DESK.top, DESK.z + 2), offset: new THREE.Vector3(26, 30, 44) },
 };
 let fly = null;
@@ -364,6 +368,7 @@ console.info('[Tiny Cars] static batching', baked);
 // --- Effects and the race (added after the merge, since they move) ------------------
 const fx = createFx(scene);
 const race = createRace({ ...raceway, car, drive, board, fx, showToast });
+const driftScore = createDriftScore({ drive, car });
 const rearWheels = car.wheels.filter((w) => w.position.x < 0);
 const wheelPos = new THREE.Vector3();
 let landings = 0;
@@ -426,6 +431,7 @@ function simulate(dt) {
   intro.update(Math.max(dt, 1 / 60));
   drive.update(dt);
   race.tick(dt, t);
+  driftScore.tick(dt);
   tyreFx(dt);
   fx.tick(dt);
   room.tick(dt, t, { car, driving: drive.on && drive.world === room.world });
@@ -459,4 +465,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, frameOnce: render, step: simulate, pause: (p) => (paused = p) };

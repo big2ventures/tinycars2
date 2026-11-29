@@ -1,0 +1,525 @@
+import * as THREE from 'three';
+import { P } from './palette.js';
+import { TILES, HALF, ROAD_W, drift, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask } from './terrain.js';
+import { mat, glow, shadowy, makeContext, streetLamp, rock } from './props.js';
+
+// Tiles 8-10: Lantern Ridge. A cedar-forest mountain with a narrow drift road over it: three
+// tight hairpins up the south face, a shrine gate partway up, a lookout with a glowing vending
+// machine at the summit, and long flowing curves down the far side to the board's back edge.
+// The road has its own height: the mountain is cut away above it (mossy stone walls) and falls
+// away below it (white guard rails). Lamps and lanterns make it glow at dusk.
+
+const N = drift.length;
+const at = (i) => drift[Math.min(N - 1, Math.max(0, i))];
+const hash = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
+// a point beside the drift road: sample i, side (+1 is the road's left normal), distance out
+const off = (p, side, d) => [p.x + p.nx * side * d, p.z + p.nz * side * d];
+const inFlatRange = (f, p, side, pad = 0.15) => side === f.side && Math.abs(flatLocal(f, p.x, p.z).u) < f.hl + pad && Math.abs(flatLocal(f, p.x, p.z).v) < 1;
+
+// --- vertex-coloured geometry, built up quad by quad --------------------------------
+function builder() {
+  const pos = [], col = [];
+  const c = new THREE.Color();
+  return {
+    quad(a, b, cc, d, color) { // a b c d round the quad
+      c.set(color);
+      pos.push(...a, ...b, ...cc, ...a, ...cc, ...d);
+      for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b);
+    },
+    box(x, y, z, sx, sy, sz, yaw, color) {
+      const g = new THREE.BoxGeometry(sx, sy, sz).toNonIndexed();
+      g.rotateY(yaw);
+      g.translate(x, y, z);
+      const p = g.attributes.position;
+      c.set(color);
+      for (let i = 0; i < p.count; i++) { pos.push(p.getX(i), p.getY(i), p.getZ(i)); col.push(c.r, c.g, c.b); }
+    },
+    mesh(extra = {}) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, mat(0xffffff, { vertexColors: true, side: THREE.DoubleSide, ...extra }));
+      m.castShadow = true;
+      m.receiveShadow = true;
+      return m;
+    },
+  };
+}
+
+// --- Retaining walls (the uphill side) and guard rails (the downhill side) -------------
+function wallsAndRails(ctx) {
+  const walls = builder(), rails = builder();
+  const stones = P.wallStone;
+  for (const side of [1, -1]) {
+    for (let i = DRIFT_FENCE; i < N - 3; i += 3) {
+      const p = at(i), q = at(i + 3);
+      const cut = side > 0 ? p.cutL : p.cutR;
+      if (inFlatRange(LOOKOUT, p, side) || inFlatRange(SHRINE, p, side, 0)) continue;
+      if (cut) {
+        // a wall of mossy stone blocks, as high as the cut (up to a point: above that it's rock)
+        const top = (r) => { const [x, z] = off(r, side, r.hw + 0.7); return Math.min(heightAt(x, z) - r.y, 1.7) + 0.06; };
+        const tp = top(p), tq = top(q);
+        if (Math.max(tp, tq) < 0.25) continue;
+        const [ax, az] = off(p, side, p.hw + 0.26), [bx, bz] = off(q, side, q.hw + 0.26);
+        const [cx, cz] = off(p, side, p.hw + 0.52), [dx, dz] = off(q, side, q.hw + 0.52);
+        const rows = Math.max(1, Math.ceil(Math.max(tp, tq) / 0.36));
+        for (let r = 0; r < rows; r++) {
+          const f0 = r / rows, f1 = (r + 1) / rows;
+          const col = r === rows - 1 && hash(i, r) < 0.6 ? P.moss : stones[Math.floor(hash(Math.floor((i / 3 + (r % 2) * 1.5) / 2), r) * stones.length)];
+          walls.quad([ax, p.y - 0.15 + (tp + 0.15) * f0, az], [bx, q.y - 0.15 + (tq + 0.15) * f0, bz], [bx, q.y - 0.15 + (tq + 0.15) * f1, bz], [ax, p.y - 0.15 + (tp + 0.15) * f1, az], col);
+        }
+        walls.quad([ax, p.y + tp, az], [bx, q.y + tq, bz], [dx, q.y + tq, dz], [cx, p.y + tp, cz], P.moss);
+      } else {
+        // a white guard rail on short posts
+        const [ax, az] = off(p, side, p.hw + 0.3), [bx, bz] = off(q, side, q.hw + 0.3);
+        rails.quad([ax, p.y + 0.3, az], [bx, q.y + 0.3, bz], [bx, q.y + 0.5, bz], [ax, p.y + 0.5, az], P.rail);
+        if (i % 12 === 0) {
+          const [px, pz] = off(p, side, p.hw + 0.38);
+          rails.box(px, p.y + 0.2, pz, 0.09, 0.52, 0.09, 0, P.railPost);
+        }
+      }
+    }
+  }
+  // rails round the lookout and walls round the shrine's niche
+  const L = LOOKOUT, S = SHRINE;
+  const lw = (f, u, v) => [f.cx + f.ux * u + f.vx * v, f.cz + f.uz * u + f.vz * v];
+  const railRun = (f, pts) => {
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [ax, az] = lw(f, ...pts[k]), [bx, bz] = lw(f, ...pts[k + 1]);
+      const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 1.1));
+      rails.quad([ax, f.y + 0.3, az], [bx, f.y + 0.3, bz], [bx, f.y + 0.5, bz], [ax, f.y + 0.5, az], P.rail);
+      for (let j = 0; j <= n; j++) rails.box(ax + ((bx - ax) * j) / n, f.y + 0.2, az + ((bz - az) * j) / n, 0.09, 0.52, 0.09, 0, P.railPost);
+    }
+  };
+  railRun(L, [[-L.hl - 0.15, L.d0 + 0.6], [-L.hl - 0.15, L.d1 + 0.12], [L.hl + 0.15, L.d1 + 0.12], [L.hl + 0.15, L.d0 + 0.6]]);
+  const wallRun = (f, pts) => {
+    for (let k = 0; k < pts.length - 1; k++) {
+      const [ax, az] = lw(f, ...pts[k]), [bx, bz] = lw(f, ...pts[k + 1]);
+      const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 0.6));
+      for (let j = 0; j < n; j++) {
+        const x0 = ax + ((bx - ax) * j) / n, z0 = az + ((bz - az) * j) / n, x1 = ax + ((bx - ax) * (j + 1)) / n, z1 = az + ((bz - az) * (j + 1)) / n;
+        const h = Math.min(1.7, Math.max(0.4, heightAt((x0 + x1) / 2 + f.vx * 0.5, (z0 + z1) / 2 + f.vz * 0.5) - f.y)) + 0.06;
+        for (let r = 0; r < Math.ceil(h / 0.36); r++) {
+          const y0 = f.y - 0.15 + r * 0.36, y1 = Math.min(f.y + h, y0 + 0.36);
+          walls.quad([x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0], y1 >= f.y + h - 0.01 && hash(j, r) < 0.6 ? P.moss : P.wallStone[Math.floor(hash(j + k * 7 + (r % 2) * 0.5, r) * 3)]);
+        }
+      }
+    }
+  };
+  wallRun(S, [[-S.hl - 0.05, S.d0 + 0.3], [-S.hl - 0.05, S.d1 + 0.05], [-0.62, S.d1 + 0.05]]);
+  wallRun(S, [[0.62, S.d1 + 0.05], [S.hl + 0.05, S.d1 + 0.05], [S.hl + 0.05, S.d0 + 0.3]]);
+  ctx.group.add(walls.mesh(), rails.mesh({ roughness: 0.75 }));
+}
+
+// --- Trees: cedars (tall, dark, layered) and pines ---------------------------------
+const trunkMat = mat(P.trunk);
+const cedarMats = P.cedar.map((c) => mat(c));
+const pineMats = P.leaf.map((c) => mat(c));
+function cedar(rand, s) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.07 * s, 0.11 * s, 0.9 * s, 5), trunkMat);
+  trunk.position.y = 0.45 * s;
+  g.add(trunk);
+  const m = cedarMats[Math.floor(rand() * cedarMats.length)];
+  [[0.6, 1.0, 0.95], [0.48, 0.9, 1.5], [0.36, 0.8, 2.0], [0.22, 0.7, 2.45]].forEach(([r, h, y]) => {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(r * s, h * s, 6), m);
+    c.position.y = y * s;
+    c.rotation.y = rand();
+    g.add(c);
+  });
+  return shadowy(g);
+}
+function pine(rand, s) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * s, 0.12 * s, 0.6 * s, 5), trunkMat);
+  trunk.position.y = 0.3 * s;
+  g.add(trunk);
+  const m = rand() < 0.5 ? pineMats[3] : pineMats[0];
+  [[0.75, 0.95, 0.75], [0.56, 0.8, 1.3], [0.36, 0.62, 1.78]].forEach(([r, h, y]) => {
+    const c = new THREE.Mesh(new THREE.ConeGeometry(r * s, h * s, 6), m);
+    c.position.y = y * s;
+    c.rotation.y = rand();
+    g.add(c);
+  });
+  return shadowy(g);
+}
+function forest(ctx, tile, count) {
+  const { rand } = ctx;
+  let planted = 0, tries = 0;
+  while (planted < count && tries < 4000) {
+    tries++;
+    const x = tile.cx + (rand() * 2 - 1) * (HALF - 0.7), z = tile.cz + (rand() * 2 - 1) * (HALF - 0.7);
+    const nr = nearestRoad(x, z);
+    if (nr.d < ROAD_W / 2 + (nr.road === drift ? 0.95 : 1.1) || !ctx.free(x, z, 0.55)) continue;
+    if (inFlat(LOOKOUT, x, z, -1.2) || inFlat(SHRINE, x, z, -3)) continue;
+    const y = heightAt(x, z);
+    const slope = Math.hypot(heightAt(x + 0.4, z) - y, heightAt(x, z + 0.4) - y) / 0.4;
+    if (slope > 1.1 || y > 8.2) continue;
+    const s = 0.75 + rand() * 0.5;
+    const mtn = ridgeMask(x, z) > 0.5 && y > 0.8;
+    const tree = mtn ? (rand() < 0.6 ? cedar(rand, s) : pine(rand, s)) : pine(rand, s * 0.95);
+    ctx.place(tree, { x, z, y: y - 0.08, yaw: rand() * 6.28 }, 0.5);
+    planted++;
+  }
+}
+
+// --- Signs ------------------------------------------------------------------------
+function canvasMat(w, h, draw) {
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  draw(cv.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
+}
+// orange-and-white curve warning boards (chevrons pointing which way the road bends)
+const chevronMats = [1, -1].map((dir) => canvasMat(128, 64, (c, w, h) => {
+  c.fillStyle = P.chevron; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#fff8ee';
+  for (const x0 of [30, 70]) {
+    c.beginPath();
+    const a = (x) => (dir > 0 ? x : w - x);
+    c.moveTo(a(x0 - 14), 10); c.lineTo(a(x0 + 14), 32); c.lineTo(a(x0 - 14), 54); c.lineTo(a(x0 - 2), 54); c.lineTo(a(x0 + 26), 32); c.lineTo(a(x0 - 2), 10);
+    c.closePath(); c.fill();
+  }
+}));
+function chevronSign(dir) {
+  const g = new THREE.Group();
+  // (a plain board with the picture on a plane in front, so the static batching can merge them)
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.45, 0.06), mat(P.chevron));
+  board.position.y = 0.75;
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.45), chevronMats[dir > 0 ? 0 : 1]);
+  face.position.set(0, 0.75, 0.032);
+  g.add(face);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.8, 0.07), mat(P.railPost));
+  post.position.set(0, 0.4, -0.05);
+  g.add(board, post);
+  return shadowy(g);
+}
+function woodSign(lines) {
+  const g = new THREE.Group();
+  const face = canvasMat(256, 128, (c, w, h) => {
+    c.fillStyle = '#7a4b33'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#f6e7cc'; c.lineWidth = 6; c.strokeRect(8, 8, w - 16, h - 16);
+    c.fillStyle = '#f6e7cc'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = 'bold 30px "Trebuchet MS", "Arial Rounded MT Bold", sans-serif';
+    c.fillText(lines[0], w / 2, 50);
+    c.font = 'bold 26px "Trebuchet MS", "Arial Rounded MT Bold", sans-serif';
+    c.fillText(lines[1], w / 2, 92);
+  });
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.9, 0.1), mat(P.woodDark));
+  board.position.y = 1.35;
+  const pic = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.9), face);
+  pic.position.set(0, 1.35, 0.052);
+  g.add(board, pic);
+  [-0.7, 0.7].forEach((x) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.4, 0.12), mat(P.trunk));
+    post.position.set(x, 0.7, -0.08);
+    g.add(post);
+  });
+  return shadowy(g);
+}
+
+// --- Lanterns and the shrine gate -------------------------------------------------------
+const stoneMat = mat(P.stone), stoneDark = mat(P.wallStone[1]);
+function stoneLantern(s = 1) {
+  const g = new THREE.Group();
+  const parts = [
+    [new THREE.CylinderGeometry(0.22, 0.26, 0.12, 6), 0.06, stoneDark],
+    [new THREE.CylinderGeometry(0.08, 0.1, 0.5, 6), 0.37, stoneMat],
+    [new THREE.CylinderGeometry(0.2, 0.16, 0.08, 6), 0.66, stoneMat],
+    [new THREE.BoxGeometry(0.24, 0.22, 0.24), 0.81, glow.lantern],
+    [new THREE.ConeGeometry(0.3, 0.2, 6), 1.02, stoneMat],
+    [new THREE.IcosahedronGeometry(0.06, 0), 1.15, stoneMat],
+  ];
+  for (const [geo, y, m] of parts) {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.y = y * s;
+    mesh.scale.setScalar(s);
+    g.add(mesh);
+  }
+  shadowy(g);
+  const light = new THREE.PointLight(P.lampGlow, 0, 5, 1.6);
+  light.position.y = 0.85 * s;
+  g.add(light);
+  g.userData.light = light;
+  return g;
+}
+function shrineGate() {
+  const g = new THREE.Group();
+  const red = mat(P.shrine, { roughness: 0.7 }), dark = mat(P.shrineDark);
+  [-0.62, 0.62].forEach((x) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 1.55, 7), red);
+    post.position.set(x, 0.78, 0);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 7), dark);
+    foot.position.set(x, 0.06, 0);
+    g.add(post, foot);
+  });
+  const tie = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.1, 0.1), red);
+  tie.position.y = 1.22;
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.12, 0.2), red);
+  top.position.y = 1.5;
+  const cap = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.08, 0.26), dark);
+  cap.position.y = 1.6;
+  g.add(tie, top, cap);
+  [-1, 1].forEach((s) => { // the cap's tips turn up a little
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, 0.26), dark);
+    tip.position.set(s * 1.06, 1.64, 0);
+    tip.rotation.z = s * 0.3;
+    g.add(tip);
+  });
+  const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.26, 0.05), dark);
+  plaque.position.set(0, 1.36, 0.06);
+  g.add(plaque);
+  return shadowy(g);
+}
+function shrineHouse() {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.18, 0.85), stoneMat);
+  base.position.y = 0.09;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.5, 0.5), mat(P.standWood));
+  body.position.y = 0.43;
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.32, 0.04), glow.lantern);
+  door.position.set(0, 0.4, -0.26);
+  const shape = new THREE.Shape([new THREE.Vector2(-0.5, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0, 0.38)]);
+  const rg = new THREE.ExtrudeGeometry(shape, { depth: 0.78, bevelEnabled: false });
+  rg.translate(0, 0, -0.39);
+  const roof = new THREE.Mesh(rg, mat(P.shrineDark));
+  roof.position.y = 0.68;
+  g.add(base, body, door, roof);
+  return shadowy(g);
+}
+
+// --- The summit lookout: vending machine, bench, coin viewer, paper lanterns -------------
+function vendingMachine() {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.5, 0.55), mat(P.vending, { roughness: 0.5 }));
+  body.position.y = 0.75;
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.72, 0.04), glow.vending);
+  panel.position.set(0, 1.0, -0.28);
+  g.add(body, panel);
+  const cans = ['#e45a4c', '#3fb5a6', '#ffd35a', '#8b70d9', '#ff9a2e'];
+  for (let r = 0; r < 3; r++) for (let k = 0; k < 5; k++) {
+    const can = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.13, 0.03), mat(cans[(k + r) % 5]));
+    can.position.set(-0.22 + k * 0.11, 1.22 - r * 0.22, -0.305);
+    g.add(can);
+  }
+  const slot = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.05), mat(P.shrineDark));
+  slot.position.set(0, 0.26, -0.28);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.08, 0.65), mat(P.roof[0]));
+  roof.position.y = 1.54;
+  g.add(slot, roof);
+  shadowy(g);
+  const light = new THREE.PointLight(P.vendGlow, 0, 6, 1.4);
+  light.position.set(0, 1.0, -0.9);
+  g.add(light);
+  g.userData.light = light;
+  return g;
+}
+function bench() {
+  const g = new THREE.Group();
+  const wood = mat(P.standWood), dark = mat(P.woodDark);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.36), wood);
+  seat.position.y = 0.4;
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 0.06), wood);
+  back.position.set(0, 0.65, -0.16);
+  g.add(seat, back);
+  [-0.5, 0.5].forEach((x) => { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.4, 0.32), dark); leg.position.set(x, 0.2, 0); g.add(leg); });
+  return shadowy(g);
+}
+function viewer() {
+  const g = new THREE.Group();
+  const m = mat('#3fb5a6', { roughness: 0.5 }), dark = mat(P.lampPost);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.9, 6), dark);
+  post.position.y = 0.45;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.26), m);
+  head.position.y = 1.0;
+  g.add(post, head);
+  [-0.08, 0.08].forEach((x) => { const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 6), dark); eye.rotation.x = Math.PI / 2; eye.position.set(x, 1.02, 0.18); g.add(eye); });
+  return shadowy(g);
+}
+function lanternString(len) {
+  const g = new THREE.Group();
+  const pole = mat(P.trunk);
+  [-len / 2, len / 2].forEach((x) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 2.0, 5), pole); p.position.set(x, 1.0, 0); g.add(p); });
+  const n = 6;
+  for (let k = 0; k < n; k++) {
+    const t = (k + 0.5) / n, x = -len / 2 + len * t, y = 1.92 - Math.sin(Math.PI * t) * 0.32;
+    const l = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.2, 6), k % 2 ? glow.lantern : glow.lamp);
+    l.position.set(x, y - 0.14, 0);
+    g.add(l);
+  }
+  const wire = new THREE.Mesh(new THREE.BoxGeometry(len, 0.02, 0.02), mat(P.shrineDark));
+  wire.position.y = 1.78;
+  g.add(wire);
+  return shadowy(g);
+}
+// a group set up in a flat's own frame: x along the road, z away from it, y up from the flat
+function flatFrame(f) {
+  const g = new THREE.Group();
+  g.matrixAutoUpdate = false;
+  g.matrix.makeBasis(new THREE.Vector3(f.ux * f.side, 0, f.uz * f.side), new THREE.Vector3(0, 1, 0), new THREE.Vector3(f.vx, 0, f.vz)).setPosition(f.cx, f.y, f.cz);
+  return g;
+}
+const toWorld = (f, u, v) => ({ x: f.cx + f.ux * u * f.side + f.vx * v, z: f.cz + f.uz * u * f.side + f.vz * v });
+
+export function buildRidge() {
+  const ctx = makeContext(71);
+  wallsAndRails(ctx);
+
+  // the lookout at the summit
+  {
+    const L = LOOKOUT, g = flatFrame(L);
+    const put = (obj, u, v, yaw = 0, r = 0) => {
+      obj.position.set(u, 0.03, v); obj.rotation.y = yaw; g.add(obj);
+      if (r) { const w = toWorld(L, u, v); ctx.taken.push([w.x, w.z, r]); }
+      return obj;
+    };
+    const vm = put(vendingMachine(), -L.hl + 0.6, L.d1 - 0.55, 0, 0.55);
+    ctx.lights.push(vm.userData.light);
+    put(bench(), 0.9, L.d1 - 0.45, 0, 0.5);
+    put(viewer(), 2.4, L.d1 - 0.35, 0, 0.3);
+    put(lanternString(L.hl * 2 - 0.1), 0, L.d1 - 0.02);
+    // paved, with two parking bays
+    const paving = new THREE.Mesh(new THREE.PlaneGeometry(L.hl * 2, L.d1 - L.d0 + 0.1), mat(P.road, { roughness: 0.85 }));
+    paving.rotation.x = -Math.PI / 2;
+    paving.position.set(0, 0.04, (L.d0 + L.d1) / 2 - 0.05);
+    paving.receiveShadow = true;
+    g.add(paving);
+    const lines = new THREE.Mesh(new THREE.BufferGeometry(), mat(P.roadLine));
+    const v = [];
+    for (const u of [-1.9, -0.1, 1.7]) {
+      const q = [[u - 0.06, L.d0 + 0.35], [u + 0.06, L.d0 + 0.35], [u + 0.06, L.d0 + 2.6], [u - 0.06, L.d0 + 2.6]];
+      v.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
+    }
+    const pv = [];
+    for (let k = 0; k < v.length; k += 2) pv.push(v[k], 0.06, v[k + 1]);
+    lines.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pv, 3));
+    lines.geometry.computeVertexNormals();
+    lines.material.side = THREE.DoubleSide;
+    lines.receiveShadow = true;
+    g.add(lines);
+    // a sign for the photo spot
+    const sign = woodSign(['SUMMIT', 'Lantern Ridge  ·  lookout']);
+    sign.scale.setScalar(0.7);
+    put(sign, -0.9, L.d1 - 0.25, 0);
+    ctx.group.add(g);
+  }
+
+  // the shrine: a gate at the back of a little niche, steps up to a tiny shrine, lanterns either side
+  {
+    const S = SHRINE, g = flatFrame(S);
+    const gate = shrineGate();
+    gate.position.set(0, 0, S.d1 - 0.35);
+    g.add(gate);
+    [-1, 1].forEach((s) => {
+      const l = stoneLantern(0.95);
+      l.position.set(s * 1.45, 0, S.d0 + 0.75);
+      g.add(l);
+      ctx.lights.push(l.userData.light);
+    });
+    // steps up the slope behind the gate, to the shrine on the hillside
+    const w = toWorld(S, 0, S.d1 + 2.6);
+    const topY = heightAt(w.x, w.z) - S.y;
+    const steps = 7;
+    for (let k = 0; k < steps; k++) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.2 + (topY * (k + 1)) / steps, 0.36), k % 2 ? stoneMat : stoneDark);
+      st.position.set(0, (0.2 + (topY * (k + 1)) / steps) / 2 - 0.1, S.d1 + 0.1 + k * 0.34);
+      g.add(shadowy(st));
+    }
+    const house = shrineHouse();
+    house.position.set(0, topY - 0.05, S.d1 + 2.85);
+    g.add(house);
+    ctx.taken.push([w.x, w.z, 1.4]);
+    ctx.group.add(g);
+  }
+
+  // street lamps along the road, mostly on the uphill side, so they light the road and the walls
+  for (let i = DRIFT_FENCE + 50; i < N - 40; i += 92) {
+    const p = at(i);
+    let side = p.cutL ? 1 : p.cutR ? -1 : (i / 92) % 2 ? 1 : -1;
+    if (inFlatRange(LOOKOUT, p, side, 1.5) || inFlatRange(SHRINE, p, side, 1.5)) side = -side;
+    if (inFlatRange(LOOKOUT, p, side, 1.5) || inFlatRange(SHRINE, p, side, 1.5)) continue;
+    const cut = side > 0 ? p.cutL : p.cutR;
+    const [x, z] = off(p, side, p.hw + (cut ? 0.4 : 0.55));
+    const lamp = streetLamp();
+    lamp.position.set(x, cut ? p.y : heightAt(x, z), z);
+    lamp.rotation.y = Math.atan2(-p.nx * side, -p.nz * side) + Math.PI;
+    ctx.group.add(lamp);
+    ctx.lights.push(lamp.userData.light);
+  }
+
+  // hairpins: chevron boards round the outside, a stone lantern on the knoll inside
+  const pins = [];
+  for (let i = DRIFT_FENCE; i < N; i++) {
+    if (!at(i).pin) continue;
+    const a = i;
+    while (i < N && at(i).pin) i++;
+    if (i - a > 25) pins.push([a, i - 1]);
+  }
+  for (const [a, b] of pins) {
+    const m = Math.round((a + b) / 2), p = at(m), pa = at(m - 6), pb = at(m + 6);
+    const inner = Math.sign((pb.tx - pa.tx) * p.nx + (pb.tz - pa.tz) * p.nz) || 1;
+    const outer = -inner;
+    if (b - a > 60) {
+      for (const f of [-0.32, 0, 0.32]) {
+        const q = at(Math.round(m + f * (b - a)));
+        const cut = outer > 0 ? q.cutL : q.cutR;
+        const [x, z] = off(q, outer, q.hw + (cut ? 0.62 : 0.75));
+        const s = chevronSign(-outer); // arrows point the way uphill traffic turns
+        s.position.set(x, cut ? q.y + Math.min(1.2, Math.max(0, heightAt(x, z) - q.y)) : q.y, z);
+        s.rotation.y = Math.atan2(-outer * q.nx, -outer * q.nz);
+        ctx.group.add(s);
+      }
+      // the knoll inside the hairpin
+      const R = 1 / Math.max(0.2, p.kap);
+      const kx = p.x + p.nx * inner * R, kz = p.z + p.nz * inner * R;
+      if (Math.hypot(kx - p.x, kz - p.z) > p.hw + 0.8) {
+        const l = stoneLantern(0.85);
+        l.position.set(kx, heightAt(kx, kz) - 0.02, kz);
+        ctx.group.add(l);
+        ctx.lights.push(l.userData.light);
+      }
+    }
+  }
+
+  // an entrance sign where it leaves the link road, and a barrier at the back edge for now
+  {
+    const p = at(DRIFT_FENCE + 10);
+    const [x, z] = off(p, -1, p.hw + 1.4);
+    const sign = woodSign(['LANTERN RIDGE', 'drift road  ↑']);
+    sign.scale.setScalar(0.85);
+    ctx.place(sign, { x, z, y: heightAt(x, z) - 0.05, yaw: -0.25 }, 0.6);
+  }
+  {
+    const p = at(N - 4);
+    const g = new THREE.Group();
+    const hw = p.hw + 0.2;
+    for (let k = 0; k < 8; k++) {
+      const seg = new THREE.Mesh(new THREE.BoxGeometry((hw * 2) / 8, 0.22, 0.08), mat(k % 2 ? P.curbWhite : P.curbRed));
+      seg.position.set(-hw + (k + 0.5) * ((hw * 2) / 8), 0.62, 0);
+      g.add(seg);
+    }
+    [-hw + 0.1, hw - 0.1].forEach((x) => { const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.75, 0.1), mat(P.lampPost)); post.position.set(x, 0.37, 0); g.add(post); });
+    shadowy(g);
+    g.position.set(p.x, p.y, p.z);
+    g.rotation.y = Math.atan2(-p.tz, p.tx) + Math.PI / 2;
+    ctx.group.add(g);
+  }
+
+  // cedar and pine forest over the mountain, a few lighter pines on the low ground, mossy rocks
+  forest(ctx, TILES[8], 95);
+  forest(ctx, TILES[7], 70);
+  forest(ctx, TILES[9], 40);
+  const mossy = mat(P.wallStone[1]);
+  for (let k = 0; k < 40; k++) {
+    const tile = TILES[7 + (k % 3)];
+    const x = tile.cx + (ctx.rand() * 2 - 1) * (HALF - 0.6), z = tile.cz + (ctx.rand() * 2 - 1) * (HALF - 0.6);
+    if (nearestRoad(x, z).d < ROAD_W / 2 + 0.9 || !ctx.free(x, z, 0.4) || inFlat(LOOKOUT, x, z, -1) || inFlat(SHRINE, x, z, -3)) continue;
+    rock(ctx, x, z, 0.2 + ctx.rand() * 0.4, mossy);
+  }
+  void link;
+  return ctx;
+}

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, drift } from './terrain.js';
 import { mountainBlocks } from './mountain.js';
 
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
@@ -43,6 +43,7 @@ export function boardWorld(footprints) {
       if (Math.hypot(x - pond.x, z - pond.z) < pond.r + 0.5) return true;
       if (seaDist(x, z) < sea.r + 3 && heightAt(x, z) < sea.level + 0.15) return true;
       if (mountainBlocks(x, z, CAR_R * 0.6)) return true;
+      if (ridgeBlocks(x, z)) return true; // Lantern Ridge's rails and walls, and its forest
       for (const [tx, tz, tr] of footprints) {
         const dx = x - tx, dz = z - tz, r = tr * 0.8 + CAR_R * 0.7;
         if (dx * dx + dz * dz < r * r) return true;
@@ -50,6 +51,7 @@ export function boardWorld(footprints) {
       return false;
     },
     offRoad: (x, z) => nearestRoad(x, z).d > 1.3,
+    slippery: (x, z) => x < 12 && z < 6 && nearestRoad(x, z).road === drift,
     // the raceway's jump is the one place the car leaves the ground; everywhere else it hugs the hills
     air: (x, z) => x > JUMP.lip - 0.5 && x < JUMP.land && Math.abs(z - JUMP.z) < 2.4,
     // driving off the lip: from the ramp, forwards over the gap (not off its sides, not backwards)
@@ -68,7 +70,7 @@ export function boardWorld(footprints) {
 export function createDrive({ car, camera, controls, world: startWorld, track = null, trackFrom = null, trackTo = null }) {
   const keys = new Set();
   const touch = { left: false, right: false, gas: false, brake: false };
-  const state = { on: false, speed: 0, yaw: car.rotation.y, steer: 0, world: startWorld, rail: null, vy: 0, air: false, airTime: 0, maxAir: 0, hold: false, skid: 0, landings: 0 };
+  const state = { on: false, speed: 0, yaw: car.rotation.y, steer: 0, world: startWorld, rail: null, vy: 0, air: false, airTime: 0, maxAir: 0, hold: false, skid: 0, landings: 0, slip: 0, hits: 0 };
   const basis = new THREE.Matrix4();
   const fwd = new THREE.Vector3();
   const look = new THREE.Vector3();
@@ -150,7 +152,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       if (aim !== undefined) { const d = Math.atan2(Math.sin(aim - state.yaw), Math.cos(aim - state.yaw)); state.yaw += d * Math.min(1, dt * 3); }
       // ease the nose down a little while flying
       car.rotation.z += (Math.max(-0.35, Math.atan2(state.vy, Math.max(4, Math.abs(state.speed))) * 0.5) - car.rotation.z) * Math.min(1, dt * 3);
-      car.rotation.y = state.yaw;
+      car.rotation.y = state.yaw + state.slip;
       return;
     }
     const vy = dt > 0 ? (ground - was) / dt : 0;
@@ -160,7 +162,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       state.airTime = 0;
       car.position.y = ballistic + 0.04;
       state.vy -= GRAV * dt;
-      car.rotation.y = state.yaw;
+      car.rotation.y = state.yaw + state.slip;
       return;
     }
     state.vy = vy;
@@ -175,7 +177,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     const c = Math.cos(state.yaw), s = -Math.sin(state.yaw);
     const yf = g(x + c * 0.7, z + s * 0.7), yb = g(x - c * 0.7, z - s * 0.7);
     const yl = g(x + s * 0.5, z - c * 0.5), yr = g(x - s * 0.5, z + c * 0.5);
-    car.rotation.set(Math.atan2(yl - yr, 1.0), state.yaw, Math.atan2(yf - yb, 1.4));
+    car.rotation.set(Math.atan2(yl - yr, 1.0), state.yaw + state.slip, Math.atan2(yf - yb, 1.4)); // (sliding: the body turns into the corner)
     car.position.y = y + 0.04;
   }
 
@@ -183,6 +185,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   function teleport(x, z, yaw) {
     car.position.set(x, car.position.y, z);
     state.yaw = yaw;
+    state.slip = 0;
     state.speed = 0;
     state.air = false;
     state.vy = 0;
@@ -195,6 +198,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     state.world.setRef?.(p.y ?? 0);
     car.position.set(p.x, p.y ?? 0, p.z);
     state.yaw = p.yaw;
+    state.slip = 0;
     state.speed = 0;
     state.air = false;
     state.vy = 0;
@@ -207,7 +211,8 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     if (state.rail) { state.rail = null; car.rotation.set(0, state.yaw, 0); }
     state.on = on;
     state.hold = false;
-    state.yaw = car.rotation.y;
+    state.yaw = car.rotation.y - state.slip;
+    state.slip = 0;
     state.speed = 0;
     state.steer = 0;
     state.air = false;
@@ -233,13 +238,18 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
 
   // a glancing hit on a wall or a tunnel mouth: slide off along it and turn with it a little,
   // instead of stopping dead
+  // On Lantern Ridge's guard rails it slides along even when it hits them nearly head-on (and
+  // turns to follow them), so you never get wedged against a rail in a hairpin.
+  const TURNS = [0.3, -0.3, 0.6, -0.6], RAIL_TURNS = [0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.3, -1.3];
   function glance(ox, oz, step) {
-    for (const turn of [0.3, -0.3, 0.6, -0.6]) {
+    const rail = state.world.slippery?.(ox, oz);
+    if (rail && Math.abs(step) < 0.05) step = 0.05 * Math.sign(step || 1); // (pushing on it from a standstill)
+    for (const turn of rail ? RAIL_TURNS : TURNS) {
       const a = state.yaw + turn, gx = ox + Math.cos(a) * step * 0.8, gz = oz - Math.sin(a) * step * 0.8;
       if (!blocked(gx, gz)) {
         car.position.x = gx;
         car.position.z = gz;
-        state.yaw += Math.sign(turn) * 0.05;
+        state.yaw += Math.sign(turn) * (Math.abs(turn) > 0.7 ? 0.1 : 0.05);
         return true;
       }
     }
@@ -377,6 +387,15 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       if (turn > 7.5) skid = Math.max(skid, Math.min(1, (turn - 7.5) / 3));
     }
     state.skid = skid;
+    // a drift: turning hard at speed (or on the handbrake) the tail steps out, so the body points
+    // further into the corner than the way the car is going. It's only for the look (and the drift
+    // score): the car still goes where it's steered.
+    let slipGoal = 0;
+    if (!state.air && sp > 4.5) {
+      const turn = Math.abs(state.steer) * sp;
+      if (turn > 7.5 || (hand && Math.abs(state.steer) > 0.3)) slipGoal = Math.sign(state.steer * v) * Math.min(0.5, 0.18 + Math.max(0, turn - 7.5) * 0.05 + (hand ? 0.2 : 0));
+    }
+    state.slip += (slipGoal - state.slip) * Math.min(1, dt * (slipGoal ? 5 : 3));
 
     // move, sliding along walls if the way ahead is blocked
     const c = Math.cos(state.yaw), s = -Math.sin(state.yaw);
@@ -384,10 +403,11 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     const ox = car.position.x, oz = car.position.z;
     if (blocked(ox, oz) || !blocked(nx, nz)) car.position.set(nx, car.position.y, nz); // (if stuck inside something, let it drive out)
     else if (!glance(ox, oz, v * dt)) {
+      state.hits++;
       if (!blocked(nx, oz)) { car.position.x = nx; v *= 0.85; }
       else if (!blocked(ox, nz)) { car.position.z = nz; v *= 0.85; }
       else v = -v * 0.25; // bonk
-    } else v *= 0.9;
+    } else { v *= 0.9; state.hits++; }
     state.speed = v;
     fly(dt);
 
@@ -404,5 +424,5 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     camera.position.add(delta);
   }
 
-  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { return state.on && !state.rail ? state.slip : 0; }, get hits() { return state.hits; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
 }

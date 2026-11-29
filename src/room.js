@@ -29,7 +29,7 @@ const STORE = 5.5;
 const BED_LEGS = [[BED.x0 + 0.9, BED.z0 + 1.2], [BED.x1 - 0.7, BED.z0 + 1.2], [BED.x0 + 0.9, BED.z1 - 0.9], [BED.x1 - 0.7, BED.z1 - 0.9], [BED.x0 + 0.9, 4.6], [BED.x1 - 0.7, 4.6]]; // storage boxes fill the head end underneath, so the passage is the part nearest the foot
 const TRAY = { x0: 36.6, x1: 42.6, z0: 19.3, z1: 21.0 }; // a shallow tray of old toys along the foot
 // the ramp out of the passage, up to the meadow road's first metre at world (-12, 3.5)
-const RAMP = { x0: 43.4, x1: 50, z: 17.5, hw: 2.2, rise: heightAt(-12, 3.5) - (DESK.top + FLOOR) };
+const RAMP = { x0: 43.4, x1: 50, z: 17.5, hw: 2.2, rise: heightAt(DESK.x + 50, DESK.z + 17.5) - (DESK.top + FLOOR) }; // lands on the board's west edge
 const rampTop = (x, z) => (Math.abs(z - RAMP.z) < RAMP.hw && x > RAMP.x0 && x <= RAMP.x1 ? (RAMP.rise * (x - RAMP.x0)) / (RAMP.x1 - RAMP.x0) : 0);
 const FLASH = { x: 37.6, z: 9.4, yaw: -0.72 };
 const DINO = { x: 46.2, z: 9.6, yaw: 2.3 };

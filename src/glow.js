@@ -10,6 +10,8 @@ export const glow = {
   window: lit(P.window, P.windowGlow, { roughness: 0.4 }),
   head: lit(P.headlight),
   tail: lit(P.taillight),
+  lantern: lit('#ffb27a', '#ff9a4a'),
+  vending: lit(P.vendGlow, P.vendGlow, { roughness: 0.3 }), // glows day and night
   lighthouse: lit(P.lighthouseGlass, P.lampGlow, { roughness: 0.3 }),
   beam: new THREE.MeshBasicMaterial({
     color: P.beam, transparent: true, opacity: 0, depthWrite: false,

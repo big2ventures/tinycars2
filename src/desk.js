@@ -10,7 +10,7 @@ import { mat, shadowy, rng } from './props.js';
 // Desk coordinates: x across the desk (-15..15), z from the back (-12) to the front (12),
 // y = 0 on the desktop. The whole thing is moved into place in the world at the end.
 
-export const DESK = { x: -62, z: -14, top: 11, w: 30, d: 24 };
+export const DESK = { x: -86, z: -14, top: 11, w: 30, d: 24 };
 const FLOOR = -3 - DESK.top; // floor height in desk coordinates (world y = -3, level with the bottom of the boards)
 export const PAPER = { x0: -14, x1: 14.2, z0: -9.6, z1: 11.4, y: 0.05 };
 const ROAD_HW = 1.4;

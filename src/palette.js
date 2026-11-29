@@ -88,4 +88,19 @@ export const P = {
   snow: '#fbf7f2',
   portal: '#e6dccf',
   portalDark: '#b9ab9c',
+
+  // Lantern Ridge
+  forest: '#4f8f4f',
+  forestHigh: '#6f9e58',
+  moss: '#7d9a5a',
+  cedar: ['#2f6b52', '#3b7a58', '#2a5e4b'],
+  wallStone: ['#b5b1a5', '#a39f94', '#c2bdb0'],
+  rail: '#e2e6ea',
+  railPost: '#aab1bd',
+  chevron: '#ff8a2a',
+  shrine: '#e0533d',
+  shrineDark: '#3a3236',
+  stone: '#c9c3b6',
+  vending: '#eef3f8',
+  vendGlow: '#d6f1ff',
 };
