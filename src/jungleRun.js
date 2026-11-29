@@ -5,7 +5,7 @@ import { mat, shadowy } from './props.js';
 import { mergeGroup } from './bake.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-// The jungle run from the meeting point to the Lava Island barrier: the old temple the road drives
+// The jungle run from the meeting point to Lava Island: the old temple the road drives
 // through, the waterfall and the stream that splashes across the road, the arches of trees that
 // make a green tunnel over it, the animals (parrots, a swinging monkey, butterflies, fireflies at
 // dusk) and the warm light falling through the leaves.
@@ -473,7 +473,7 @@ const sightBox = new THREE.Box3(), partBox = new THREE.Box3();
 export function inSight(objs, pad = 0.25) {
   if (!sight) {
     sight = [];
-    for (let i = SNOW_ROAD.iT + 40; i < summit.length; i += 2) {
+    for (let i = SNOW_ROAD.iT + 40; i < SNOW_ROAD.iL; i += 2) {
       const p = summit[i];
       for (const lag of [0, 10, 20]) {
         const q = summit[Math.max(0, i - lag)];
@@ -769,7 +769,7 @@ function firePole(rand) {
 export function firePoles(ctx) {
   const { rand } = ctx;
   let side = 1, last = -1e9, n = 0;
-  for (let i = SNOW_ROAD.iT + 40; i < summit.length - 4; i += 2) {
+  for (let i = SNOW_ROAD.iT + 40; i < SNOW_ROAD.iL - 4; i += 2) {
     const p = summit[i];
     if (i - last < 28 || p.deck || Math.abs(i - JRUN.temple) < 22 || jungleness(p.x, p.z) < 0.35) continue;
     // just outside the rail, on this side; a little along or further out if a plant's in the way
@@ -820,7 +820,7 @@ export function buildJungleRun(ctx) {
   const iSouth = summit.reduce((b, p, i) => (i > JRUN.temple && Math.hypot(p.x - 9.2, p.z + 41.0) < Math.hypot(summit[b].x - 9.2, summit[b].z + 41.0) ? i : b), JRUN.temple);
   greenTunnel(ctx, iSouth, 2.6);
   // flowers and heliconias along the road's edges
-  for (let i = iJ + 6; i < summit.length - 10; i += 4) {
+  for (let i = iJ + 6; i < SNOW_ROAD.iL - 10; i += 4) {
     const p = summit[i];
     if (p.deck) continue;
     for (const side of [-1, 1]) {
@@ -899,7 +899,7 @@ export function buildJungleRun(ctx) {
   // butterflies round the flowers, near the road
   const flies = [];
   for (let k = 0; k < 11; k++) {
-    const i = iJ + 20 + Math.floor(rand() * (summit.length - iJ - 40)), p = summit[i];
+    const i = iJ + 20 + Math.floor(rand() * (SNOW_ROAD.iL - iJ - 40)), p = summit[i];
     if (p.deck) continue;
     const side = rand() < 0.5 ? -1 : 1, off = p.hw + 0.6 + rand() * 0.9;
     const x = p.x + p.nx * off * side, z = p.z + p.nz * off * side;

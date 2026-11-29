@@ -147,4 +147,16 @@ export const P = {
   headStone: '#9aa58c',
   headStoneDark: '#7f8a73',
   eyeGlow: '#ff6a3a',
+  // Lava Island: dark plum-grey rock, warm ash, pale stone road, glowing lava
+  basalt: ['#4d4352', '#5a4e5f', '#41394a'],
+  basaltLight: '#6f6273',
+  ash: '#9b8b8f',
+  ashLight: '#b8a7a6',
+  cinder: '#7a4a48',
+  lavaRoad: '#dcc6a6',
+  lavaRoadEdge: '#b49a80',
+  lavaRoadLine: '#ffb14a',
+  lava: '#ff6a1f',
+  lavaHot: '#ffc93d',
+  lavaCrust: '#5a2f2a',
 };

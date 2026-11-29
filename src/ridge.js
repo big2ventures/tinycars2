@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { TILES, HALF, ROAD_W, drift, summit, cave, CAVE, SNOW_ROAD, JRUN, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask } from './terrain.js';
+import { TILES, HALF, ROAD_W, drift, summit, cave, desert, DESERT, PLAZA, CAVE, SNOW_ROAD, JRUN, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask } from './terrain.js';
 import { mat, glow, shadowy, makeContext, streetLamp, rock } from './props.js';
 
 // Tiles 8-10: Lantern Ridge. A cedar-forest mountain with a narrow drift road over it: three
@@ -51,11 +51,12 @@ function builder() {
 // along one mountain road from sample `from`, except where skip(p, side, i) says not to
 function roadSides(walls, rails, r, from, skip) {
   const n = r.length, rat = (i) => r[Math.min(n - 1, Math.max(0, i))];
-  const stones = P.wallStone;
   for (const side of [1, -1]) {
     for (let i = from; i < n - 3; i += 3) {
       // (heights taken at the road's edge, which is tilted where the road is)
       const tilt = (o) => { if (r !== summit) return o; const [x, z] = off(o, side, o.hw - 0.1); return { ...o, y: heightAt(x, z) }; };
+      // (on Lava Island: dark basalt with a cap of pale ash, instead of mossy stone)
+      const stones = rat(i).lava ? P.basalt : P.wallStone, capC = rat(i).lava ? P.ash : P.moss;
       const p = tilt(rat(i)), q = tilt(rat(i + 3));
       const cut = side > 0 ? p.cutL : p.cutR;
       if (skip(p, side, i)) continue;
@@ -79,10 +80,19 @@ function roadSides(walls, rails, r, from, skip) {
         const rows = Math.max(1, Math.ceil(Math.max(tp, tq) / 0.36));
         for (let k = 0; k < rows; k++) {
           const f0 = k / rows, f1 = (k + 1) / rows;
-          const col = k === rows - 1 && hash(i, k) < 0.6 ? P.moss : stones[Math.floor(hash(Math.floor((i / 3 + (k % 2) * 1.5) / 2), k) * stones.length)];
+          const col = k === rows - 1 && hash(i, k) < 0.6 ? capC : stones[Math.floor(hash(Math.floor((i / 3 + (k % 2) * 1.5) / 2), k) * stones.length)];
           walls.quad([ax, p.y - 0.15 + (tp + 0.15) * f0, az], [bx, q.y - 0.15 + (tq + 0.15) * f0, bz], [bx, q.y - 0.15 + (tq + 0.15) * f1, bz], [ax, p.y - 0.15 + (tp + 0.15) * f1, az], col);
         }
-        walls.quad([ax, p.y + tp, az], [bx, q.y + tq, bz], [dx, q.y + tq, dz], [cx, p.y + tp, cz], P.moss);
+        walls.quad([ax, p.y + tp, az], [bx, q.y + tq, bz], [dx, q.y + tq, dz], [cx, p.y + tp, cz], capC);
+      } else if (p.lava) {
+        // on Lava Island, where the ground falls away: a low wall of chunky basalt blocks, capped
+        // with pale ash (it reads well against the dark rock and the lava)
+        const [ax, az] = off(p, side, p.hw + 0.28), [bx, bz] = off(q, side, q.hw + 0.28);
+        const [cx, cz] = off(p, side, p.hw + 0.5), [dx, dz] = off(q, side, q.hw + 0.5);
+        const col = stones[Math.floor(hash(Math.floor(i / 6), side) * stones.length)];
+        walls.quad([ax, p.y - 0.2, az], [bx, q.y - 0.2, bz], [bx, q.y + 0.4, bz], [ax, p.y + 0.4, az], col);
+        walls.quad([cx, p.y - 0.6, cz], [dx, q.y - 0.6, dz], [dx, q.y + 0.4, dz], [cx, p.y + 0.4, cz], col);
+        walls.quad([ax, p.y + 0.4, az], [bx, q.y + 0.4, bz], [dx, q.y + 0.4, dz], [cx, p.y + 0.4, cz], hash(i, 5) < 0.5 ? P.ash : P.ashLight);
       } else if (p.jungle || p.thaw > 0.5 || p.out) {
         // in the jungle: a rail of rough logs on stubby posts
         if (p.deck) continue; // (the rope bridge has its own ropes)
@@ -109,7 +119,12 @@ function wallsAndRails(ctx) {
   const M = SUMMIT_MOUTH;
   roadSides(walls, rails, drift, DRIFT_FENCE, (p, side, i) =>
     inFlatRange(LOOKOUT, p, side) || inFlatRange(SHRINE, p, side, 0) || (side < 0 && i + 3 > M.a && i < M.b)); // (open where the summit road turns off)
-  roadSides(walls, rails, summit, M.i0, (p, side, i) => (side < 0 && i > SNOW_ROAD.iJoin - 45 && i < SNOW_ROAD.iJoin + 4) || Math.abs(i - JRUN.temple) < 24); // (open where the cave road joins, and the old temple's walls instead of rails)
+  // (open where the cave road joins, the old temple's walls instead of rails, Lava Island's bridges
+  // have their own parapets (lava.js), open where the desert road forks off and into the plaza)
+  const nearPlaza = (p, side) => { const [x, z] = off(p, side, p.hw + 0.3); return Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r + 0.25; };
+  roadSides(walls, rails, summit, M.i0, (p, side, i) => (side < 0 && i > SNOW_ROAD.iJoin - 45 && i < SNOW_ROAD.iJoin + 4) || Math.abs(i - JRUN.temple) < 24 ||
+    p.span || (side > 0 && i > DESERT.iF - 6 && i < DESERT.iF + 40) || (i > summit.length - 80 && nearPlaza(p, side)));
+  roadSides(walls, rails, desert, 0, (p, side, i) => p.span || i < (side > 0 ? 8 : 36));
   // the cave road outside the range: up to the cave mouth, and out of the monster head (not where
   // it runs alongside the jungle road at the meeting point)
   roadSides(walls, rails, cave, 0, (p, side, i) => (i > CAVE.iE - 2 && i < CAVE.iH + 2) || (i > cave.length - 40 && side > 0));
@@ -455,10 +470,7 @@ export function buildRidge() {
     lines.material.side = THREE.DoubleSide;
     lines.receiveShadow = true;
     g.add(lines);
-    // a sign for the photo spot
-    const sign = woodSign(['SUMMIT', 'Lantern Ridge  ·  lookout']);
-    sign.scale.setScalar(0.7);
-    put(sign, -0.9, L.d1 - 0.25, 0);
+    // (the photo spot moved to the top of Lava Island)
     ctx.group.add(g);
   }
 
@@ -539,7 +551,8 @@ export function buildRidge() {
     }
   }
 
-  // an entrance sign where it leaves the link road, and a barrier at the snow road's end for now
+  // an entrance sign where it leaves the link road, and a barrier at the desert road's end for now (on
+  // Lava Island: the desert canyon will carry on)
   {
     const p = at(DRIFT_FENCE + 10);
     const [x, z] = off(p, -1, p.hw + 1.4);
@@ -547,7 +560,7 @@ export function buildRidge() {
     sign.scale.setScalar(0.85);
     ctx.place(sign, { x, z, y: heightAt(x, z) - 0.05, yaw: -0.25 }, 0.6);
   }
-  for (const r of [summit]) {
+  for (const r of [desert]) {
     const p = r[r.length - 4];
     const g = new THREE.Group();
     const hw = p.hw + 0.2;

@@ -25,15 +25,15 @@ export const TILES = [
   { ix: 8, cx: -24, cz: -24, name: 'Lantern Ridge' },
   { ix: 9, cx: -24, cz: 0, name: 'Lantern Ridge' },
   // two back rows, along the whole back edge: one big snowy mountain over the two tiles behind
-  // Lantern Ridge, and for now plain grass and rock
+  // Lantern Ridge, Lava Island over the two east of the jungle, and for now plain grass and rock
   { ix: 10, cx: -24, cz: -48, name: 'Snowy Peaks' },
   { ix: 11, cx: 0, cz: -48, name: 'Back Country' },
-  { ix: 12, cx: 24, cz: -48, name: 'Back Country' },
+  { ix: 12, cx: 24, cz: -48, name: 'Lava Island' },
   { ix: 13, cx: 48, cz: -48, name: 'Back Country' },
   { ix: 14, cx: 72, cz: -48, name: 'Back Country' },
   { ix: 15, cx: -24, cz: -72, name: 'Snowy Peaks' },
   { ix: 16, cx: 0, cz: -72, name: 'Back Country' },
-  { ix: 17, cx: 24, cz: -72, name: 'Back Country' },
+  { ix: 17, cx: 24, cz: -72, name: 'Lava Island' },
   { ix: 18, cx: 48, cz: -72, name: 'Back Country' },
   { ix: 19, cx: 72, cz: -72, name: 'Back Country' },
 ];
@@ -220,6 +220,94 @@ export const ravineDist = (x, z) => {
   const t = clamp01(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez));
   return Math.hypot(x - ax - ex * t, z - az - ez * t);
 };
+// --- Lava Island (the two back-row tiles east of the jungle) -----------------------------------------
+// A dark rocky island in a moat of glowing lava, ringed by a rocky shore along the tiles' edges (so
+// they meet their neighbours level). The jungle road comes in over a little stone bridge, winds
+// across the island's flat north end and spirals up round the volcano to a summit plaza on its
+// shoulder; a second road (the desert road, for later) forks off at its foot and crosses the moat
+// to the east edge, behind a barrier.
+export const ISLAND = { x0: 12, x1: 36, z0: -84, z1: -36 };
+export const inIsland = (x, z) => x > ISLAND.x0 && x < ISLAND.x1 && z < ISLAND.z1;
+export const LAVA = { y: -0.42, bed: -1.15, plain: 0.62 };
+export const VOLC = { x: 23.6, z: -66.6, ax: 8.2, az: 12.8, h: 11.6, crater: 0.24, dip: 1.5 };
+const PLAIN = { x: 25.6, z: -47.4, ax: 9.0, az: 7.6 };
+export const volcRho = (x, z) => Math.hypot((x - VOLC.x) / VOLC.ax, (z - VOLC.z) / VOLC.az);
+const volcAt = (rho, th) => [VOLC.x + VOLC.ax * rho * Math.cos(th), VOLC.z + VOLC.az * rho * Math.sin(th)];
+// the cone's height over the plain: straight sides up to the crater's rim, a bowl inside it
+export const coneH = (rho) => {
+  const c = VOLC.crater;
+  if (rho >= 1) return 0;
+  if (rho > c) return VOLC.h * (1 - rho);
+  return VOLC.h * (1 - c) - VOLC.dip * (1 - (rho / c) ** 2);
+};
+// the lava rivers down its sides (angles round the cone), from the rim to the moat
+export const LAVA_RIVERS = [30, -60, -165].map((a) => (a * Math.PI) / 180);
+export function riverDist(x, z) {
+  const dx = (x - VOLC.x) / VOLC.ax, dz = (z - VOLC.z) / VOLC.az, rho = Math.hypot(dx, dz), th = Math.atan2(dz, dx);
+  if (rho < VOLC.crater + 0.02 || rho > 1.12) return 99;
+  let d = 99;
+  for (const a of LAVA_RIVERS) {
+    const da = Math.atan2(Math.sin(th - a), Math.cos(th - a));
+    // (in metres across the slope, roughly: the cone's radius there times the angle)
+    const r = rho * Math.hypot(VOLC.ax * Math.sin(a), VOLC.az * Math.cos(a));
+    d = Math.min(d, Math.abs(da) * r + 0.25 * Math.sin(rho * 14 + a)); // (wiggling a little)
+  }
+  return d;
+}
+// the spiral road: from the foot of the cone (front-east) clockwise right round it and up to the
+// plaza on its front shoulder, overlooking the board
+export const SPIRAL = { th0: (50 * Math.PI) / 180, sweep: (290 * Math.PI) / 180, rho0: 1.0, rho1: 0.55 };
+// (it climbs evenly: the cone's radius shrinks in step with the distance driven, not the angle, and
+// the road is level with the cone's slope across it, so the slope always rises on the inside)
+const SPIRAL_N = 16;
+const SPIRAL_PTS = (() => {
+  const F = 400, fine = [];
+  let L = 0, px = 0, pz = 0;
+  for (let k = 0; k <= F; k++) {
+    const u = k / F, th = SPIRAL.th0 - SPIRAL.sweep * u;
+    // (first pass: the path at a radius that shrinks with the angle, to measure it)
+    const [x, z] = volcAt(SPIRAL.rho0 + (SPIRAL.rho1 - SPIRAL.rho0) * u, th);
+    if (k) L += Math.hypot(x - px, z - pz);
+    fine.push({ th, L }); px = x; pz = z;
+  }
+  return Array.from({ length: SPIRAL_N + 1 }, (_, j) => {
+    const want = (L * j) / SPIRAL_N, q = fine.find((f) => f.L >= want - 1e-6) || fine[F];
+    const f = q.L / L, rho = SPIRAL.rho0 + (SPIRAL.rho1 - SPIRAL.rho0) * f;
+    const [x, z] = volcAt(rho, q.th);
+    return [x, z, LAVA.plain + coneH(rho)];
+  });
+})();
+// the summit plaza: a flat round terrace just past the spiral's end
+const plazaTh = SPIRAL.th0 - SPIRAL.sweep - (8 * Math.PI) / 180;
+export const PLAZA = { x: volcAt(0.53, plazaTh)[0], z: volcAt(0.53, plazaTh)[1], r: 2.9, y: SPIRAL_PTS[SPIRAL_N][2] };
+// from the jungle's edge: over the stone bridge, across the island's north end with a couple of bumps
+// and bends (room to slide), to the foot of the spiral
+const ISLAND_PTS = [
+  [12.7, -45.32, 0.64], [14.3, -45.5, 0.68], [16.1, -45.75, 0.72], // the stone bridge over the moat
+  [18.2, -46.7, 0.85], [20.3, -46.1, 1.02], [22.3, -46.6, 0.8], [24.0, -48.4, 0.92], [25.4, -50.8, 0.74], [26.9, -53.2, 0.7],
+  ...SPIRAL_PTS.slice(1),
+  [PLAZA.x, PLAZA.z, PLAZA.y], // and into the plaza, to its middle
+];
+// the island's ground (before the roads): lava moat, flat rock, the cone, the plaza's shelf
+function islandHeight(x, z, outside) {
+  const rv = volcRho(x, z), rp = Math.hypot((x - PLAIN.x) / PLAIN.ax, (z - PLAIN.z) / PLAIN.az);
+  const land = Math.max(smooth(1.13, 0.96, rv), smooth(1.12, 0.95, rp));
+  const rock = 0.12 * Math.sin(x * 1.7 + z * 0.6) * Math.cos(z * 1.3 - x * 0.4) + 0.08 * Math.sin(x * 3.1 - z * 2.3);
+  let h = LAVA.bed + (LAVA.plain + rock * land - LAVA.bed) * land + coneH(rv);
+  // the cone's craggy layers (but not on the crater's rim)
+  if (rv < 1 && rv > VOLC.crater + 0.04) h += 0.22 * Math.sin(rv * 31) * smooth(1, 0.85, rv);
+  // the lava rivers' channels
+  const dr = riverDist(x, z);
+  if (dr < 0.9) h -= 0.42 * smooth(0.9, 0.3, dr) * smooth(VOLC.crater, VOLC.crater + 0.06, rv);
+  // the plaza's shelf: cut back into the cone behind it, built up in front
+  const dp = Math.hypot(x - PLAZA.x, z - PLAZA.z);
+  if (dp < PLAZA.r + 1.8) h = h > PLAZA.y ? h + (PLAZA.y - h) * smooth(PLAZA.r + 0.55, PLAZA.r + 0.15, dp) : h + (PLAZA.y - h) * smooth(PLAZA.r + 1.8, PLAZA.r + 0.2, dp);
+  // the rocky shore all round the tiles' edges, meeting the ground next door level
+  const db = Math.min(x - ISLAND.x0, ISLAND.x1 - x, z - ISLAND.z0, ISLAND.z1 - z);
+  const shore = Math.max(0.3, outside) + 0.25 * Math.sin(x * 0.9 + z * 1.1);
+  const ts = smooth(2.3, 0.55, db);
+  return h * (1 - ts) + (db < 0.55 ? outside : shore) * ts;
+}
 const RING_D = RING.map(([x, z]) => mtnD(x, z));
 // the nearest point on the snow road's line: how far, its height, and how far it is from the core
 function ringNear(x, z, L = RING) {
@@ -359,6 +447,7 @@ export function rawHeight(x, z, creek = true) {
   h = h * (1 - ts) + -1.75 * ts;
   // rocky headland for the lighthouse, poking out into the water
   h += headland.h * Math.exp(-((x - headland.x) ** 2 + (z - headland.z) ** 2) / (headland.r * headland.r));
+  if (inIsland(x, z)) return islandHeight(x, z, h);
   if (creek && x > 60 && z > -6) {
     // the spring's pool and the creek: a shallow channel with soft banks
     const dc = Math.min(creekDist(x, z), Math.hypot(x - SPRING.x, z - SPRING.z) - SPRING.r + 0.7);
@@ -585,7 +674,7 @@ const nearIx = (r, x, z) => { let b = 0, bd = Infinity; r.forEach((p, i) => { co
 // between the peaks, to the board's back edge. It's closed with a barrier for now; snowy peaks
 // will carry on from there. It leaves the drift road with a flared mouth, level with it.
 const SUMMIT_X = -10.6;
-export const SNOW_ROAD = { iS: 0, iT: 0, iJ: 0, iJoin: 0 };
+export const SNOW_ROAD = { iS: 0, iT: 0, iJ: 0, iJoin: 0, iL: 0 };
 export const JRUN = { temple: 0, ford: [] }; // (see below)
 const sy = drift[nearIx(drift, SUMMIT_X, -25)].y;
 // Past the back edge it carries on as the snow road, round the outside of the snowy mountain
@@ -594,7 +683,7 @@ const sy = drift[nearIx(drift, SUMMIT_X, -25)].y;
 // edge, where it stops at a barrier for now (Lava Island will carry on).
 const SUMMIT_PTS = [
   [SUMMIT_X, -25, sy], [-10.5, -27.6, sy + 0.05], [-11, -30.6, sy + 0.3], [-12.2, -33.6, sy + 0.6], [-14.6, -36.6, sy + 0.8], // up through the col
-  ...RING, ...OUT, ...JUNGLE,
+  ...RING, ...OUT, ...JUNGLE, ...ISLAND_PTS,
 ];
 export const summit = makeRoad(SUMMIT_PTS, { width: 3.1, name: 'summit' });
 {
@@ -631,8 +720,61 @@ export const summit = makeRoad(SUMMIT_PTS, { width: 3.1, name: 'summit' });
   summit.forEach((p, i) => { if (i > iJoin && p.z > -41) { const d = Math.abs(p.x - 5.0); if (d < bt) { bt = d; it = i; } } });
   JRUN.temple = it;
   JRUN.ford = summit.map((p, i) => (i > iJoin && streamDist(p.x, p.z) < p.hw + JWATER.w ? i : -1)).filter((i) => i >= 0);
+  // on Lava Island: a wider road of pale stone, with room to slide through the bends
+  const iL = summit.findIndex((p, i) => i > iJoin && p.x > ISLAND.x0);
+  SNOW_ROAD.iL = iL;
+  summit.forEach((p, i) => {
+    if (i < iL - 12) return;
+    p.hw += (1.62 + 0.45 * smooth(0.08, 0.22, p.kap) - p.hw) * smooth(iL - 12, iL + 6, i);
+    if (i >= iL) p.lava = true;
+  });
 }
 cutsAndFills(summit);
+{
+  // where it crosses the lava (the stone bridge in from the jungle), the ground drops away sharply
+  // on both sides (the bridge's sides); and where a lava river runs down under it, a little bridge
+  for (let i = SNOW_ROAD.iL; i < summit.length; i++) {
+    const p = summit[i];
+    const low = (s) => rawHeight(p.x + p.nx * s * (p.hw + 0.7), p.z + p.nz * s * (p.hw + 0.7)) < LAVA.y + 0.25;
+    if (low(0) || (low(1) && low(-1))) { p.span = true; p.cutL = p.cutR = true; }
+    if (riverDist(p.x, p.z) < p.hw + 0.5) p.river = true;
+  }
+}
+// (a dip of a few samples isn't a bridge)
+function dropShortSpans(r) {
+  let k = 0;
+  while (k < r.length) {
+    if (!r[k].span) { k++; continue; }
+    let e = k;
+    while (e < r.length && r[e].span) e++;
+    if (e - k < 10) for (let j = k; j < e; j++) { r[j].span = false; r[j].cutL = r[j].upL > 0.25; r[j].cutR = r[j].upR > 0.25; }
+    k = e;
+  }
+}
+dropShortSpans(summit);
+// The desert road (for later): it forks off the spiral's first bend at the volcano's foot, crosses
+// the moat on a stone bridge and stops at the east edge behind a barrier, ready for the desert
+// canyon to carry on towards the back-right corner
+export const DESERT = { iF: 0 };
+const DESERT_PTS = (() => {
+  const s0 = summit.findIndex((p, i) => i > SNOW_ROAD.iL && p.z < -62.5); // (just round the first bend)
+  const f = summit[s0];
+  DESERT.iF = s0;
+  return [[f.x, f.z, f.y], [f.x + 1.1, f.z - 0.62, f.y - 0.05], [33.3, -63.9, 1.1], [34.6, -64.5, 0.9], [35.5, -64.9, 0.8], [36.0, -65.1, 0.78]];
+})();
+export const desert = makeRoad(DESERT_PTS, { width: 3.1, name: 'desert' });
+{
+  desert.forEach((p, i) => { p.hw = 1.55; p.f = 1; p.kap = 0; p.pin = false; p.lava = true; });
+  // (level with the spiral where it forks off it)
+  const y0 = summit[DESERT.iF].y;
+  for (let i = 0; i < 30; i++) desert[i].y += (y0 - desert[i].y) * smooth(30, 0, i);
+}
+cutsAndFills(desert);
+for (const p of desert) {
+  const low = (s) => rawHeight(p.x + p.nx * s * (p.hw + 0.7), p.z + p.nz * s * (p.hw + 0.7)) < LAVA.y + 0.25;
+  if (low(0) || (low(1) && low(-1))) { p.span = true; p.cutL = p.cutR = true; }
+}
+dropShortSpans(desert);
 // The cave road: the drift road's downhill run carries on round into a cave mouth at the snowy
 // mountain's north-east foot (CAVE_IN), runs inside the whole range (the pirate smugglers' cave:
 // see cave.js) and comes out through the monster head's mouth (HEAD), then meets the snow road at
@@ -681,7 +823,7 @@ export const SHRINE = flatBeside(nearIx(drift, -25.6, -22.35), -1, 2.3, 2.1);
 const FLATS = [LOOKOUT, SHRINE];
 export const flatLocal = (f, x, z) => ({ u: (x - f.cx) * f.ux + (z - f.cz) * f.uz, v: (x - f.cx) * f.vx + (z - f.cz) * f.vz });
 export const inFlat = (f, x, z, m = 0) => { const { u, v } = flatLocal(f, x, z); return Math.abs(u) < f.hl - m && v > 0 && v < f.d1 - m; };
-export const roads = [road, track, exitLane, link, drift, summit, cave];
+export const roads = [road, track, exitLane, link, drift, summit, cave, desert];
 
 // Road sample index at a fraction t (0..1) of the stretch of a road inside a tile
 export function roadAt(tileIx, t, r = road) {
@@ -794,19 +936,23 @@ export function heightAt(x, z) {
 export function ridgeBlocks(x, z, deep = false) {
   // (the saddle over to the tunnel mountain is rock and forest, off the road like the ridge's)
   if (x > 6 && x < 21.5 && z < -16 && z > -40 && saddleHeight(x, z) > 0.9 && nearestRoad(x, z).d > 0.3) return !deep;
-  if (x > 12 || z > 6) return false;
+  if ((x > 12 && !inIsland(x, z)) || z > 6) return false;
   if (inFlat(LOOKOUT, x, z, 0.6)) return false;
+  // Lava Island's summit plaza is open (a low wall round it), and so is the stretch of road it
+  // opens off (the road runs into it)
+  if (inIsland(x, z) && Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r - 0.35) return false;
   const { d, road: r, i } = nearestRoad(x, z);
   if (d > ROAD_W / 2 - 0.12 && ravineDist(x, z) < 2.7 && !deckAt(x, z)) return !deep; // (the gorge, off the rope bridge)
-  if (r === summit && i >= r.length - 14) {
-    // the barrier across the jungle road's end is solid: nothing gets past it
+  if (r === desert && i >= r.length - 14) {
+    // the barrier across the desert road's end is solid: nothing gets past it
     // (its ends are cut back at an angle where they meet the road's edges, so a car that drives
     // into the corner slides out of it instead of being wedged in)
     const b = r[r.length - 4], past = (x - b.x) * b.tx + (z - b.z) * b.tz;
     const side = Math.abs((x - b.x) * b.nx + (z - b.z) * b.nz);
     if (past > -0.1 - Math.max(0, side - (b.hw - 1.1))) return !deep || past > 0.6;
   }
-  if ((r === drift && i >= DRIFT_FENCE) || r === summit || r === cave) {
+  if (r === summit && i > r.length - 40 && d > ROAD_W / 2 - 0.12 && Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r + 0.2) return !deep; // (the plaza's wall)
+  if ((r === drift && i >= DRIFT_FENCE) || r === summit || r === cave || r === desert) {
     // (d is the distance past the edge of a ROAD_W road, so the road's own edge is at ROAD_W / 2)
     if (d <= ROAD_W / 2 - 0.12) return false;
     if (d < ROAD_W / 2 + 1.3) return !deep;
@@ -818,9 +964,10 @@ export function ridgeBlocks(x, z, deep = false) {
 // How far into the strip along a mountain road's edge a point is (0 on the road, or off the
 // mountain roads), so a car caught in it is only let out towards the road
 export function ridgeEdge(x, z) {
-  if (x > 12 || z > 6 || inFlat(LOOKOUT, x, z, 0.6)) return 0;
+  if ((x > 12 && !inIsland(x, z)) || z > 6 || inFlat(LOOKOUT, x, z, 0.6)) return 0;
+  if (inIsland(x, z) && Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r - 0.35) return 0;
   const { d, road: r, i } = nearestRoad(x, z);
-  if (!((r === drift && i >= DRIFT_FENCE) || r === summit || r === cave)) return 0;
+  if (!((r === drift && i >= DRIFT_FENCE) || r === summit || r === cave || r === desert)) return 0;
   return Math.max(0, d - (ROAD_W / 2 - 0.12));
 }
 
@@ -908,7 +1055,33 @@ const jungleCols = {
   low: new THREE.Color(P.jungleLow), high: new THREE.Color(P.jungleHigh), dark: new THREE.Color(P.jungleDark),
   dirt: new THREE.Color(P.dirt), mud: new THREE.Color(P.mud), moss: new THREE.Color(P.mossRock),
 };
+const islandCols = {
+  basalt: P.basalt.map((h) => new THREE.Color(h)), light: new THREE.Color(P.basaltLight), ash: new THREE.Color(P.ash), ashLight: new THREE.Color(P.ashLight),
+  cinder: new THREE.Color(P.cinder), crust: new THREE.Color(P.lavaCrust), moss: new THREE.Color('#7f9a52'),
+};
+// Lava Island's ground: dark plum-grey basalt, warm cinder up the cone, pale ash near the top and
+// along the roads' shoulders, a few cheerful patches of moss on the flat rock
+function islandColor(x, y, z, c, f, ny) {
+  const C = islandCols, h = hash(f), pt = patch(x * 1.3, z * 1.3);
+  if (y < LAVA.y + 0.12) return c.copy(C.crust);
+  const nr = nearestRoad(x, z, tgrid);
+  if ((nr.road === summit || nr.road === desert) && nr.p.lava && nr.d < ROAD_W / 2 + 0.3 && ny > 0.75) return c.copy(C.ash).offsetHSL(0, 0, (h - 0.5) * 0.04);
+  if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r + 0.2 && ny > 0.8) return c.copy(C.ashLight);
+  if (riverDist(x, z) < 0.55) return c.copy(C.crust);
+  const rv = volcRho(x, z);
+  if (ny < 0.55) return c.copy(C.basalt[h < 0.4 ? 0 : h < 0.75 ? 1 : 2]).offsetHSL(0, 0, (pt - 0.5) * 0.05);
+  if (rv < 1.0) {
+    // up the cone: basalt, then warm cinder, then ash, and the crater's rim glowing red-brown
+    const up = clamp01((1 - rv) / (1 - VOLC.crater));
+    if (rv < VOLC.crater + 0.08) return c.copy(C.cinder).offsetHSL(0, 0.05, (h - 0.5) * 0.05);
+    c.copy(C.basalt[1]).lerp(C.cinder, smooth(0.15, 0.5, up) * (pt > 0.45 ? 1 : 0.6)).lerp(C.ash, smooth(0.55, 0.9, up) * 0.85);
+    return c.offsetHSL(0, 0, (h - 0.5) * 0.05);
+  }
+  if (pt > 0.7 && y > LAVA.plain - 0.2) return c.copy(C.moss).offsetHSL(0, 0, (h - 0.5) * 0.05);
+  return c.copy(pt < 0.35 ? C.light : C.basalt[h < 0.5 ? 1 : 0]).offsetHSL(0, 0, (h - 0.5) * 0.04);
+}
 function groundColor(x, y, z, c, f = 0, ny = 1) {
+  if (inIsland(x, z)) return islandColor(x, y, z, c, f, ny);
   if (z < BACK_Z - 0.6 && x < 12) {
     // the road shoulders: packed snow up high, then earth
     const nr = nearestRoad(x, z, tgrid);
@@ -1226,7 +1399,7 @@ function buildRoad() {
     // the earth road (not over the rope bridge: that's planks, see jungle.js)
     const dirt = [], ruts = [];
     const spans = (r, from, to, fn) => { let k = from; while (k < to) { while (k < to && r[k].deck) k++; let e = k; while (e < to && !r[e].deck) e++; if (e - k > 1) fn(k, e); k = e + 1; } };
-    spans(summit, iT - 2, ends, (k, e) => {
+    spans(summit, iT - 2, SNOW_ROAD.iL, (k, e) => {
       dirt.push(...bandBy(summit, (p) => -p.hw, (p) => p.hw, 0.045, k, e));
       for (const sd of [-1, 1]) ruts.push(...bandBy(summit, (p) => sd * 0.62 - 0.14, (p) => sd * 0.62 + 0.14, 0.05, Math.max(k, iT + 20), e));
     });
@@ -1239,6 +1412,21 @@ function buildRoad() {
     group.add(stripMesh(bandBy(cave, (p) => -p.hw, (p) => p.hw, 0.04, iE + 1, iH), P.caveRoad, { roughness: 0.95 }));
     dirt.push(...bandBy(cave, (p) => -p.hw, (p) => p.hw, 0.043, iH - 1, cave.length - 1));
     for (const sd of [-1, 1]) ruts.push(...bandBy(cave, (p) => sd * 0.62 - 0.14, (p) => sd * 0.62 + 0.14, 0.048, iH, cave.length - 8));
+    // on Lava Island: a road of pale warm stone with darker edges and glowing orange dashes, easy to
+    // see against the dark rock, by day and by the lava's light at dusk
+    {
+      const iL = SNOW_ROAD.iL, isle = [], edge = [], dash = [];
+      // (the desert road a touch higher, so it lies over the spiral where it forks off it)
+      for (const [r, a, b, up] of [[summit, iL - 1, ends, 0], [desert, 0, desert.length - 1, 0.014]]) {
+        isle.push(...bandBy(r, (p) => -p.hw, (p) => p.hw, 0.05 + up, a, b));
+        edge.push(...bandBy(r, (p) => p.hw - 0.22, (p) => p.hw - 0.04, 0.056 + up, a + 2, b));
+        edge.push(...bandBy(r, (p) => -p.hw + 0.04, (p) => -p.hw + 0.22, 0.056 + up, a + 2, b));
+        for (let i = a + 6; i < b - 10; i += 10) dash.push(...band(r, -0.08, 0.08, 0.059 + up, i, i + 5));
+      }
+      group.add(stripMesh(isle, P.lavaRoad, { roughness: 0.85 }));
+      group.add(stripMesh(edge, P.lavaRoadEdge, { roughness: 0.9 }));
+      group.add(stripMesh(dash, P.lavaRoadLine, { emissive: P.lavaRoadLine, emissiveIntensity: 0.35 }));
+    }
     group.add(stripMesh(dirt, P.dirt, { roughness: 0.95 }));
     group.add(stripMesh(ruts, P.dirtDark, { roughness: 0.95 }));
     group.add(stripMesh(lines, P.roadLine));

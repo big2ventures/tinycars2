@@ -308,6 +308,8 @@ export function buildClouds() {
     [t.cx - 6 + i * 3, 11 + (i % 2), t.cz - 4],
     [t.cx + 5, 12.2 - (i % 2), t.cz + 6 - i * 2],
   ]);
+  // (over Lava Island they float higher, above the volcano's smoke, so they're never in the way up there)
+  for (const s of spots) if (s[0] > 10 && s[0] < 38 && s[2] > -86 && s[2] < -34) s[1] += 9;
   spots.forEach(([x, y, z], idx) => {
     const c = new THREE.Group();
     const n = 3 + (idx % 2);

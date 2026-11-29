@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, desert, inIsland } from './terrain.js';
 import { mountainBlocks } from './mountain.js';
 
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
@@ -72,7 +72,7 @@ export function boardWorld(footprints) {
       return e > 0 && e >= ridgeEdge(ox, oz);
     },
     offRoad: (x, z) => !inCave(x, z) && nearestRoad(x, z).d > 1.3,
-    slippery: (x, z) => { if (x > 12 || z > 6) return false; if (inCave(x, z)) return true; const r = nearestRoad(x, z).road; return r === drift || r === summit || r === cave; },
+    slippery: (x, z) => { if ((x > 12 && !inIsland(x, z)) || z > 6) return false; if (inCave(x, z)) return true; const r = nearestRoad(x, z).road; return r === drift || r === summit || r === cave || r === desert; },
     // the snow road is icy: the car slides wide of where it's pointing
     icy: (x, z) => { if (x > -5 || z > BACK_Z || inCave(x, z)) return false; const n = nearestRoad(x, z); return n.road === summit && !!n.p.snow; },
     // the raceway's jump is the one place the car leaves the ground; everywhere else it hugs the hills

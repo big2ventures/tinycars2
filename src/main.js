@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { buildTerrain, road, roads, deckAt, CENTER_X, CENTER_Z } from './terrain.js';
+import { buildTerrain, road, roads, deckAt, CENTER_X, CENTER_Z, PLAZA } from './terrain.js';
 import { makeCar } from './car.js';
 import { buildMeadow, buildClouds, glow } from './props.js';
 import { buildCove } from './cove.js';
@@ -14,6 +14,7 @@ import { buildRidge } from './ridge.js';
 import { buildSnowPeaks, buildBackCountry } from './snow.js';
 import { buildCave, createCaveView } from './cave.js';
 import { buildJungle } from './jungle.js';
+import { buildLavaIsland } from './lava.js';
 import { buildDesk, DESK, PRINTER, PAPER } from './desk.js';
 import { makePrinter, createIntro } from './printer.js';
 import { buildToyTrack } from './toytrack.js';
@@ -89,8 +90,8 @@ scene.add(buildTerrain());
 // each tile adds its own props, lamp lights and little animations
 const desk = buildDesk(); // its own area off to the west, not joined to any tile
 const raceway = buildRaceway();
-const snowPeaks = buildSnowPeaks(), caveCtx = buildCave(), jungle = buildJungle();
-const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, buildRidge(), snowPeaks, caveCtx, jungle, buildBackCountry(), desk];
+const snowPeaks = buildSnowPeaks(), caveCtx = buildCave(), jungle = buildJungle(), lava = buildLavaIsland();
+const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, buildRidge(), snowPeaks, caveCtx, jungle, buildBackCountry(), lava, desk];
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 // Every street lamp has its own light, but a light costs every pixel on screen something, even
@@ -161,9 +162,8 @@ printer.group.rotation.y = PRINTER.yaw; // facing the room
 desk.group.add(printer.group);
 const intro = createIntro({
   printer, car, camera, controls,
-  onDone: () => { drive.setOn(true, { world: desk.world, keepCamera: true }); bayArmed = false; driveLabel(); },
+  onDone: () => { drive.setOn(true, { world: desk.world, keepCamera: true }); driveLabel(); },
 });
-let bayArmed = false;
 const carBeam = new THREE.SpotLight(P.headlight, 0, 13, 0.55, 0.6, 1.2); // (long enough to sweep across the trees on the mountain road)
 carBeam.position.set(1.1, 0.5, 0);
 carBeam.target.position.set(5, -0.4, 0);
@@ -233,6 +233,7 @@ function applyTime(t) {
   desk.setTime(t);
   room.setTime(t);
   jungle.setTime(t);
+  lava.setTime(t);
   // under the bed it's dim and blue: the room light drops away round the flashlight
   const d = room.dim;
   if (d > 0) {
@@ -312,7 +313,7 @@ window.addEventListener('keydown', (e) => {
 });
 document.getElementById('skip-intro').addEventListener('click', () => intro.skip());
 
-// "Print it for real" shows when you park back in the bay in front of the printer
+// "Print it for real" (the Buy button) shows when you park on the photo spot at the top of Lava Island
 const printBtn = document.getElementById('print-real');
 printBtn.addEventListener('click', () => {
   console.log('[Tiny Cars] "Print it for real" clicked. The shop is not built yet.', { car: 'orange' });
@@ -325,10 +326,34 @@ const honkBtn = document.getElementById('honk');
 const honk = () => { if (drive.on) room.honk(car.position); };
 honkBtn.addEventListener('pointerdown', (e) => { honk(); e.preventDefault(); });
 window.addEventListener('keydown', (e) => { if ((e.key === 'h' || e.key === 'H') && !e.repeat) honk(); });
-function bayCheck() {
-  const inBay = drive.on && drive.world === desk.world && desk.world.inBay(car.position.x, car.position.z);
-  if (drive.on && !inBay) bayArmed = true; // only after you've driven off once
-  printBtn.hidden = !(inBay && bayArmed && Math.abs(drive.speed) < 2.5);
+// the summit plaza on Lava Island: confetti and fireworks when you get there, a camera flash when
+// you park on the photo spot, and then the Buy button
+let onPlaza = false, onSpot = false, plazaCool = 0;
+const flash = document.createElement('div');
+flash.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .5s ease-out;z-index:5';
+document.body.appendChild(flash);
+function plazaCheck(dt) {
+  plazaCool = Math.max(0, plazaCool - dt);
+  const p = car.position, here = drive.on && drive.world === board;
+  const dp = Math.hypot(p.x - PLAZA.x, p.z - PLAZA.z);
+  const inPlaza = here && dp < PLAZA.r - 0.2 && p.y > PLAZA.y - 1;
+  if (inPlaza && !onPlaza && plazaCool === 0) {
+    plazaCool = 20;
+    fx.confettiBurst(PLAZA.x, PLAZA.y + 2.4, PLAZA.z, 180);
+    [[-1.6, -1.2], [1.8, -0.6], [0.2, 1.9], [-1.2, 1.4]].forEach(([a, b], k) => fx.firework(PLAZA.x + a, PLAZA.y + 1.2, PLAZA.z + b, 0.3 + k * 0.4));
+    showToast('🌋 You made it to the top of Lava Island!', 3000);
+  }
+  onPlaza = inPlaza;
+  const s = lava.plaza.spot;
+  const parked = here && Math.hypot(p.x - s.x, p.z - s.z) < 1.0 && Math.abs(drive.speed) < 0.6;
+  if (parked && !onSpot) {
+    flash.style.transition = 'none';
+    flash.style.opacity = '0.85';
+    requestAnimationFrame(() => { flash.style.transition = 'opacity .6s ease-out'; flash.style.opacity = '0'; });
+    showToast('📸 Say cheese! Love it? Print it for real.', 3200);
+  }
+  onSpot = parked || (onSpot && here && Math.hypot(p.x - s.x, p.z - s.z) < 1.3);
+  printBtn.hidden = !(onSpot && Math.abs(drive.speed) < 2.5);
 }
 
 // jump the camera between the diorama and the desk
@@ -475,7 +500,7 @@ function simulate(dt) {
   fx.tick(dt);
   room.tick(dt, t, { car, driving: drive.on && drive.world === room.world });
   if (Math.abs(room.dim - lastDim) > 0.0005) { lastDim = room.dim; applyTime(timeNow); }
-  bayCheck();
+  plazaCheck(dt);
   const tx = controls.target.x;
   if (roomLit ? tx > DESK.x + 58 : tx < DESK.x + 54) lightRoom(!roomLit); // the room ends where the board begins
   placeLamps(controls.target);
@@ -504,4 +529,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, caveView, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, frameOnce: render, step: simulate, pause: (p) => (paused = p) };

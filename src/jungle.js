@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { P } from './palette.js';
 import { ROAD_W, HEAD, JOIN, RAVINE, ravineDist, summit, SNOW_ROAD, heightAt, nearestRoad, snowLine, jungleness } from './terrain.js';
 import { mat, shadowy, makeContext, rock } from './props.js';
-import { cedar, pine, snowy, woodSign } from './ridge.js';
+import { cedar, pine, snowy } from './ridge.js';
 import { mergeGroup } from './bake.js';
 import { buildJungleRun, inSight, firePoles } from './jungleRun.js';
 import { streamDist } from './terrain.js';
@@ -371,29 +371,6 @@ function stream(ctx) {
   }
 }
 
-// --- the Lava Island sign by the barrier at the end of the road -------------------------------------
-function lavaSign(ctx) {
-  const e = summit[summit.length - 1];
-  const s = woodSign(['LAVA ISLAND', 'coming soon!']);
-  const x = e.x - e.tx * 0.2 - e.nx * 2.6, z = e.z - e.tz * 0.2 - e.nz * 2.6;
-  s.position.set(x, heightAt(x, z) - 0.05, z);
-  s.rotation.y = Math.atan2(-e.tx, -e.tz) + 0.35;
-  ctx.group.add(s);
-  ctx.taken.push([x, z, 1.2]);
-  // a tiny smoking volcano on a post beside it, so you know what's coming
-  const v = new THREE.Group();
-  const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.42, 0.45, 7), mat('#6b5a5a'));
-  cone.position.y = 0.22;
-  const lava = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.05, 7), new THREE.MeshStandardMaterial({ color: '#ff7a2a', emissive: '#ff5a1a', emissiveIntensity: 1.2, flatShading: true }));
-  lava.position.y = 0.45;
-  const drip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.25, 0.06), lava.material);
-  drip.position.set(0.12, 0.33, 0.18);
-  drip.rotation.z = -0.4;
-  v.add(cone, lava, drip);
-  v.position.set(0.95, 1.85, 0);
-  s.add(shadowy(v));
-}
-
 const near = (x, z, list) => list.some(([px, pz, r]) => Math.hypot(x - px, z - pz) < r);
 
 export function buildJungle() {
@@ -407,7 +384,6 @@ export function buildJungle() {
 
   ropeBridge(ctx);
   stream(ctx);
-  lavaSign(ctx);
   const run = buildJungleRun(ctx);
   ctx.wetAt = run.wetAt;
   ctx.setTime = run.setTime;
@@ -499,7 +475,7 @@ export function buildJungle() {
     ctx.taken.push([x, z, r * 0.8]);
   }
   // undergrowth right along the jungle road's edges: ferns and big leaves
-  for (let i = SNOW_ROAD.iT + 40; i < summit.length - 6; i += 4) {
+  for (let i = SNOW_ROAD.iT + 40; i < SNOW_ROAD.iL - 6; i += 4) {
     const p = summit[i];
     if (p.deck || jungleness(p.x, p.z) < 0.35) continue;
     for (const side of [-1, 1]) {

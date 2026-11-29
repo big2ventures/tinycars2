@@ -317,7 +317,13 @@ export function buildBackCountry() {
   const ctx = makeContext(131);
   const { rand } = ctx;
   const stone = [mat(P.backRock[0]), mat(P.backRock[1])];
-  for (const t of TILES.filter((q) => q.name === 'Back Country')) {
+  for (const t of TILES.filter((q) => q.name === 'Back Country' || q.name === 'Lava Island')) {
+    if (t.name === 'Lava Island') {
+      // (no rocks here, but the random numbers its rocks took before are skipped all the same, so
+      // the rocks on the tiles after it stay where they were)
+      for (let k = 0; k < (t.ix === 12 ? 53 : 32); k++) rand();
+      continue;
+    }
     for (let k = 0; k < 16; k++) {
       const x = t.cx + (rand() * 2 - 1) * (HALF - 1), z = t.cz + (rand() * 2 - 1) * (HALF - 1);
       if (nearestRoad(x, z).d < ROAD_W / 2 + 1.5 || !ctx.free(x, z, 0.8) || heightAt(x, z) > 1.6 || jungleness(x, z) > 0.1) continue; // (not on the mountain's foothills, nor in the jungle)
