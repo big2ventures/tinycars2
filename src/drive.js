@@ -5,7 +5,7 @@ import { mountainBlocks } from './mountain.js';
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
 // The camera keeps its orbit angle and simply follows the car, so you still look into
 // the mountain's cutaway while you drive through the tunnel. Two other cameras can be switched
-// to (V): one from above the car and one from the side.
+// to (V): a chase camera behind the car, like in most car games, and one from the side.
 
 const MAX = 11, REVERSE = 4.5, ACCEL = 9, BRAKE = 18, DRAG = 2.2, STEER = 2.3, CAR_R = 0.75;
 
@@ -50,17 +50,19 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   const look = new THREE.Vector3();
   const aim = new THREE.Vector3();
   const front = car.wheels.filter((w) => w.position.x > 0);
-  // the other cameras: 'top' looks down from above the car, 'side' rides alongside it
-  const CAMS = ['follow', 'top', 'side'];
+  // the other cameras: 'chase' trails behind the car and a little above it, looking down the road
+  // ahead (like in most car games), 'side' rides alongside it
+  const CAMS = ['follow', 'chase', 'side'];
   const cam = { mode: 'follow', f: new THREE.Vector3(1, 0, 0), pos: new THREE.Vector3(), look: new THREE.Vector3(), side: 1, fresh: true };
   const want3 = new THREE.Vector3(), right = new THREE.Vector3();
   function rig(dt, hx, hz) {
     const L = Math.hypot(hx, hz);
     if (L > 0.3) cam.f.lerp(want3.set(hx / L, 0, hz / L), cam.fresh ? 1 : Math.min(1, dt * 3)).normalize(); // (straight up or down in the loop: keep the last heading)
     const f = cam.f, p = car.position;
-    if (cam.mode === 'top') {
-      want3.copy(p).addScaledVector(f, -6); want3.y += 19;
-      look.copy(p).addScaledVector(f, 2);
+    if (cam.mode === 'chase') {
+      // low enough to stay under the tunnel's ceiling, high enough to see over the car
+      want3.copy(p).addScaledVector(f, -7); want3.y += 2.9;
+      look.copy(p).addScaledVector(f, 3.5); look.y += 0.9;
     } else {
       // stay on the side facing the room (towards +z), where nothing is in the way
       right.set(-f.z, 0, f.x);

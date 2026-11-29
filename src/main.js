@@ -245,9 +245,9 @@ toggle.addEventListener('click', () => setGoal(timeGoal < 0.5));
 window.addEventListener('keydown', (e) => {
   if (e.key === 'n' || e.key === 'N') setGoal(timeGoal < 0.5);
 });
-// while driving: switch between the follow camera, one from above and one from the side (V)
+// while driving: switch between the follow camera, a chase camera and one from the side (V)
 const camBtn = document.getElementById('cam-toggle');
-const camNames = { follow: 'Follow', top: 'Top', side: 'Side' };
+const camNames = { follow: 'Follow', chase: 'Chase', side: 'Side' };
 const camLabel = () => { camBtn.querySelector('.mode').textContent = camNames[drive.cam]; };
 const nextCam = () => { if (drive.on && !intro.playing) { drive.cycleCam(); camLabel(); } };
 camBtn.addEventListener('click', () => { nextCam(); camBtn.blur(); });
@@ -409,12 +409,11 @@ function frame() {
   room.tick(dt, t, { car, driving: drive.on && drive.world === room.world });
   if (Math.abs(room.dim - lastDim) > 0.0005) { lastDim = room.dim; applyTime(timeNow); }
   bayCheck();
-  clouds.visible = !(drive.on && drive.cam === 'top'); // they'd drift right between the top camera and the car
   const tx = controls.target.x;
   if (roomLit ? tx > DESK.x + 58 : tx < DESK.x + 54) lightRoom(!roomLit); // the room ends where the board begins
   placeLamps(controls.target);
   flyStep(Math.max(dt, 1 / 60));
-  if (controls.enabled) controls.update(); // (off while the top or side camera is on)
+  if (controls.enabled) controls.update(); // (off while the chase or side camera is on)
   render();
   requestAnimationFrame(frame);
 }
