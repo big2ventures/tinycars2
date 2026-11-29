@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { buildTerrain, road, CENTER_X, CENTER_Z } from './terrain.js';
+import { buildTerrain, road, roads, CENTER_X, CENTER_Z } from './terrain.js';
 import { makeCar } from './car.js';
 import { buildMeadow, buildClouds, glow } from './props.js';
 import { buildCove } from './cove.js';
@@ -339,4 +339,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads };

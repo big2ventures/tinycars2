@@ -1,47 +1,121 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
 import { makeCar } from './car.js';
-import { TILES, track, beside, band, stripMesh, nearestRoad, ROAD_W } from './terrain.js';
-import { mat, shadowy, makeContext, settle, scatterTrees, scatterFlowers, rock, lampsAlong } from './props.js';
+import { TILES, HALF, track, exitLane, road, beside, band, stripMesh, nearestRoad, heightAt, ROAD_W, CREST } from './terrain.js';
+import { mat, shadowy, makeContext, settle, scatterTrees, scatterFlowers, rock, streetLamp } from './props.js';
 
-// Hilltop Raceway (ref 29), two tiles wide: a big circuit with red-and-white curbs, a chequered
-// start arch, grandstands, a pit garage, tyre stacks, a golden trophy on the infield hill
-// and two little race cars doing laps.
+// Hilltop Raceway (ref 29), two tiles wide. The tunnel road runs straight onto the start
+// straight under the chequered arch. The circuit climbs a hill, drops into a tight hairpin,
+// rolls back over the jump crest and sweeps round to the start again. After a lap, a painted
+// exit lane with an EXIT sign peels off to the north edge, where the next area will join.
 
 const HW = track.width / 2;
-// on this loop the left-hand side is always the outside
-const OUT = 1;
+const N = track.length;
+const wrap = (i) => ((i % N) + N) % N;
+const CURB = 0.42; // curb width, just outside the track edge
 
-const nearestTrackIndex = (x, z) => {
+const nearestIndex = (r, x, z) => {
   let best = Infinity, bi = 0;
-  track.forEach((p, i) => {
+  r.forEach((p, i) => {
     const d = (p.x - x) ** 2 + (p.z - z) ** 2;
     if (d < best) { best = d; bi = i; }
   });
   return bi;
 };
+const nearestTrackIndex = (x, z) => nearestIndex(track, x, z);
+// distance from a point to a road's centreline (by its samples)
+const distTo = (r, x, z) => {
+  let best = Infinity;
+  for (let i = 0; i < r.length; i += 2) best = Math.min(best, (r[i].x - x) ** 2 + (r[i].z - z) ** 2);
+  return Math.sqrt(best);
+};
 
 // is a point inside the track loop? (even-odd test against the centreline)
 export function insideTrack(x, z) {
   let inside = false;
-  for (let i = 0, j = track.length - 1; i < track.length; j = i++) {
+  for (let i = 0, j = N - 1; i < N; j = i++) {
     const a = track[i], b = track[j];
     if ((a.z > z) !== (b.z > z) && x < ((b.x - a.x) * (z - a.z)) / (b.z - a.z) + a.x) inside = !inside;
   }
   return inside;
 }
 
-function curbs(group) {
+// signed curvature at sample i (1/radius; positive turns towards the left normal)
+const curvature = (i, k = 10) => {
+  const a = track[wrap(i - k)], b = track[wrap(i + k)];
+  return Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz) / (2 * k * 0.104);
+};
+const CURV = track.map((_, i) => curvature(i));
+// corners: anything tighter than a radius of about 13, widened a little each way
+const corner = CURV.map((_, i) => {
+  for (let k = -14; k <= 14; k += 2) if (Math.abs(CURV[wrap(i + k)]) > 1 / 13) return true;
+  return false;
+});
+
+// where the exit lane and the tunnel road meet the track, the curbs and edge lines stop
+const isGap = (x, z) => distTo(exitLane, x, z) < exitLane.width / 2 + 0.35 || distTo(road, x, z) < ROAD_W / 2 + 0.35;
+const sideAt = (i, side, off) => {
+  const p = track[i];
+  return [p.x + p.nx * side * off, p.z + p.nz * side * off];
+};
+
+// red-and-white curbs on the corners and down the start straight, both sides
+function curbs(group, startFrom, startTo) {
   const red = [], white = [];
-  const step = 7;
-  for (let i = 0, k = 0; i < track.length; i += step, k++) {
-    const to = Math.min(track.length - 1, i + step);
-    const list = k % 2 ? white : red;
-    list.push(...band(track, HW, HW + 0.34, 0.055, i, to), ...band(track, -HW - 0.34, -HW, 0.055, i, to));
+  const step = 6;
+  for (const side of [1, -1]) {
+    for (let i = 0; i < N; i += step) {
+      const straight = i >= startFrom && i <= startTo;
+      if (!corner[i] && !straight) continue;
+      const [x, z] = sideAt(i, side, HW + CURB / 2);
+      if (isGap(x, z)) continue;
+      const to = Math.min(N - 1, i + step);
+      const verts = side > 0 ? band(track, HW, HW + CURB, 0.06, i, to) : band(track, -HW - CURB, -HW, 0.06, i, to);
+      ((i / step) % 2 ? white : red).push(...verts);
+    }
   }
-  // close the loop's last little gap
-  red.push(...band(track, HW, HW + 0.34, 0.055, track.length - 1, track.length - 1));
   group.add(stripMesh(red, P.curbRed), stripMesh(white, P.curbWhite));
+}
+
+// thin white lines just inside both edges of the track and the exit lane
+function edgeLines(group) {
+  const v = [];
+  for (const side of [1, -1]) {
+    for (let i = 0; i < N; i += 2) {
+      const [x, z] = sideAt(i, side, HW - 0.14);
+      if (isGap(x, z)) continue;
+      const a = side > 0 ? HW - 0.2 : -HW + 0.08, b = a + 0.12;
+      v.push(...band(track, a, b, 0.058, i, Math.min(N - 1, i + 2)));
+    }
+    const ehw = exitLane.width / 2;
+    for (let i = 0; i < exitLane.length - 1; i += 2) {
+      const p = exitLane[i];
+      const x = p.x + p.nx * side * (ehw - 0.14), z = p.z + p.nz * side * (ehw - 0.14);
+      if (distTo(track, x, z) < HW + 0.2) continue; // not across the track where they overlap
+      const a = side > 0 ? ehw - 0.2 : -ehw + 0.08;
+      v.push(...band(exitLane, a, a + 0.12, 0.056, i, Math.min(exitLane.length - 1, i + 2)));
+    }
+  }
+  group.add(stripMesh(v, P.curbWhite));
+}
+
+// a flat painted arrow on the road, pointing along `yaw`
+const arrowShape = (() => {
+  const s = new THREE.Shape();
+  s.moveTo(-0.75, -0.13); s.lineTo(0.15, -0.13); s.lineTo(0.15, -0.36); s.lineTo(0.75, 0);
+  s.lineTo(0.15, 0.36); s.lineTo(0.15, 0.13); s.lineTo(-0.75, 0.13); s.closePath();
+  const g = new THREE.ShapeGeometry(s);
+  g.rotateX(-Math.PI / 2);
+  return g;
+})();
+function paintArrow(group, x, z, y, yaw, scale = 1) {
+  const m = new THREE.Mesh(arrowShape, mat(P.curbWhite, { side: THREE.DoubleSide }));
+  m.position.set(x, y, z);
+  m.rotation.y = yaw;
+  m.scale.setScalar(scale);
+  m.receiveShadow = true;
+  m.userData.noInk = true;
+  group.add(m);
 }
 
 // chequered squares laid flat across the track at sample i
@@ -98,6 +172,48 @@ function arch(i) {
   g.position.set(p.x, p.y, p.z);
   g.rotation.y = Math.atan2(-p.tz, p.tx);
   return g;
+}
+
+// A green road sign on two posts with "EXIT" and an arrow up and to the left
+function exitSign() {
+  const g = new THREE.Group();
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 128;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#2f9e6a';
+  c.fillRect(0, 0, 256, 128);
+  c.strokeStyle = '#fbf4e6';
+  c.lineWidth = 8;
+  c.strokeRect(9, 9, 238, 110);
+  c.fillStyle = '#fbf4e6';
+  c.font = 'bold 64px "Trebuchet MS", "Arial Rounded MT Bold", sans-serif';
+  c.textBaseline = 'middle';
+  c.fillText('EXIT', 92, 68);
+  // a chunky arrow bending up and to the left
+  c.lineWidth = 13;
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.beginPath();
+  c.moveTo(62, 104); c.lineTo(62, 62); c.lineTo(34, 36);
+  c.stroke();
+  c.beginPath();
+  c.moveTo(28, 62); c.lineTo(26, 28); c.lineTo(60, 30);
+  c.stroke();
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const green = mat('#2f9e6a');
+  const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 });
+  // BoxGeometry faces: +x, -x, +y, -y, +z, -z. The sign faces +z.
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.95, 0.1), [green, green, green, green, face, green]);
+  board.position.y = 2.05;
+  g.add(board);
+  [-0.7, 0.7].forEach((x) => {
+    const pole = new THREE.Mesh(new THREE.BoxGeometry(0.1, 2.1, 0.1), mat(P.lampPost));
+    pole.position.set(x, 1.05, -0.08);
+    g.add(pole);
+  });
+  return shadowy(g);
 }
 
 function grandstand() {
@@ -196,75 +312,139 @@ function raceCar(body, ctx, speed, lane, offset) {
   stripe.position.y = 1.08;
   stripe.userData.noInk = true;
   racer.add(stripe);
+  racer.rotation.order = 'YXZ';
   shadowy(racer);
   ctx.group.add(racer);
   ctx.racers.push(racer);
   ctx.ticks.push((t) => {
-    const s = ((t * speed) / 0.104 + offset) % track.length;
+    const s = ((t * speed) / 0.104 + offset) % N;
     const i = Math.floor(s), f = s - i;
-    const a = track[i], b = track[(i + 1) % track.length];
+    const a = track[i], b = track[(i + 1) % N];
     racer.position.set(
       a.x + (b.x - a.x) * f + a.nx * lane,
       a.y + (b.y - a.y) * f + 0.045,
       a.z + (b.z - a.z) * f + a.nz * lane
     );
-    racer.rotation.y = Math.atan2(-a.tz, a.tx);
+    // nose up and down with the hills
+    const ahead = track[(i + 7) % N], behind = track[(i - 7 + N) % N];
+    racer.rotation.set(0, Math.atan2(-a.tz, a.tx), Math.atan2(ahead.y - behind.y, 1.46));
     racer.wheels.forEach((w) => (w.rotation.z = -t * speed * 3.4));
   });
 }
 
-// Tiles 4 and 5: Hilltop Raceway, one big circuit across two tiles
+// Tiles 4 and 5: Hilltop Raceway, one flowing circuit across two tiles
 export function buildRaceway() {
   const tiles = [TILES[3], TILES[4]];
   const ctx = makeContext(37);
   ctx.racers = [];
-  curbs(ctx.group);
+  const onBoard = (x, z, m = 0.5) => tiles.some((t) => Math.abs(x - t.cx) < HALF - m && Math.abs(z - t.cz) < HALF - m);
+  const clearOfLanes = (x, z, r) => distTo(exitLane, x, z) > exitLane.width / 2 + r && distTo(road, x, z) > ROAD_W / 2 + r;
 
-  // Start/finish on the long top straight
-  const s0 = nearestTrackIndex(55, -15.4);
+  // Start/finish just after the tunnel road joins, with the arch over it
+  const s0 = nearestTrackIndex(47.6, -28.5);
+  const split = nearestTrackIndex(exitLane[0].x, exitLane[0].z);
+  const climb = nearestTrackIndex(62, -29.6);
+  curbs(ctx.group, nearestTrackIndex(44.6, -28.2), climb);
+  edgeLines(ctx.group);
   startLine(ctx.group, s0);
   ctx.group.add(arch(s0));
-  ctx.taken.push([track[s0].x + track[s0].nx * (HW + 0.7), track[s0].z + track[s0].nz * (HW + 0.7), 0.4]);
-  ctx.taken.push([track[s0].x - track[s0].nx * (HW + 0.7), track[s0].z - track[s0].nz * (HW + 0.7), 0.4]);
+  for (const side of [1, -1]) ctx.taken.push([...sideAt(s0, side, HW + 0.7), 0.4]);
 
-  // Two grandstands in the infield, facing the top straight
-  [[49.5, -15.4], [62.5, -16]].forEach(([x, z]) => {
-    const at = beside(nearestTrackIndex(x, z), -OUT, HW + 1.3, track);
-    at.y = settle(at.x, at.z, 1.4);
-    ctx.place(grandstand(), at, 2.6);
+  // The exit: arrows on the left half of the start straight bending off into the lane, then
+  // more arrows down the lane, and the EXIT sign standing in the gore between the two
+  const exitSide = Math.sign((exitLane[20].x - track[split].x) * track[split].nx + (exitLane[20].z - track[split].z) * track[split].nz);
+  [-60, -30].forEach((back, k) => {
+    const i = wrap(split + back), p = track[i];
+    const yaw = Math.atan2(-p.tz, p.tx) + exitSide * (k ? 0.32 : 0.16); // turns a little more each time
+    paintArrow(ctx.group, p.x + p.nx * exitSide * 0.9, p.z + p.nz * exitSide * 0.9, p.y + 0.065, yaw, 0.9);
   });
-  // Pit garage outside the bottom of the big hairpin
+  [10, 34].forEach((j) => {
+    const p = exitLane[j], q = exitLane[j + 3];
+    paintArrow(ctx.group, p.x, p.z, p.y + 0.062, Math.atan2(-(q.z - p.z), q.x - p.x), 0.9);
+  });
   {
-    const at = beside(nearestTrackIndex(72.5, -28), OUT, HW + 1.9, track);
-    at.y = settle(at.x, at.z, 1.4);
-    ctx.place(pitGarage(), at, 2.6);
+    // the gore: the first point where lane and track have parted enough to stand a sign between them
+    let j = 0;
+    while (j < exitLane.length - 1 && distTo(track, exitLane[j].x, exitLane[j].z) < HW + exitLane.width / 2 + 1.4) j++;
+    const p = exitLane[j];
+    const ti = nearestTrackIndex(p.x, p.z), q = track[ti];
+    const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz);
+    const gap = l - HW - exitLane.width / 2;
+    const x = p.x + (dx / l) * (exitLane.width / 2 + gap / 2), z = p.z + (dz / l) * (exitLane.width / 2 + gap / 2);
+    // face drivers coming along the start straight
+    const yaw = Math.atan2(-q.tx, -q.tz) + Math.PI;
+    ctx.place(exitSign(), { x, z, y: heightAt(x, z) - 0.05, yaw }, 0.35);
+    ctx.exitSign = { x, z };
   }
-  // Tyre stacks on the outside of the corners
-  [[80.8, -18.8], [80.6, -24.6], [44.5, -33], [41, -30.2], [41.2, -17.6]].forEach(([x, z]) => {
-    const i = nearestTrackIndex(x, z);
-    [-0.7, 0, 0.7].forEach((along) => {
-      const j = (i + Math.round(along * 9) + track.length) % track.length;
-      const at = beside(j, OUT, HW + 0.9, track);
-      ctx.place(tyreStack(ctx.rand), at, 0.45);
-    });
-  });
 
-  // Golden trophy on the little hill in the infield
+  // Two grandstands on the far side of the start straight, looking across it at the arch
+  [44.2, 51.6].forEach((x) => {
+    const i = nearestTrackIndex(x, -28.4);
+    const z = track[i].z - (HW + 2.3);
+    ctx.place(grandstand(), { x, z, y: settle(x, z, 1.4), yaw: 0 }, 2.6);
+  });
+  // Pit garage in the infield, doors onto the start straight
   {
-    const x = 72, z = -21.4;
+    const x = 58.4, i = nearestTrackIndex(x, -29);
+    const z = track[i].z + HW + 2.4;
+    ctx.place(pitGarage(), { x, z, y: settle(x, z, 1.6), yaw: Math.PI }, 2.6);
+  }
+  // Golden trophy on top of the infield hill
+  {
+    const x = 52, z = -22.4;
     ctx.place(trophy(), { x, z, y: settle(x, z, 0.6), yaw: 0.3 }, 1.4);
   }
 
-  // Two race cars lapping, a blue one and a purple one
-  raceCar(P.raceCar, ctx, 6.2, -0.55, 0);
-  raceCar(P.raceCar2, ctx, 5.6, 0.6, 340);
+  // Little pennant flags on both sides of the jump crest, so you can see it coming
+  {
+    const i = nearestTrackIndex(CREST.x, CREST.z);
+    const pole = mat(P.curbWhite);
+    [1, -1].forEach((side, k) => {
+      const [x, z] = sideAt(i, side, HW + CURB + 0.35);
+      const g = new THREE.Group();
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.5, 5), pole);
+      stick.position.y = 0.75;
+      const flag = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.6, 3), mat(P.seat[k ? 1 : 0]));
+      flag.rotation.z = -Math.PI / 2;
+      flag.position.set(0.3, 1.3, 0);
+      g.add(stick, flag);
+      ctx.place(shadowy(g), { x, z, y: heightAt(x, z) - 0.05, yaw: Math.atan2(-track[i].tz, track[i].tx) + Math.PI }, 0.2);
+    });
+  }
 
-  lampsAlong(ctx, 3, [0.25, 0.75], track);
-  lampsAlong(ctx, 4, [0.2, 0.55, 0.9], track);
+  // Tyre stacks round the outside of each corner
+  for (let i = 0; i < N; i += 16) {
+    if (Math.abs(CURV[i]) < 1 / 9) continue;
+    const out = -Math.sign(CURV[i]);
+    const [x, z] = sideAt(i, out, HW + CURB + 0.75);
+    if (!onBoard(x, z) || !clearOfLanes(x, z, 0.8) || distTo(track, x, z) < HW + CURB + 0.5 || !ctx.free(x, z, 0.35)) continue;
+    ctx.place(tyreStack(ctx.rand), { x, z, y: heightAt(x, z) - 0.03, yaw: ctx.rand() * 3 }, 0.45);
+  }
+  // and a little wall of them on the hairpin's outside and where the jump lands
+  for (const [ax, az] of [[81.3, -27.6], [81.0, -30.4], [55.3, -14.0], [52.4, -13.6]]) {
+    if (onBoard(ax, az, 0.4) && ctx.free(ax, az, 0.35) && distTo(track, ax, az) > HW + CURB + 0.4) ctx.place(tyreStack(ctx.rand), { x: ax, z: az, y: heightAt(ax, az) - 0.03 }, 0.45);
+  }
+
+  // Two race cars lapping, a blue one and a purple one
+  raceCar(P.raceCar, ctx, 6.2, -0.6, 0);
+  raceCar(P.raceCar2, ctx, 5.6, 0.65, 380);
+
+  // Street lamps round the circuit (they light up at dusk)
+  [[48.6, -1], [66, 1], [77.5, -1], [70, 1], [58, 1], [46, -1], [41.6, 1]].forEach(([x, side], k) => {
+    const zGuess = k < 3 ? -30 : -18;
+    const i = nearestTrackIndex(x, k === 6 ? -21 : zGuess);
+    for (const s of [side, -side]) {
+      const at = beside(i, s, HW + CURB + 0.45, track);
+      if (!onBoard(at.x, at.z) || !clearOfLanes(at.x, at.z, 0.6) || !ctx.free(at.x, at.z, 0.4)) continue;
+      at.yaw += Math.PI; // arm reaches over the track
+      ctx.lights.push(ctx.place(streetLamp(), at, 0.4).userData.light);
+      break;
+    }
+  });
 
   // Trees on the hills round the circuit, flowers and rocks
   tiles.forEach((tile) => {
-    scatterTrees(ctx, tile, 26, { ok: (x, z) => !insideTrack(x, z) || ctx.rand() < 0.12, pineOdds: 0.5, blossomOdds: 0.12 });
+    scatterTrees(ctx, tile, 24, { ok: (x, z) => (!insideTrack(x, z) || ctx.rand() < 0.12) && Math.hypot(x - CREST.x, z - CREST.z) > 3, pineOdds: 0.5, blossomOdds: 0.12 });
     for (let k = 0; k < 8; k++) {
       const x = tile.cx + (ctx.rand() * 2 - 1) * 11, z = tile.cz + (ctx.rand() * 2 - 1) * 11;
       if (!ctx.free(x, z, 0.5) || nearestRoad(x, z).d < ROAD_W / 2 + 0.8) continue;

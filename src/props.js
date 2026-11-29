@@ -220,7 +220,7 @@ function juiceStand() {
   return shadowy(g);
 }
 
-function streetLamp() {
+export function streetLamp() {
   const g = new THREE.Group();
   const m = mat(P.lampPost, { roughness: 0.6 });
   const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 2.0, 6), m);

@@ -22,9 +22,11 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - Stone portals, warm tunnel lamps, a low wall along the open side, pine forest on the foothills
 
 **4–5. Hilltop Raceway** (two tiles east of the pass)
-- One big circuit across two tiles: a long straight, a sweeping hairpin and an infield chicane, with red-and-white curbs
-- A chequered start arch, two grandstands, a pit garage, tyre stacks and a golden trophy on the infield hill
-- Two race cars doing laps
+- The road out of the mountain tunnel runs straight onto the start straight, under the chequered arch
+- One flowing lap over the hills: up a climb after the start, a tight hairpin at the far end, a long rolling back straight with a small jump crest where the car gets a little air, and a sweeping bend back to the start
+- Red-and-white curbs on the corners and down the start straight, white edge lines, tyre stacks round the outside of the corners
+- After a lap, take the exit lane: painted arrows bend off the start straight, an EXIT sign stands where it splits, and the curbs have a gap. It ends at the tile's north edge, ready for the next area
+- Two grandstands overlooking the start straight, a pit garage in the infield, a golden trophy on the infield hill and two race cars doing laps
 
 **The Desk** (its own area, off to the west, not joined to any tile)
 - A kid's wooden desk at toy scale in the bedroom, with a window behind it and a slanting sunbeam
@@ -73,7 +75,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | File | What it holds |
 | --- | --- |
 | `src/palette.js` | The shared colour palette |
-| `src/terrain.js` | Tiles, hills, pond, sea, soil sides, the main road and the race track |
+| `src/terrain.js` | Tiles, hills, pond, sea, soil sides, the main road, the race track, its jump crest and exit lane |
 | `src/car.js` | The little car |
 | `src/props.js` | Shared builders (trees, cottages, lamps, rocks, flowers, clouds) and the Meadow Road tile |
 | `src/cove.js` | The Lighthouse Cove tile |
@@ -83,7 +85,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/printer.js` | The desk's 3D printer and the print-the-car intro |
 | `src/toytrack.js` | The orange toy track from the desk to the floor, its clamps, booster, stands, the drawers and backpack |
 | `src/room.js` | The bedroom floor: boards, rug, cat, blocks, book, crayons, sock, brick house, bed, sunbeams, the hints, the passage under the bed, and driving on the floor and out onto the board |
-| `src/drive.js` | Drive mode: controls, arcade handling, collisions, follow camera |
+| `src/drive.js` | Drive mode: controls, arcade handling, collisions, the jump at the raceway crest, follow camera |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |
 | `src/outline.js` | The cartoon ink-line pass (depth + normal edges) |
 | `src/main.js` | Renderer, camera, lighting, bloom, day/dusk switch, animation loop |

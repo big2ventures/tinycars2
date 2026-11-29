@@ -1107,6 +1107,7 @@ export function roomWorld(track, board) {
       return false;
     },
     offRoad(wx, wz) { return wx - DESK.x >= RAMP.x1 ? board.offRoad(wx, wz) : false; },
+    air(wx, wz) { return wx - DESK.x > RAMP.x1 + 2 && board.air(wx, wz); }, // out on the board only, never off the plank ramp
     nearest(wx, wz) { return wx - DESK.x >= RAMP.x1 ? board.nearest(wx, wz) : { x: EXIT.x + DESK.x, z: EXIT.z + DESK.z, yaw: EXIT.yaw }; },
   };
 }

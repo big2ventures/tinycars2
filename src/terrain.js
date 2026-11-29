@@ -43,14 +43,19 @@ const hills = [
   { x: 35.0, z: -34.6, h: 2.2, r: 3.0 },
   { x: 13.4, z: -14.2, h: 1.7, r: 2.6 },
   { x: 21.2, z: -20.6, h: 1.0, r: 1.8 },
-  // tiles 4-5: Hilltop Raceway (hills round the edges and a little hill in the infield)
+  // tiles 4-5: Hilltop Raceway. The circuit climbs over a hill after the start straight, drops
+  // into the hairpin, rolls back over two humps (one with the jump crest) and round the infield hill
   { x: 37.6, z: -13.6, h: 1.5, r: 2.4 },
   { x: 38.4, z: -35.2, h: 1.8, r: 2.6 },
   { x: 83.2, z: -12.8, h: 2.2, r: 3.0 },
   { x: 83.4, z: -35.0, h: 2.4, r: 3.2 },
-  { x: 64.0, z: -35.8, h: 1.4, r: 2.6 },
-  { x: 72.0, z: -21.2, h: 1.3, r: 2.4 },
-  { x: 49.0, z: -24.6, h: 1.0, r: 2.6 },
+  { x: 66.5, z: -31.4, h: 2.1, r: 3.8 }, // the climb after the start straight
+  { x: 78.0, z: -28.6, h: 1.3, r: 3.2 }, // the hairpin sits on a shoulder
+  { x: 69.0, z: -21.6, h: 1.5, r: 3.4 },
+  { x: 59.0, z: -18.0, h: 1.1, r: 2.6 }, // under the jump crest
+  { x: 52.0, z: -22.4, h: 1.6, r: 2.8 }, // infield hill with the trophy
+  { x: 44.0, z: -17.6, h: 1.0, r: 3.0 },
+  { x: 74.0, z: -14.4, h: 1.6, r: 3.0 },
 ];
 export const pond = { x: -6.2, z: -5.6, r: 2.6 };
 export const sea = { x: 38, z: 6, r: 13, level: -0.35, tile: 1 };
@@ -83,7 +88,7 @@ function rawHeight(x, z) {
 
 // --- Roads -------------------------------------------------------------
 // Each road is a list of samples about 0.1 apart with height, tangent and left normal.
-function makeRoad(points, { closed = false, width = ROAD_W, name } = {}) {
+function makeRoad(points, { closed = false, width = ROAD_W, name, bump = null } = {}) {
   const curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)), closed, 'centripetal');
   const n = Math.round(curve.getLength() / 0.104);
   const pts = (closed ? curve.getSpacedPoints(n).slice(0, -1) : curve.getSpacedPoints(n)).map((p) => ({ x: p.x, z: p.z, y: rawHeight(p.x, p.z) }));
@@ -96,6 +101,7 @@ function makeRoad(points, { closed = false, width = ROAD_W, name } = {}) {
     for (let k = -14; k <= 14; k++) s += closed ? ys[(i + k + ys.length) % ys.length] : ys[Math.min(last, Math.max(0, i + k))];
     p.y = Math.max(0.05, s / 29);
   });
+  if (bump) pts.forEach((p) => (p.y += bump(p.x, p.z)));
   pts.forEach((p, i) => {
     const a = at(i - 1), b = at(i + 1);
     const tx = b.x - a.x, tz = b.z - a.z, l = Math.hypot(tx, tz);
@@ -119,14 +125,27 @@ export const road = makeRoad([
   [25.2, -15.4], [22.2, -18.4], [18.2, -20.4], [15.7, -22.4], [15.9, -24.6], [17.4, -25.3],
   lerpT(0), lerpT(0.25), lerpT(0.5), lerpT(0.75), lerpT(1),
   [33.6, -28.2], [35.6, -28.1], [37.4, -27.6], [38.9, -27.2],
+  // into the raceway: it runs straight on into the circuit's start straight
+  [41.2, -27.5], [44.2, -28.2],
 ], { name: 'main' });
-// A big two-tile race circuit (ref 29): a long top straight, a sweeping hairpin and an infield chicane
+// The jump crest on the back straight: a short sharp hump the car flies off at speed
+export const CREST = { x: 58.4, z: -17.5, h: 0.52, r: 1.55 };
+const crest = (x, z) => CREST.h * Math.exp(-((x - CREST.x) ** 2 + (z - CREST.z) ** 2) / (CREST.r * CREST.r));
+// Hilltop Raceway (ref 29), one flowing lap over the hills of two tiles. It runs anticlockwise
+// seen from above: the start straight eastward, up over a hill, a tight hairpin at the far end,
+// a long rolling back straight with the jump crest, then a sweeping bend back to the start.
 export const track = makeRoad([
-  [42, -16], [54, -15.4], [66, -16.2], [76, -15.2], [80.8, -18.8], [80.6, -24.6], [77, -28.4],
-  [70.5, -27.6], [65, -24.4], [59, -24.6], [55.5, -28.6], [51, -32.6], [44.5, -33], [41, -30.2],
-  [40.4, -24], [40.8, -19.5],
-], { closed: true, width: 3.4, name: 'track' });
-export const roads = [road, track];
+  [45.6, -28.35], [50.5, -28.5], [56, -28.8], [61, -29.4], [65.6, -30.8], [70.2, -32.3], [74.6, -32.6],
+  [77.9, -31.6], [79.9, -29.2], [79.8, -26.6], [78, -24.8], [75.2, -24.3], // the hairpin
+  [71.2, -24.6], [67.2, -23.2], [63.2, -20.5], [58.4, -17.5], [53, -16.1], [47.4, -15.6],
+  [43.2, -16.6], [40.7, -19.6], [40.4, -23.3], [42.2, -26.6],
+], { closed: true, width: 3.6, name: 'track', bump: crest });
+// After a lap, the exit lane peels off the start straight to the north and runs to the tile edge,
+// where the next area (the backyard sandbox) will join on.
+export const exitLane = makeRoad([
+  [53.4, -29.25], [56.2, -29.95], [58.4, -31.4], [59.5, -33.6], [59.8, -36],
+], { width: 2.8, name: 'exit' });
+export const roads = [road, track, exitLane];
 
 // Road sample index at a fraction t (0..1) of the stretch of a road inside a tile
 export function roadAt(tileIx, t, r = road) {
@@ -262,7 +281,7 @@ function buildTile(tile) {
 
 function buildSkirt(tile) {
   const verts = [], cols = [];
-  const cSoil = new THREE.Color(P.soil), cDark = new THREE.Color(P.soilDark), cRoad = new THREE.Color(P.road);
+  const cSoil = new THREE.Color(P.soil), cDark = new THREE.Color(P.soilDark), cRoad = new THREE.Color(P.road), cTrack = new THREE.Color(P.track);
   const top = new THREE.Color();
   const x0 = tile.cx - HALF, x1 = tile.cx + HALF, z0 = tile.cz - HALF, z1 = tile.cz + HALF;
   // only the outside edges of the world get soil sides; shared edges are hidden inside the ground
@@ -281,7 +300,8 @@ function buildSkirt(tile) {
       const a = edge(s / SEGMENTS), b = edge((s + 1) / SEGMENTS);
       const ya = heightAt(a[0], a[1]), yb = heightAt(b[0], b[1]);
       const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-      if (nearestRoad(mx, mz).d < ROAD_W / 2) top.copy(cRoad);
+      const nr = nearestRoad(mx, mz);
+      if (nr.d < ROAD_W / 2) top.copy(nr.road.name === 'main' ? cRoad : cTrack);
       else {
         groundColor(mx, (ya + yb) / 2, mz, top);
         if (top.equals(colors.low) || top.g > top.r) top.copy(colors.edge); // grass reads darker from the side
@@ -339,10 +359,11 @@ function buildRoad() {
   const group = new THREE.Group();
   for (const r of roads) {
     const hw = r.width / 2;
-    group.add(stripMesh(band(r, -hw, hw, r.name === 'track' ? 0.045 : 0.04), r.name === 'track' ? P.track : P.road, { roughness: 0.85 }));
-    if (r.name === 'track') continue; // the track gets curbs instead of a centre line (raceway.js)
+    const race = r.name !== 'main';
+    group.add(stripMesh(band(r, -hw, hw, r.name === 'track' ? 0.045 : r.name === 'exit' ? 0.043 : 0.04), race ? P.track : P.road, { roughness: 0.85 }));
+    if (race) continue; // the track and exit lane get curbs, edge lines and arrows instead (raceway.js)
     const dashes = [];
-    for (let i = 4; i < r.length - 6; i += 9) dashes.push(...band(r, -0.07, 0.07, 0.06, i, i + 4));
+    for (let i = 4; i < r.length - 30; i += 9) dashes.push(...band(r, -0.07, 0.07, 0.06, i, i + 4)); // stops before it joins the track
     group.add(stripMesh(dashes, P.roadLine));
   }
   return group;

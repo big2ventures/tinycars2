@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, CREST } from './terrain.js';
 import { mountainBlocks } from './mountain.js';
 
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
@@ -31,6 +31,8 @@ export function boardWorld(footprints) {
       return false;
     },
     offRoad: (x, z) => nearestRoad(x, z).d > 1.3,
+    // the raceway's jump crest is the one place the car leaves the ground; everywhere else it hugs the hills
+    air: (x, z) => Math.hypot(x - CREST.x, z - CREST.z) < 3.5,
     nearest(x, z) {
       const { p } = nearestRoad(x, z);
       return { x: p.x, z: p.z, yaw: Math.atan2(-p.tz, p.tx) };
@@ -41,7 +43,7 @@ export function boardWorld(footprints) {
 export function createDrive({ car, camera, controls, world: startWorld, track = null, trackFrom = null, trackTo = null }) {
   const keys = new Set();
   const touch = { left: false, right: false, gas: false, brake: false };
-  const state = { on: false, speed: 0, yaw: car.rotation.y, steer: 0, world: startWorld, rail: null };
+  const state = { on: false, speed: 0, yaw: car.rotation.y, steer: 0, world: startWorld, rail: null, vy: 0, air: false, airTime: 0, maxAir: 0 };
   const basis = new THREE.Matrix4();
   const fwd = new THREE.Vector3();
   const look = new THREE.Vector3();
@@ -53,12 +55,52 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   const blocked = (x, z) => {
     const w = state.world;
     if (w.blocked(x, z)) return true;
+    if (state.air) return false; // in the air: steps and slopes below don't matter
     const here = w.ground(car.position.x, car.position.z);
     for (const [dx, dz] of [[0, 0], [0.55, 0], [-0.55, 0], [0, 0.55], [0, -0.55]]) {
       if (Math.abs(w.ground(x + dx, z + dz) - here) > 0.45) return true;
     }
     return false;
   };
+
+  // Over a sharp crest at speed the ground falls away faster than gravity pulls the car down,
+  // so it takes off, keeps its nose angle and lands a little further on.
+  const GRAV = 18;
+  function fly(dt) {
+    const { x, z } = car.position;
+    const w = state.world;
+    const ground = w.ground(x, z);
+    const was = car.position.y - 0.04;
+    if (state.air) {
+      state.vy -= GRAV * dt;
+      const y = was + state.vy * dt;
+      state.airTime += dt;
+      if (y <= ground) {
+        state.air = false;
+        state.maxAir = Math.max(state.maxAir, state.airTime);
+        state.vy = 0;
+        place();
+        return;
+      }
+      car.position.y = y + 0.04;
+      // ease the nose down a little while flying
+      car.rotation.z += (Math.max(-0.35, Math.atan2(state.vy, Math.max(4, Math.abs(state.speed))) * 0.5) - car.rotation.z) * Math.min(1, dt * 3);
+      car.rotation.y = state.yaw;
+      return;
+    }
+    const vy = dt > 0 ? (ground - was) / dt : 0;
+    const ballistic = was + state.vy * dt - 0.5 * GRAV * dt * dt;
+    if (w.air?.(x, z) && state.vy > 1.2 && ballistic > ground + 0.015 && Math.abs(state.speed) > 5) {
+      state.air = true;
+      state.airTime = 0;
+      car.position.y = ballistic + 0.04;
+      state.vy -= GRAV * dt;
+      car.rotation.y = state.yaw;
+      return;
+    }
+    state.vy = vy;
+    place();
+  }
 
   function place() {
     const { x, z } = car.position;
@@ -77,6 +119,8 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     car.position.set(p.x, 0, p.z);
     state.yaw = p.yaw;
     state.speed = 0;
+    state.air = false;
+    state.vy = 0;
     place();
   }
 
@@ -88,6 +132,8 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     state.yaw = car.rotation.y;
     state.speed = 0;
     state.steer = 0;
+    state.air = false;
+    state.vy = 0;
     document.body.classList.toggle('driving', on);
     if (on) {
       controls.autoRotate = false;
@@ -151,6 +197,8 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       state.world = trackTo;
       state.yaw = Math.atan2(-f.T.z, f.T.x);
       state.speed = Math.min(v, 14);
+      state.air = false;
+      state.vy = 0;
       car.position.copy(f.p).addScaledVector(f.B, r.lat);
       place();
       return;
@@ -191,7 +239,8 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
 
     // throttle, brakes and reverse
     let v = state.speed;
-    if (gas) v += (v < 0 ? BRAKE : ACCEL) * dt;
+    if (state.air) { /* no grip in the air: keep the speed */ }
+    else if (gas) v += (v < 0 ? BRAKE : ACCEL) * dt;
     else if (back) v -= (v > 0 ? BRAKE : ACCEL * 0.7) * dt;
     else v -= Math.sign(v) * Math.min(Math.abs(v), DRAG * dt);
     if (hand) v -= Math.sign(v) * Math.min(Math.abs(v), BRAKE * 0.8 * dt);
@@ -205,7 +254,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     const want = (left ? 1 : 0) - (right ? 1 : 0);
     state.steer += (want - state.steer) * Math.min(1, dt * 8);
     const grip = Math.min(1, Math.abs(v) / 3) * (1 - Math.min(0.35, Math.abs(v) / 40));
-    state.yaw += state.steer * STEER * grip * Math.sign(v) * dt * (hand ? 1.5 : 1);
+    state.yaw += state.steer * STEER * grip * Math.sign(v) * dt * (hand ? 1.5 : 1) * (state.air ? 0.35 : 1);
 
     // move, sliding along walls if the way ahead is blocked
     const c = Math.cos(state.yaw), s = -Math.sin(state.yaw);
@@ -216,7 +265,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     else if (!blocked(ox, nz)) { car.position.z = nz; v *= 0.85; }
     else v = -v * 0.25; // bonk
     state.speed = v;
-    place();
+    fly(dt);
 
     front.forEach((w) => (w.rotation.y = state.steer * 0.45));
     car.wheels.forEach((w) => (w.rotation.z -= (v * dt) / 0.29));
@@ -230,5 +279,5 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     camera.position.add(delta);
   }
 
-  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; } };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; } };
 }
