@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { buildTerrain, road, roads, CENTER_X, CENTER_Z } from './terrain.js';
+import { buildTerrain, road, roads, deckAt, CENTER_X, CENTER_Z } from './terrain.js';
 import { makeCar } from './car.js';
 import { buildMeadow, buildClouds, glow } from './props.js';
 import { buildCove } from './cove.js';
@@ -232,6 +232,7 @@ function applyTime(t) {
   if (lampAt) { lampAt = null; placeLamps(controls.target); }
   desk.setTime(t);
   room.setTime(t);
+  jungle.setTime(t);
   // under the bed it's dim and blue: the room light drops away round the flashlight
   const d = room.dim;
   if (d > 0) {
@@ -407,6 +408,12 @@ function tyreFx(dt) {
   const sd = Math.sign(drive.slip), yaw = car.rotation.y;
   fx.tyres(dt, spots, drive.skid, Math.abs(drive.speed) > 1, drive.ice, [sd * Math.sin(yaw), sd * Math.cos(yaw)]);
   if (drive.landings !== landings) { landings = drive.landings; fx.burst(car.position.x, car.position.y, car.position.z); }
+  // splashing across the jungle stream, and setting the rope bridge rocking
+  if (Math.abs(drive.speed) > 0.6 && jungle.wetAt(car.position.x, car.position.z)) {
+    const all = car.wheels.map((w) => { w.getWorldPosition(wheelPos); return [wheelPos.x, g(wheelPos.x, wheelPos.z), wheelPos.z]; });
+    fx.splash(dt, all, drive.speed, Math.cos(yaw) * Math.sign(drive.speed), -Math.sin(yaw) * Math.sign(drive.speed));
+  }
+  jungle.onBridge(Math.abs(car.position.x - 7.4) < 2.2 && Math.abs(car.position.z + 51.4) < 2.2 && !!deckAt(car.position.x, car.position.z), drive.speed);
 }
 
 // The bedroom's own lights (the glow under the blanket, the flashlight and the lamps under the bed)

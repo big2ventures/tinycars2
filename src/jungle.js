@@ -4,6 +4,8 @@ import { ROAD_W, HEAD, JOIN, RAVINE, ravineDist, summit, SNOW_ROAD, heightAt, ne
 import { mat, shadowy, makeContext, rock } from './props.js';
 import { cedar, pine, snowy, woodSign } from './ridge.js';
 import { mergeGroup } from './bake.js';
+import { buildJungleRun, inSight } from './jungleRun.js';
+import { streamDist } from './terrain.js';
 
 // The jungle at the foot of the snowy range. The snow road comes down the outside of the range and
 // slowly turns to jungle on the way, with fewer snowy pines and more palms, ferns and vines; the
@@ -267,12 +269,13 @@ function ropeBridge(ctx) {
   // planks: one every couple of samples, a little uneven, sagging gently in the middle
   const L = i1 - i0;
   const sag = (i) => -0.12 * Math.sin(Math.PI * (i - i0) / L);
+  const deck = new THREE.Group();
   for (let i = i0; i <= i1; i += 2) {
     const p = summit[i];
     const pl = new THREE.Mesh(new THREE.BoxGeometry(p.hw * 2 + 0.25, 0.08, 0.17), plankM[(i >> 1) % 3]);
     pl.position.set(p.x, p.y - 0.05 + sag(i) * 0.3, p.z);
     pl.rotation.set(0, Math.atan2(p.nx, p.nz) - Math.PI / 2, (((i * 7) % 5) - 2) * 0.012, 'YXZ');
-    g.add(pl);
+    deck.add(pl);
   }
   // the two ropes under the planks, the rope rails, and the hangers between them
   const ropeLine = (pts, r = 0.03) => {
@@ -323,7 +326,22 @@ function ropeBridge(ctx) {
   rg.position.set(-mid.x, -mid.y - 0.6, -mid.z);
   mergeGroup(rg, 'rope-rails'); // (they sway, so they're kept out of the static batch)
   const axis = new THREE.Vector3(mid.tx, 0, mid.tz).normalize();
-  ctx.ticks.push((t) => rails.quaternion.setFromAxisAngle(axis, Math.sin(t * 1.4) * 0.035));
+  // the planks swing a touch too (only a touch: you drive on them), and a car on them sets it rocking
+  const dk = new THREE.Group();
+  dk.add(deck);
+  dk.position.set(mid.x, mid.y + 0.6, mid.z);
+  deck.position.set(-mid.x, -mid.y - 0.6, -mid.z);
+  mergeGroup(deck, 'rope-deck');
+  g.add(dk);
+  let rock = 0, last = 0;
+  ctx.onBridge = (on, speed) => { if (on) rock = Math.min(1, rock + Math.abs(speed) * 0.02); };
+  ctx.ticks.push((t) => {
+    const dt = Math.min(0.05, Math.max(0, t - last)); last = t;
+    rock = Math.max(0, rock - dt * 0.35);
+    const a = Math.sin(t * 1.4) * (0.075 + 0.06 * rock) + Math.sin(t * 2.3 + 1) * 0.02;
+    rails.quaternion.setFromAxisAngle(axis, a);
+    dk.quaternion.setFromAxisAngle(axis, a * 0.16);
+  });
   ctx.group.add(shadowy(g));
 }
 
@@ -357,7 +375,7 @@ function stream(ctx) {
 function lavaSign(ctx) {
   const e = summit[summit.length - 1];
   const s = woodSign(['LAVA ISLAND', 'coming soon!']);
-  const x = e.x - e.tx * 2.2 - e.nx * 2.5, z = e.z - e.tz * 2.2 - e.nz * 2.5;
+  const x = e.x - e.tx * 0.2 - e.nx * 2.6, z = e.z - e.tz * 0.2 - e.nz * 2.6;
   s.position.set(x, heightAt(x, z) - 0.05, z);
   s.rotation.y = Math.atan2(-e.tx, -e.tz) + 0.35;
   ctx.group.add(s);
@@ -390,6 +408,9 @@ export function buildJungle() {
   ropeBridge(ctx);
   stream(ctx);
   lavaSign(ctx);
+  const run = buildJungleRun(ctx);
+  ctx.wetAt = run.wetAt;
+  ctx.setTime = run.setTime;
 
   // the ruins: a broken arch and an idol by the road through the grass, pillars round the gorge
   const ruinSpots = [];
@@ -400,7 +421,7 @@ export function buildJungle() {
     ctx.taken.push([x, z, r]);
     ruinSpots.push([x, z]);
   };
-  const clear = (x, z, r) => nearestRoad(x, z).d > ROAD_W / 2 + r && ravineDist(x, z) > 2.8 + r && ctx.free(x, z, r) && !near(x, z, keepOut);
+  const clear = (x, z, r) => nearestRoad(x, z).d > ROAD_W / 2 + r && ravineDist(x, z) > 2.8 + r && streamDist(x, z) > 0.5 + r && ctx.free(x, z, r) && !near(x, z, keepOut);
   const tryPlace = (cands, r, make) => {
     for (const [x, z, yaw] of cands) if (clear(x, z, r)) { ruin(make(), x, z, yaw, r); return true; }
     return false;
@@ -414,6 +435,7 @@ export function buildJungle() {
   }
   for (const [x, z] of ruinSpots.slice(0, 4)) rubble(ctx, x + 1.2, z + 0.9, 3);
 
+  // (tall plants in the chase camera's line of sight to the car are left out: see inSight)
   // plants: thick round the jungle road and the meeting point, thinning out up the range, where
   // they give way to cedars and snowy pines (and on the tail, from snowy pines to palms by its end)
   const plants = [
@@ -426,7 +448,7 @@ export function buildJungle() {
     if (jf < 0.05) continue;
     const y = heightAt(x, z);
     const nr = nearestRoad(x, z);
-    if (nr.d < ROAD_W / 2 + 0.75 || ravineDist(x, z) < 2.7 || near(x, z, keepOut)) continue;
+    if (nr.d < ROAD_W / 2 + 0.75 || ravineDist(x, z) < 2.7 || near(x, z, keepOut) || streamDist(x, z) < 0.55) continue;
     const slope = Math.hypot(heightAt(x + 0.4, z) - y, heightAt(x, z + 0.4) - y) / 0.4;
     if (slope > 1.1 || y > 15) continue;
     const line = snowLine(x, z);
@@ -450,21 +472,45 @@ export function buildJungle() {
       ctx.taken.push([x, z, r]);
     }
     obj.rotation.y = rand() * 6.28;
-    (onRange(x, z) ? tail : ctx.group).add(obj);
     planted++;
+    if (inSight(obj)) { ctx.taken.pop(); continue; }
+    (onRange(x, z) ? tail : ctx.group).add(obj);
+  }
+  // and a thicket on the low ground the jungle road winds through: tall palms, jungle trees, giant
+  // leaves, ferns and flowers, as thick as it'll go between the road's bends
+  const thick = [[palm, 1.1, 0.5], [palm, 1.25, 0.5], [jungleTree, 1.0, 0.75], [bigLeaf, 1.45, 0.45], [bigLeaf, 1.1, 0.4], [fern, 1.15, 0.35], [fern, 0.9, 0.3]];
+  for (let tries = 0, n = 0; tries < 12000 && n < 300; tries++) {
+    const x = -5 + rand() * 16.85, z = -66 + rand() * 29.5;
+    if (jungleness(x, z) < 0.5) continue;
+    const y = heightAt(x, z);
+    if (y > 2.6 || onRange(x, z)) continue;
+    const nr = nearestRoad(x, z);
+    const [make, s0, r] = thick[Math.floor(rand() * thick.length)];
+    const big = make === palm || make === jungleTree;
+    if (nr.d < ROAD_W / 2 + (big ? 1.15 : 0.7) || ravineDist(x, z) < 2.7 || near(x, z, keepOut) || streamDist(x, z) < 0.5 + r * 0.5 || !ctx.free(x, z, r * 0.8)) continue;
+    const slope = Math.hypot(heightAt(x + 0.4, z) - y, heightAt(x, z + 0.4) - y) / 0.4;
+    if (slope > 0.9) continue;
+    const obj = make(rand, s0 * (0.8 + rand() * 0.45));
+    obj.position.set(x, y - 0.06, z);
+    obj.rotation.y = rand() * 6.28;
+    n++;
+    if (inSight(obj)) continue;
+    ctx.group.add(obj);
+    ctx.taken.push([x, z, r * 0.8]);
   }
   // undergrowth right along the jungle road's edges: ferns and big leaves
-  for (let i = SNOW_ROAD.iT + 40; i < summit.length - 6; i += 5) {
+  for (let i = SNOW_ROAD.iT + 40; i < summit.length - 6; i += 4) {
     const p = summit[i];
     if (p.deck || jungleness(p.x, p.z) < 0.35) continue;
     for (const side of [-1, 1]) {
       if (rand() < 0.4) continue;
       const off = p.hw + 0.85 + rand() * 0.9;
       const x = p.x + p.nx * off * side, z = p.z + p.nz * off * side;
-      if (nearestRoad(x, z).d < ROAD_W / 2 + 0.55 || ravineDist(x, z) < 2.6 || !ctx.free(x, z, 0.3) || near(x, z, keepOut)) continue;
+      if (nearestRoad(x, z).d < ROAD_W / 2 + 0.55 || ravineDist(x, z) < 2.6 || streamDist(x, z) < 0.55 || !ctx.free(x, z, 0.3) || near(x, z, keepOut)) continue;
       const obj = (rand() < 0.5 ? fern : bigLeaf)(rand, 0.6 + rand() * 0.35);
       obj.position.set(x, heightAt(x, z) - 0.05, z);
       obj.rotation.y = rand() * 6.28;
+      if (inSight(obj)) continue;
       (onRange(x, z) ? tail : ctx.group).add(obj);
       ctx.taken.push([x, z, 0.3]);
     }
@@ -493,5 +539,8 @@ export function buildJungle() {
     }
   }
   mergeGroup(tail, 'range-tail');
+  // (what's kept clear for planting isn't all solid: nothing here may stick out into the road,
+  // so a car can always drive the whole width of it)
+  ctx.taken = ctx.taken.filter(([x, z, r]) => nearestRoad(x, z).d > 1.08 + r * 0.8 + 0.525);
   return ctx;
 }

@@ -155,6 +155,7 @@ export function createFx(scene) {
   const skids = skidMarks(scene);
   const smoke = puffs(scene, { max: 90, color: 0xf4f1ee, opacity: 0.6, size: 0.22 });
   const spray = puffs(scene, { max: 120, color: 0xffffff, opacity: 0.85, size: 0.1 }); // snow thrown up by the tyres
+  const drops = puffs(scene, { max: 140, color: 0xbfeeff, opacity: 0.8, size: 0.07 }); // water thrown up crossing a stream
   const confetti = bits(scene, {
     max: 320, gravity: 5, drag: 2.2, spin: 7,
     geometry: new THREE.PlaneGeometry(0.16, 0.1),
@@ -197,6 +198,16 @@ export function createFx(scene) {
       }
     }
   }
+  // splashing through water: drops thrown up and out from the wheels, more the faster it goes
+  let dropAcc = 0;
+  function splash(dt, wheels, speed, fx, fz) {
+    dropAcc += dt * Math.min(90, 14 * Math.abs(speed));
+    while (dropAcc > 1) {
+      dropAcc -= 1;
+      const w = wheels[Math.floor(Math.random() * wheels.length)], a = Math.random() * Math.PI * 2, r = 0.6 + Math.random() * 1.4;
+      drops.emit(w[0], w[1] + 0.03, w[2], Math.cos(a) * r - fx * 0.6, 1.6 + Math.random() * 1.8, Math.sin(a) * r - fz * 0.6, 0.35 + Math.random() * 0.3, 0.5 + Math.random() * 0.6);
+    }
+  }
   // a cloud of dust and smoke round a point (landing a jump)
   function burst(x, y, z, n = 10) {
     for (let k = 0; k < n; k++) {
@@ -234,8 +245,9 @@ export function createFx(scene) {
     skids.tick(dt);
     smoke.tick(dt);
     spray.tick(dt);
+    drops.tick(dt);
     confetti.tick(dt);
     sparks.tick(dt);
   }
-  return { tyres, burst, confettiBurst, firework, tick };
+  return { tyres, splash, burst, confettiBurst, firework, tick };
 }

@@ -184,10 +184,37 @@ const OUT = [
   const y0 = RING[RING.length - 1][2], C = c[c.length - 1];
   OUT.forEach((q, k) => q.push(y0 + (JOIN.y - y0) * (c[k + 1] / C)));
 }
-const JUNGLE = [[9.0, -57.2, 0.74], [8.8, -54.2, 0.78], [7.4, -51.4, 0.8], [7.6, -48.4, 0.78], [9.6, -46.2, 0.7], [11.6, -45.2, 0.62]];
+// From the meeting point the jungle road winds on through the jungle: a bump down the east side,
+// over the rope bridge, a dip through the ferns, round a hairpin, through the old temple's archway,
+// over the stream (a splash across the road), round another hairpin and over one more bump to the
+// barrier at the tile's edge (Lava Island, later). Heights here give it its dips and bumps.
+const JUNGLE = [
+  [9.4, -57.6, 0.74], [9.5, -55.4, 1.08], [8.6, -53.6, 0.86], [7.4, -51.6, 0.8], [6.3, -49.6, 0.8], // down the east side and over the bridge
+  [5.6, -47.2, 0.95], [4.2, -44.8, 0.42], [2.4, -42.8, 0.78], [1.1, -40.4, 0.72], // a dip, and round the first hairpin
+  [2.9, -38.5, 0.7], [5.4, -39.4, 0.74], [7.6, -39.0, 0.6], // through the temple's archway, to the splash
+  [9.0, -40.6, 0.5], [9.3, -42.9, 0.92], [9.81, -44.41, 0.72], [10.57, -44.99, 0.64], [11.6, -45.2, 0.62], // round the second hairpin and over a bump to the end
+];
 const OUT_ALL = [RING[RING.length - 1], ...OUT, ...JUNGLE];
 // the ravine the rope bridge crosses: a little gorge with a stream at the bottom
 export const RAVINE = { a: [6.9, -51.55], b: [9.0, -51.05], bed: -1.5, water: -1.12 };
+// The jungle's stream: a waterfall off a mossy cliff in the tile's front corner falls into a pool,
+// and the stream runs from it across the jungle road (a splash), past the temple into a lily pond
+// and on down into the gorge over its edge
+export const JWATER = {
+  cliff: { x: 11.35, z: -36.95 }, pool: { x: 10.85, z: -37.85, r: 0.55 }, pond: { x: 6.95, z: -43.6, r: 0.55 },
+  stream: [[10.85, -37.85], [10.3, -38.5], [9.4, -39.5], [8.4, -40.6], [7.3, -41.9], [7.0, -42.9], [6.95, -43.6], [7.2, -44.6], [7.5, -45.7], [8.3, -46.9], [9.3, -47.7], [9.95, -48.45]],
+  w: 0.3,
+};
+const segDist = (x, z, ax, az, bx, bz) => {
+  const ex = bx - ax, ez = bz - az, t = Math.min(1, Math.max(0, ((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez)));
+  return Math.hypot(x - ax - ex * t, z - az - ez * t);
+};
+export function streamDist(x, z) {
+  const S = JWATER.stream;
+  let d = Infinity;
+  for (let k = 0; k < S.length - 1; k++) d = Math.min(d, segDist(x, z, S[k][0], S[k][1], S[k + 1][0], S[k + 1][1]));
+  return d;
+}
 export const ravineDist = (x, z) => {
   const [ax, az] = RAVINE.a, [bx, bz] = RAVINE.b, ex = bx - ax, ez = bz - az;
   const t = clamp01(((x - ax) * ex + (z - az) * ez) / (ex * ex + ez * ez));
@@ -302,7 +329,7 @@ export function saddleHeight(x, z) {
   return Math.max(0, h + (layered(h) - h) * 0.45 * Math.min(1, h / 3));
 }
 
-function rawHeight(x, z, creek = true) {
+export function rawHeight(x, z, creek = true) {
   let h = 0.16 * Math.sin(x * 0.55 + 1.3) * Math.cos(z * 0.47 - 0.4) + 0.1 * Math.sin(x * 1.3 + z * 0.9);
   for (const k of hills) {
     const d2 = (x - k.x) ** 2 + (z - k.z) ** 2;
@@ -313,6 +340,12 @@ function rawHeight(x, z, creek = true) {
   if (z < BACK_Z && x < -10 && x > -22) for (const k in SNOW_PADS) {
     const p = SNOW_PADS[k], d = Math.hypot(x - p.x, z - p.z);
     if (d < p.r + 1.6) h += (p.y - h) * smooth(p.r + 1.6, p.r, d);
+  }
+  if (x > 5.5 && x < 12 && z < -36.2 && z > -49.5) {
+    // (the stream's channel, the pool under the waterfall and the lily pond)
+    const W = JWATER;
+    const dp = Math.min(Math.hypot(x - W.pool.x, z - W.pool.z) - W.pool.r, Math.hypot(x - W.pond.x, z - W.pond.z) - W.pond.r);
+    h -= Math.max(0.16 * smooth(W.w + 0.35, W.w - 0.05, streamDist(x, z)), 0.3 * smooth(0.35, -0.15, dp));
   }
   if (x > 2 && x < 12 && z < -46 && z > -58) {
     const tv = smooth(2.6, 1.0, ravineDist(x, z));
@@ -553,6 +586,7 @@ const nearIx = (r, x, z) => { let b = 0, bd = Infinity; r.forEach((p, i) => { co
 // will carry on from there. It leaves the drift road with a flared mouth, level with it.
 const SUMMIT_X = -10.6;
 export const SNOW_ROAD = { iS: 0, iT: 0, iJ: 0, iJoin: 0 };
+export const JRUN = { temple: 0, ford: [] }; // (see below)
 const sy = drift[nearIx(drift, SUMMIT_X, -25)].y;
 // Past the back edge it carries on as the snow road, round the outside of the snowy mountain
 // (see RING), and on down the outside of the range (OUT), slowly turning into a jungle road, to
@@ -586,10 +620,17 @@ export const summit = makeRoad(SUMMIT_PTS, { width: 3.1, name: 'summit' });
     p.jungle = i >= iT + THAW;
     // (the bridge: everywhere any part of the road's width is over the gorge)
     const rd = Math.min(ravineDist(p.x, p.z), ravineDist(p.x + p.nx * p.hw, p.z + p.nz * p.hw), ravineDist(p.x - p.nx * p.hw, p.z - p.nz * p.hw));
+    // (past the meeting point the jungle road narrows, a winding track through the trees)
+    if (i > iJoin) p.hw += (1.3 + 0.5 * smooth(0.08, 0.24, p.kap) - p.hw) * smooth(iJoin + 8, iJoin + 40, i);
     if (p.joined && rd < 2.65) { p.deck = 'rope'; p.dw = p.hw; }
   });
   SNOW_ROAD.iS = iS; SNOW_ROAD.iT = iT; SNOW_ROAD.iJ = iT + THAW;
   SNOW_ROAD.iJoin = iJoin;
+  // the old temple the road runs through, on the front stretch, and the splash where the stream crosses
+  let it = iJoin, bt = Infinity;
+  summit.forEach((p, i) => { if (i > iJoin && p.z > -41) { const d = Math.abs(p.x - 5.0); if (d < bt) { bt = d; it = i; } } });
+  JRUN.temple = it;
+  JRUN.ford = summit.map((p, i) => (i > iJoin && streamDist(p.x, p.z) < p.hw + JWATER.w ? i : -1)).filter((i) => i >= 0);
 }
 cutsAndFills(summit);
 // The cave road: the drift road's downhill run carries on round into a cave mouth at the snowy
@@ -732,7 +773,10 @@ export function heightAt(x, z) {
     const tm = cut ? smooth(ROAD_W / 2 + 0.3, ROAD_W / 2 + 0.62, d) : smooth(ROAD_W / 2 + 0.35, ROAD_W / 2 + 2.0, d);
     t += (tm - t) * p.f;
   }
-  if (r === summit && p.joined) t = Math.max(t, smooth(2.5, 1.7, ravineDist(x, z))); // (the gorge goes on down under the rope bridge)
+  if (r === summit && p.joined) {
+    t = Math.max(t, smooth(2.5, 1.7, ravineDist(x, z))); // (the gorge goes on down under the rope bridge)
+    if (z > -37.6) t = Math.max(t, smooth(-37.4, -36.25, z)); // (and the tile in front isn't touched)
+  }
   let h = surface(p, p.hw ?? r.width / 2, x, z) * (1 - t) + raw * t;
   if (x < 0 && z < -15) for (const f of FLATS) {
     const { u, v } = flatLocal(f, x, z);
@@ -856,7 +900,10 @@ export const snowLine = (x, z) => {
   return main + (8.9 + 3.6 * smooth(-10, 1, x) - main) * tailW(x, z) + (patch(x, z) - 0.5) * 1.6;
 };
 // how jungly the ground is: none on the snowy mountain, all of it round the meeting point
-export const jungleness = (x, z) => smooth(-11.5, -3, x) * smooth(-38, -44, z) * (1 - 0.55 * smooth(-61, -67, z));
+export const jungleness = (x, z) => {
+  const zf = smooth(-38, -44, z), zf2 = smooth(-36.4, -38.6, z); // (in front: only east of the cave road)
+  return smooth(-11.5, -3, x) * (zf + (x < 12 ? (zf2 - zf) * smooth(-3.2, -0.6, x) : 0)) * (1 - 0.55 * smooth(-61, -67, z));
+};
 const jungleCols = {
   low: new THREE.Color(P.jungleLow), high: new THREE.Color(P.jungleHigh), dark: new THREE.Color(P.jungleDark),
   dirt: new THREE.Color(P.dirt), mud: new THREE.Color(P.mud), moss: new THREE.Color(P.mossRock),

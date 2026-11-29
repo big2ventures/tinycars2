@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { TILES, HALF, ROAD_W, drift, summit, cave, CAVE, SNOW_ROAD, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask } from './terrain.js';
+import { TILES, HALF, ROAD_W, drift, summit, cave, CAVE, SNOW_ROAD, JRUN, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask } from './terrain.js';
 import { mat, glow, shadowy, makeContext, streetLamp, rock } from './props.js';
 
 // Tiles 8-10: Lantern Ridge. A cedar-forest mountain with a narrow drift road over it: three
@@ -109,7 +109,7 @@ function wallsAndRails(ctx) {
   const M = SUMMIT_MOUTH;
   roadSides(walls, rails, drift, DRIFT_FENCE, (p, side, i) =>
     inFlatRange(LOOKOUT, p, side) || inFlatRange(SHRINE, p, side, 0) || (side < 0 && i + 3 > M.a && i < M.b)); // (open where the summit road turns off)
-  roadSides(walls, rails, summit, M.i0, (p, side, i) => side < 0 && i > SNOW_ROAD.iJoin - 45 && i < SNOW_ROAD.iJoin + 4); // (open where the cave road joins)
+  roadSides(walls, rails, summit, M.i0, (p, side, i) => (side < 0 && i > SNOW_ROAD.iJoin - 45 && i < SNOW_ROAD.iJoin + 4) || Math.abs(i - JRUN.temple) < 24); // (open where the cave road joins, and the old temple's walls instead of rails)
   // the cave road outside the range: up to the cave mouth, and out of the monster head (not where
   // it runs alongside the jungle road at the meeting point)
   roadSides(walls, rails, cave, 0, (p, side, i) => (i > CAVE.iE - 2 && i < CAVE.iH + 2) || (i > cave.length - 40 && side > 0));
