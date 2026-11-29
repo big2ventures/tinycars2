@@ -4,7 +4,7 @@ import { ROAD_W, HEAD, JOIN, RAVINE, ravineDist, summit, SNOW_ROAD, heightAt, ne
 import { mat, shadowy, makeContext, rock } from './props.js';
 import { cedar, pine, snowy, woodSign } from './ridge.js';
 import { mergeGroup } from './bake.js';
-import { buildJungleRun, inSight } from './jungleRun.js';
+import { buildJungleRun, inSight, firePoles } from './jungleRun.js';
 import { streamDist } from './terrain.js';
 
 // The jungle at the foot of the snowy range. The snow road comes down the outside of the range and
@@ -541,6 +541,8 @@ export function buildJungle() {
   mergeGroup(tail, 'range-tail');
   // (what's kept clear for planting isn't all solid: nothing here may stick out into the road,
   // so a car can always drive the whole width of it)
+  // fire poles along the jungle road, so it glows at dusk (last, so nothing else moves)
+  firePoles(ctx);
   ctx.taken = ctx.taken.filter(([x, z, r]) => nearestRoad(x, z).d > 1.08 + r * 0.8 + 0.525);
   return ctx;
 }

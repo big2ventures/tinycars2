@@ -731,6 +731,78 @@ function sunShafts(ctx, spots) {
   return (t) => { m.opacity = 0.11 * Math.max(0, 1 - t * 1.6); shafts.forEach((g) => (g.visible = m.opacity > 0.005)); };
 }
 
+// --- Fire poles: bamboo torches along the road, so the jungle glows at dusk ----------------------------
+// Placed last (after every plant), so nothing else in the jungle moves. The flames share one
+// material, so they bake into the static batch and flicker together; each pole's light joins the
+// lamp pool (it lights up at dusk with the street lamps).
+const bambooM = mat('#c9a24a'), bambooDark = mat('#8a6a2c'), bowlM = mat('#5a4636'), stoneM = mat('#8d8b7e');
+const fireOuter = new THREE.MeshStandardMaterial({ color: '#ff7a2e', emissive: '#ff7a2e', emissiveIntensity: 2.2, flatShading: true, roughness: 0.5 });
+const fireInner = new THREE.MeshStandardMaterial({ color: '#ffd45a', emissive: '#ffd45a', emissiveIntensity: 2.6, flatShading: true, roughness: 0.5 });
+function firePole(rand) {
+  const g = new THREE.Group();
+  const h = 1.45 + rand() * 0.2, seg = 3;
+  for (let k = 0; k < seg; k++) {
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, h / seg - 0.03, 6), bambooM);
+    c.position.y = (k + 0.5) * (h / seg);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.04, 6), bambooDark);
+    ring.position.y = (k + 1) * (h / seg) - 0.015;
+    g.add(c, ring);
+  }
+  // a woven bowl on top, with the fire in it
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.08, 0.2, 7), bowlM);
+  bowl.position.y = h + 0.08;
+  const outer = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.42, 6), fireOuter);
+  outer.position.y = h + 0.38;
+  outer.rotation.y = rand() * 3;
+  const inner = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.26, 5), fireInner);
+  inner.position.y = h + 0.32;
+  g.add(bowl, outer, inner);
+  // a few stones round its foot
+  for (let k = 0; k < 3; k++) {
+    const st = new THREE.Mesh(new THREE.DodecahedronGeometry(0.07 + rand() * 0.04, 0), stoneM);
+    const a = (k / 3) * Math.PI * 2 + rand();
+    st.position.set(Math.cos(a) * 0.13, 0.03, Math.sin(a) * 0.13);
+    g.add(st);
+  }
+  return { g, top: h + 0.4 };
+}
+export function firePoles(ctx) {
+  const { rand } = ctx;
+  let side = 1, last = -1e9, n = 0;
+  for (let i = SNOW_ROAD.iT + 40; i < summit.length - 4; i += 2) {
+    const p = summit[i];
+    if (i - last < 28 || p.deck || Math.abs(i - JRUN.temple) < 22 || jungleness(p.x, p.z) < 0.35) continue;
+    // just outside the rail, on this side; a little along or further out if a plant's in the way
+    let spot = null;
+    for (const [along, out] of [[0, 0.7], [0, 0.95], [0.25, 0.7], [-0.25, 0.7], [0.5, 0.85]]) {
+      const q = summit[Math.min(summit.length - 1, i + Math.round(along / 0.104))];
+      const x = q.x + q.nx * side * (q.hw + out), z = q.z + q.nz * side * (q.hw + out);
+      if (x > 11.85 || nearestRoad(x, z).d < 1.2 + 0.55 || streamDist(x, z) < 0.5 || ravineDist(x, z) < 2.5 || !ctx.free(x, z, 0.12)) continue;
+      spot = [x, z];
+      break;
+    }
+    if (!spot) { side = -side; continue; }
+    const [x, z] = spot;
+    const { g, top } = firePole(rand);
+    g.position.set(x, heightAt(x, z) - 0.04, z);
+    ctx.group.add(shadowy(g));
+    ctx.taken.push([x, z, 0.2]);
+    const light = new THREE.PointLight('#ffa04a', 0, 7, 1.5);
+    light.position.set(x, heightAt(x, z) + top + 0.2, z);
+    ctx.group.add(light);
+    ctx.lights.push(light);
+    last = i;
+    side = -side;
+    n++;
+  }
+  // the flames flicker
+  ctx.ticks.push((t) => {
+    fireOuter.emissiveIntensity = 2.0 + 0.35 * Math.sin(t * 11) + 0.2 * Math.sin(t * 17.3 + 1);
+    fireInner.emissiveIntensity = 2.5 + 0.4 * Math.sin(t * 13.7 + 2);
+  });
+  return n;
+}
+
 // --- All of it -------------------------------------------------------------------------------------------
 export function buildJungleRun(ctx) {
   const { rand } = ctx;
