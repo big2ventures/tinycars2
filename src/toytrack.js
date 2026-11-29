@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { mat, shadowy } from './props.js';
-import { DESK } from './desk.js';
+import { DESK, TRACK_START } from './desk.js';
 
 // The bright orange plastic toy track from the desk to the floor. It is clamped to the desk's
-// front edge where the paper road ends, drops down a long steep ramp, runs through a battery
-// booster with two spinning foam wheels, does a big loop-the-loop, spirals down past the drawers
-// and a dangling backpack strap, and ends on a curved landing ramp on the floor.
+// right edge where the paper road ends and drops down a long steep ramp straight at the bed
+// (so you catch its glow across the room), swings round through a battery booster with two
+// spinning foam wheels, sweeps back past the front of the desk through a big loop-the-loop,
+// spirals down at the left of the room and lands on the rug next to the sleeping cat.
 // While on it, the car rides on rails (drive.js), so the loop always works.
 //
 // Built in desk coordinates (x across, z towards the front, y = 0 on the desktop).
@@ -13,8 +14,11 @@ import { DESK } from './desk.js';
 const FLOOR = -3 - DESK.top;
 const TOP = 0.07; // track floor height on the desk
 const BASE = -9.7; // height of the booster and the loop
-const LOOP = { x: 16, r: 3.4, z: 30.4, shift: 2.9 };
-const SPIRAL = { x: 19.6, z: 16.4, r: 3.2, turns: 1.75, y0: -9.9, y1: FLOOR + 0.12 };
+const TZ = TRACK_START.z; // the track leaves the desk along this line, heading +x
+const LOOP = { x: 16, r: 3.4, z: 16.2, shift: 2.9 }; // heading -x, drifting towards the room as it goes round
+const SPIRAL = { x: -21, z: 21.5, r: 3.2, turns: 1.5, y0: -9.9, y1: FLOOR + 0.22 };
+// the landing: off the bottom of the spiral, heading +x across the rug
+export const LANDING = { x: SPIRAL.x + 5.6, z: SPIRAL.z + SPIRAL.r, y: FLOOR + 0.22 };
 export const TRACK_W = 2.64; // inside width
 const WALL = 0.45, THICK = 0.18;
 
@@ -35,33 +39,40 @@ function buildPath() {
       add(V(cx + Math.cos(a) * r, y0 + (y1 - y0) * (t * t * (3 - 2 * t)), cz + Math.sin(a) * r), tag);
     }
   };
-  // 1. on the desk, under the clamps, and out over the edge
-  line(V(0.7, TOP, 10.6), V(0.7, TOP, 13.0), 'start');
-  // 2. the long steep drop
-  const drop = new THREE.CatmullRomCurve3([V(0.7, TOP, 13.0), V(0.7, -0.35, 15.0), V(0.7, -2.6, 16.9), V(0.7, -7.4, 21.4), V(0.7, -9.35, 24.2), V(0.7, BASE, 26.4)], false, 'centripetal');
+  // 1. on the desk, under the clamps, and out over the right edge
+  const E = DESK.w / 2;
+  line(V(TRACK_START.x, TOP, TZ), V(E, TOP, TZ), 'start');
+  // 2. the long steep drop, straight at the bed across the room
+  const drop = new THREE.CatmullRomCurve3([[0, TOP], [1.7, -0.35], [3.3, -2.6], [7.1, -7.4], [9.5, -9.35], [11.4, BASE]]
+    .map(([dx, y]) => V(E + dx, y, TZ)), false, 'centripetal');
   drop.getPoints(80).forEach((p) => add(p, 'drop'));
-  // 3. a right-hand bend onto the booster straight
-  arc(4.7, 26.4, 4, Math.PI, Math.PI / 2, BASE, BASE, 'bend');
-  line(V(4.7, BASE, 30.4), V(9.5, BASE, 30.4), 'boost', 30);
-  line(V(9.5, BASE, 30.4), V(LOOP.x, BASE, 30.4), 'lead', 30);
+  // 3. swing round to the right, through the booster, and right again to face back across the room
+  const X1 = E + 11.4, R = 4;
+  arc(X1, TZ + R, R, -Math.PI / 2, 0, BASE, BASE, 'bend');
+  line(V(X1 + R, BASE, TZ + R), V(X1 + R, BASE, TZ + R + 5), 'boost', 30);
+  arc(X1, TZ + R + 5, R, 0, Math.PI / 2, BASE, BASE, 'bend', 40);
+  line(V(X1, BASE, LOOP.z), V(LOOP.x, BASE, LOOP.z), 'lead', 40);
   // 4. the loop-the-loop, shifting sideways a little so the track passes beside itself
   for (let k = 0; k <= 160; k++) {
     const f = (k / 160) * Math.PI * 2;
     const z = LOOP.z + (LOOP.shift * (f - Math.sin(f))) / (Math.PI * 2);
-    add(V(LOOP.x + LOOP.r * Math.sin(f), BASE + LOOP.r * (1 - Math.cos(f)), z), 'loop', V(LOOP.x, BASE + LOOP.r, z));
+    add(V(LOOP.x - LOOP.r * Math.sin(f), BASE + LOOP.r * (1 - Math.cos(f)), z), 'loop', V(LOOP.x, BASE + LOOP.r, z));
   }
   const zl = LOOP.z + LOOP.shift;
-  line(V(LOOP.x, BASE, zl), V(SPIRAL.x, BASE, zl), 'after');
-  // 5. turn back towards the desk and spiral down past the drawers
-  arc(SPIRAL.x, zl - 3, 3, Math.PI / 2, 0, BASE, SPIRAL.y0, 'bend2');
-  line(V(SPIRAL.x + 3, SPIRAL.y0, zl - 3), V(SPIRAL.x + SPIRAL.r, SPIRAL.y0, SPIRAL.z), 'approach');
-  const turns = SPIRAL.turns * Math.PI * 2, ns = 220;
+  // 5. a long swoopy run past the front of the desk to the left of the room
+  const sweep = new THREE.CatmullRomCurve3([
+    [LOOP.x, BASE, zl], [10, BASE, zl + 0.3], [4, BASE + 0.2, zl + 1.4], [-2, BASE + 0.1, zl - 0.2], [-8, BASE, zl + 0.9],
+    [-13.5, SPIRAL.y0 + 0.05, SPIRAL.z - SPIRAL.r + 0.2], [SPIRAL.x, SPIRAL.y0, SPIRAL.z - SPIRAL.r],
+  ].map(([x, y, z]) => V(x, y, z)), false, 'centripetal');
+  sweep.getPoints(160).forEach((p) => add(p, 'after'));
+  // 6. spiral down (1.5 turns), coming out heading +x
+  const turns = SPIRAL.turns * Math.PI * 2, ns = 200;
   for (let k = 0; k <= ns; k++) {
-    const t = k / ns, a = -turns * t;
+    const t = k / ns, a = -Math.PI / 2 - turns * t;
     add(V(SPIRAL.x + Math.cos(a) * SPIRAL.r, SPIRAL.y0 + (SPIRAL.y1 - SPIRAL.y0) * t, SPIRAL.z + Math.sin(a) * SPIRAL.r), 'spiral');
   }
-  // 6. the curved landing ramp on the floor
-  arc(SPIRAL.x, SPIRAL.z + 3.2 + 8, 8, -Math.PI / 2, -Math.PI / 4, SPIRAL.y1, FLOOR + 0.05, 'land');
+  // 7. the landing ramp, flat on the rug beside the cat
+  line(V(SPIRAL.x, SPIRAL.y1, LANDING.z), V(LANDING.x, LANDING.y, LANDING.z), 'land', 30);
   return pts;
 }
 
@@ -178,7 +189,6 @@ function stands(group, samples, footprints) {
     const h = q.p.y - THICK - FLOOR;
     if (h < 1.2 || q.s - last < 4.2) return;
     if (q.tag === 'drop' && q.p.y > -1.5) return; // the clamp holds the top
-    if (q.tag === 'approach' && q.p.z < 24) return; // keep the way clear for cars coming off the landing ramp
     put(q, h);
     last = q.s;
   });
@@ -205,11 +215,14 @@ function stands(group, samples, footprints) {
   });
 }
 
-// a chunky toy clamp gripping the desk's front edge, pressing on the track's side ears
-function clamp(x) {
+// a chunky toy clamp gripping the desk's right edge, pressing on the track's side ears
+// (built against an edge along +z, then turned to face +x)
+function clamp(z) {
+  const outer = new THREE.Group();
   const g = new THREE.Group();
+  outer.add(g);
   const body = mat('#8b70d9', { roughness: 0.5 }), metal = mat('#c9cbd6', { roughness: 0.35, metalness: 0.4 }), red = mat('#e45a4c');
-  const edge = DESK.d / 2;
+  const edge = DESK.w / 2;
   const box = (sx, sy, sz, m, px, py, pz) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); b.position.set(px, py, pz); g.add(b); return b; };
   box(0.7, 2.6, 0.5, body, 0, -0.35, edge + 0.3); // the spine of the C, in front of the edge
   box(0.7, 0.45, 2.0, body, 0, 0.75, edge - 0.6); // top jaw, over the desk
@@ -224,8 +237,9 @@ function clamp(x) {
   const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.12, 10), metal);
   pad.position.set(0, -1.12, edge - 1.0);
   g.add(screw, handle, pad);
-  g.position.x = x;
-  return shadowy(g);
+  outer.rotation.y = Math.PI / 2; // local +z (out from the edge) now points +x
+  outer.position.z = z;
+  return shadowy(outer);
 }
 
 // the battery booster: two spinning foam wheels either side of the track
@@ -286,59 +300,64 @@ function booster(samples) {
   return { group: g, wheels };
 }
 
-// the drawer pedestal under the right of the desk, and a backpack hung on the drawer knob
-function drawersAndBackpack(footprints) {
+// under the desk: a toy bin full of odds and ends, and a backpack dropped on the floor beside it
+function underDesk(footprints) {
   const g = new THREE.Group();
-  const wood = mat('#e2b67c'), front = mat('#f0cf9c');
-  const x0 = 10.6, x1 = 17.4, z0 = -9, z1 = 10.4, top = -3;
-  const ped = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, top - FLOOR, z1 - z0), wood);
-  ped.position.set((x0 + x1) / 2, (top + FLOOR) / 2, (z0 + z1) / 2);
-  g.add(ped);
-  const knobs = [mat('#e45a4c'), mat('#3fb5a6'), mat('#8b70d9')];
-  [0, 1, 2].forEach((k) => {
-    const h = (top - FLOOR - 0.9) / 3;
-    const y = FLOOR + 0.45 + h * (k + 0.5);
-    const d = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0 - 0.8, h - 0.35, 0.25), front);
-    d.position.set((x0 + x1) / 2, y, z1 + 0.1);
-    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), knobs[k]);
-    knob.position.set((x0 + x1) / 2, y + 0.3, z1 + 0.4);
-    g.add(d, knob);
-  });
-  footprints.push([(x0 + x1) / 2, z1 - 2, 3.6], [(x0 + x1) / 2, (z0 + z1) / 2, 3.6]);
+  // the toy bin, an open plastic tub
+  const bin = new THREE.Group();
+  const tub = mat('#4f8fe0', { roughness: 0.5 }), rim = mat('#3a74c4');
+  const W = 5.2, D = 3.6, H = 2.6;
+  const box = (sx, sy, sz, m, x, y, z, parent = bin) => { const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), m); b.position.set(x, y, z); parent.add(b); return b; };
+  box(W, 0.2, D, tub, 0, 0.1, 0);
+  box(W, H, 0.2, tub, 0, H / 2, D / 2 - 0.1); box(W, H, 0.2, tub, 0, H / 2, -D / 2 + 0.1);
+  box(0.2, H, D, tub, W / 2 - 0.1, H / 2, 0); box(0.2, H, D, tub, -W / 2 + 0.1, H / 2, 0);
+  box(W + 0.3, 0.22, 0.4, rim, 0, H, D / 2); box(W + 0.3, 0.22, 0.4, rim, 0, H, -D / 2);
+  box(0.4, 0.22, D, rim, W / 2, H, 0); box(0.4, 0.22, D, rim, -W / 2, H, 0);
+  // toys poking out of the top
+  const ball = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), mat('#ffd35a'));
+  ball.position.set(-1.4, H - 0.1, 0.3);
+  const block = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), mat('#e4503f'));
+  block.position.set(0.6, H - 0.2, -0.4);
+  block.rotation.set(0.3, 0.6, 0.2);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.6, 0.2, 6, 12), mat('#5fae5a'));
+  ring.position.set(1.7, H + 0.1, 0.6);
+  ring.rotation.set(1.1, 0, 0.4);
+  const wand = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 3.2, 6), mat('#8b70d9'));
+  wand.position.set(-0.3, H + 0.6, 0.9);
+  wand.rotation.set(0.5, 0, -0.6);
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), mat('#ffd35a'));
+  star.position.set(-1.2, H + 1.9, 1.6);
+  bin.add(ball, block, ring, wand, star);
+  bin.position.set(-5.4, FLOOR, -2.4);
+  bin.rotation.y = 0.12;
+  g.add(bin);
+  footprints.push([-5.4, -2.4, 3.2]);
 
-  // backpack hanging from a hook on the desk's right side, its strap dangling down past the spiral
+  // the backpack, dropped on its back with a strap trailing out across the floor
   const pack = new THREE.Group();
   const blue = mat('#3fb5a6'), strapM = mat('#2b6f8a'), yellow = mat('#ffd35a');
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.8, 3.4, 3.2), blue);
-  body.position.y = -2.0;
-  const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.5, 2.4), mat('#5fd0c0'));
-  pocket.position.set(1.05, -2.6, 0);
-  const flap = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.9, 3.3), mat('#34a596'));
-  flap.position.y = -0.55;
-  const zip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.3, 0.2), yellow);
-  zip.position.set(1.35, -2.0, 0.9);
-  const hook = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.08, 6, 10), mat('#c9cbd6', { metalness: 0.4 }));
-  hook.rotation.y = Math.PI / 2;
-  pack.add(body, pocket, flap, zip, hook);
-  // the dangling strap: a chain of flat links hanging down and swaying
+  box(3.2, 1.6, 3.6, blue, 0, 0.8, 0, pack);
+  box(2.4, 0.5, 1.5, mat('#5fd0c0'), 0, 1.75, 0.6, pack); // front pocket
+  box(3.3, 0.7, 1.1, mat('#34a596'), 0, 1.05, -1.6, pack); // the flap
+  box(0.3, 0.2, 0.12, yellow, 0.9, 2.02, 1.36, pack); // zip pull
   const strap = new THREE.Group();
-  for (let k = 0; k < 9; k++) {
-    const link = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, 0.5), strapM);
-    link.position.y = -0.3 - k * 0.6;
+  [[0, 0], [0.9, 0.25], [1.8, 0.1], [2.7, -0.3], [3.5, -0.1]].forEach(([x, z], k) => {
+    const link = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.5), strapM);
+    link.position.set(x, 0.06, z);
+    link.rotation.y = k * 0.25 - 0.3;
     strap.add(link);
-  }
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.36, 0.62), yellow);
-  buckle.position.y = -5.6;
+  });
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.18, 0.62), yellow);
+  buckle.position.set(4.1, 0.09, -0.1);
   strap.add(buckle);
-  strap.position.set(0.6, -3.6, 1.2);
+  strap.position.set(1.6, 0, 1.0);
   pack.add(strap);
-  // it hangs off the knob of the desk drawer, in front of the desk
-  pack.rotation.y = -Math.PI / 2;
-  pack.position.set(8, -1.6, DESK.d / 2 + 1.05);
+  pack.position.set(5.6, FLOOR, 3.4);
+  pack.rotation.y = -0.5;
   g.add(pack);
-  footprints.push([8, DESK.d / 2 + 1.05, 2.0]);
+  footprints.push([5.6, 3.4, 2.4]);
   shadowy(g);
-  return { group: g, strap };
+  return { group: g };
 }
 
 export function buildToyTrack() {
@@ -349,15 +368,14 @@ export function buildToyTrack() {
   stands(group, samples, footprints);
   // side ears on the first piece for the clamps to press on
   [1, -1].forEach((side) => {
-    const ear = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.16, 2.2), orange);
-    ear.position.set(0.7 + side * (TRACK_W / 2 + 0.6), TOP + 0.3, DESK.d / 2 - 1.0);
+    const ear = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.16, 1.0), orange);
+    ear.position.set(DESK.w / 2 - 1.0, TOP + 0.3, TZ + side * (TRACK_W / 2 + 0.6));
     group.add(shadowy(ear));
-    group.add(clamp(0.7 + side * (TRACK_W / 2 + 0.65)));
+    group.add(clamp(TZ + side * (TRACK_W / 2 + 0.65)));
   });
   const boost = booster(samples);
   group.add(boost.group);
-  const extra = drawersAndBackpack(footprints);
-  group.add(extra.group);
+  group.add(underDesk(footprints).group);
 
   // in world coordinates for driving
   const W = (p) => V(p.x + DESK.x, p.y + DESK.top, p.z + DESK.z);
@@ -387,12 +405,12 @@ export function buildToyTrack() {
         U: a.U.clone().lerp(b.U, t).normalize(), B: a.B.clone().lerp(b.B, t).normalize(), tag: a.tag,
       };
     },
-    // does the car drive onto the track here? (from the end of the paper road, heading forwards)
+    // does the car drive onto the track here? (from the end of the paper road, heading +x)
     entry(x, z, yaw) {
       const lx = x - DESK.x, lz = z - DESK.z;
-      if (Math.abs(lx - 0.7) > 1.5 || lz < 10.3 || lz > 11.6) return null;
-      if (Math.abs(Math.atan2(Math.sin(yaw + Math.PI / 2), Math.cos(yaw + Math.PI / 2))) > 1.1) return null; // heading +z
-      return { s: Math.max(0, lz - 10.6), lateral: lx - 0.7 };
+      if (Math.abs(lz - TZ) > 1.5 || lx < TRACK_START.x - 0.3 || lx > TRACK_START.x + 1.0) return null;
+      if (Math.abs(Math.atan2(Math.sin(yaw), Math.cos(yaw))) > 1.1) return null;
+      return { s: Math.max(0, lx - TRACK_START.x), lateral: -(lz - TZ) }; // B, the car's left, is -z here
     },
     // the booster's wheels spin, faster for a moment after a car goes through
     tick(dt, boosted) {
@@ -400,8 +418,6 @@ export function buildToyTrack() {
       kick = Math.max(0, kick - dt * 0.6);
       spin += dt * (6 + kick * 30);
       boost.wheels.forEach((w, k) => (w.rotation.y = (k ? -1 : 1) * spin));
-      extra.strap.rotation.z = Math.sin(spin * 0.12) * 0.08;
-      extra.strap.rotation.x = Math.sin(spin * 0.09 + 1) * 0.05;
     },
   };
 }

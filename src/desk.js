@@ -2,47 +2,46 @@ import * as THREE from 'three';
 import { P } from './palette.js';
 import { mat, shadowy, rng } from './props.js';
 
-// The Desk: a kid's wooden desk at toy scale, standing on its own patch of floor off to the
-// west of the diorama. It is not joined to any tile. Later an orange toy track will run from
-// the floor up to the end of the paper road at the desk's front edge.
+// The Desk: a kid's wooden desk at toy scale, standing in the bedroom off to the west of the
+// diorama. It is not joined to any tile. The 3D printer at the back left faces the room; its
+// paper road turns right, crosses the ruler bridge and runs straight onto the orange toy track
+// clamped to the desk's right edge.
 //
-// Desk coordinates: x across the desk (-20..20), z from the back (-12) to the front (12),
+// Desk coordinates: x across the desk (-15..15), z from the back (-12) to the front (12),
 // y = 0 on the desktop. The whole thing is moved into place in the world at the end.
 
-export const DESK = { x: -62, z: -14, top: 11, w: 40, d: 24 };
+export const DESK = { x: -62, z: -14, top: 11, w: 30, d: 24 };
 const FLOOR = -3 - DESK.top; // floor height in desk coordinates (world y = -3, level with the bottom of the boards)
-export const PAPER = { x0: -18.6, x1: 17.8, z0: -9.6, z1: 11.9, y: 0.05 };
+export const PAPER = { x0: -14, x1: 14.2, z0: -9.6, z1: 11.4, y: 0.05 };
 const ROAD_HW = 1.4;
-const LAPTOP = { x0: -3, x1: 6, z0: -9, z1: -3.6, h: 0.62 };
-const RAMP_A = [-5, -3], RAMP_B = [6, 8];
-const BRIDGE = { up: [7.5, 2], deck: [2, -10], down: [-10, -15.5], z: 2.6, h: 3.0 };
-// the 3D printer by the start of the road (it faces +x, towards the road) and the parking bay in front of it
-export const PRINTER = { x: -16.6, z: -6.4, w: 4.4, d: 3.6, h: 4.4 };
-export const BAY = { x0: -14.1, x1: -11.3, z0: -7.4, z1: -5.4 };
-const PRINTER_SPOT = { x0: -19.6, x1: -10.4, z0: -8.8, z1: -3.4 }; // printer, spool and bay: keep doodles off
+const LAPTOP = { x0: 4.6, x1: 12.6, z0: -10.6, z1: -5.6, h: 0.62 }; // closed, at the back right, out of the way
+// the ruler bridge the road crosses on its way to the right edge (it runs along +x)
+const BRIDGE = { up: [-5.5, -0.5], down: [5.5, 10.5], z: 3.2, h: 3.0 };
+// the 3D printer at the back left, facing the room (+z), and the parking bay in front of it
+export const PRINTER = { x: -10.5, z: -7.6, w: 4.4, d: 3.6, h: 4.4, yaw: -Math.PI / 2 }; // w is front to back
+export const BAY = { x0: -11.9, x1: -9.1, z0: -5.0, z1: -2.6 };
+const PRINTER_SPOT = { x0: -13.4, x1: -7.6, z0: -10.4, z1: -2.4 }; // printer, spool and bay: keep doodles off
+// where the toy track starts at the desk's right edge
+export const TRACK_START = { x: 12.3, z: BRIDGE.z };
 
-const ROAD_Z = -6.4;
-// The road from the start (back left, next to the printer spot) to the desk's front edge
+// The road: out of the bay towards the room, a right turn, over the ruler bridge and
+// straight on to the toy track at the desk's right edge
 const curve = new THREE.CatmullRomCurve3([
-  [-9.8, ROAD_Z], [-7.5, ROAD_Z], [-5, ROAD_Z], [-3, ROAD_Z], [6, ROAD_Z], [8, ROAD_Z],
-  [11, -6.2], [14, -3.6], [13.4, 0.4], [10.5, 2.6], [7.5, 2.6], [2, 2.6], [-10, 2.6], [-15.5, 2.6],
-  [-17.6, 4.6], [-16, 7.6], [-11.5, 8.8], [-5, 8.8], [-1.4, 9.6], [0.4, 11.2], [0.7, 12],
+  [-10.5, -3.4], [-10.5, -1.6], [-10.5, -0.6], [-9.7, 1.5], [-7.6, 2.95], [-5.5, BRIDGE.z],
+  [-0.5, BRIDGE.z], [5.5, BRIDGE.z], [10.5, BRIDGE.z], [14.6, BRIDGE.z],
 ].map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
 
-// height of the road surface along it: flat on paper, up over the laptop, up onto the ruler bridge
-function roadY(x, z) {
+// height of the bridge along x: a card ramp up, the ruler deck, a card ramp down
+function bridgeY(x) {
   const ramp = (v, a, b, h) => h * Math.min(1, Math.max(0, (v - a) / (b - a)));
-  if (Math.abs(z - ROAD_Z) < 0.4 && x > RAMP_A[0] && x < RAMP_B[1]) {
-    if (x < RAMP_A[1]) return PAPER.y + ramp(x, RAMP_A[0], RAMP_A[1], LAPTOP.h);
-    if (x > RAMP_B[0]) return PAPER.y + ramp(x, RAMP_B[1], RAMP_B[0], LAPTOP.h);
-    return PAPER.y + LAPTOP.h;
-  }
-  if (Math.abs(z - BRIDGE.z) < 0.4 && x < BRIDGE.up[0] && x > BRIDGE.down[1]) {
-    if (x > BRIDGE.up[1]) return PAPER.y + ramp(x, BRIDGE.up[0], BRIDGE.up[1], BRIDGE.h);
-    if (x < BRIDGE.down[0]) return PAPER.y + ramp(x, BRIDGE.down[1], BRIDGE.down[0], BRIDGE.h);
-    return PAPER.y + BRIDGE.h;
-  }
-  return PAPER.y;
+  if (x < BRIDGE.up[0] || x > BRIDGE.down[1]) return 0;
+  if (x < BRIDGE.up[1]) return ramp(x, BRIDGE.up[0], BRIDGE.up[1], BRIDGE.h);
+  if (x > BRIDGE.down[0]) return ramp(x, BRIDGE.down[1], BRIDGE.down[0], BRIDGE.h);
+  return BRIDGE.h;
+}
+// height of the road surface along it: flat on paper, up over the ruler bridge
+function roadY(x, z) {
+  return PAPER.y + (Math.abs(z - BRIDGE.z) < 0.4 ? bridgeY(x) : 0);
 }
 
 // samples about 0.1 apart, with tangent and left normal, like the roads in terrain.js
@@ -119,15 +118,15 @@ function drawPaper(g, W, H) {
   g.strokeStyle = '#6fc3e8';
   g.lineWidth = S * 1.5;
   g.beginPath();
-  for (let z = PAPER.z0 + 4; z < 7.6; z += 0.25) {
-    const x = -4 + Math.sin(z * 0.9) * 0.9;
-    z === PAPER.z0 + 4 ? g.moveTo(u(x), v(z)) : g.lineTo(u(x), v(z));
+  for (let z = PAPER.z0 + 3; z < PAPER.z1 - 0.6; z += 0.25) {
+    const x = 2.5 + Math.sin(z * 0.9) * 0.9;
+    z === PAPER.z0 + 3 ? g.moveTo(u(x), v(z)) : g.lineTo(u(x), v(z));
   }
   g.stroke();
   g.strokeStyle = '#3f9fd0';
   g.lineWidth = S * 0.1;
   for (let k = 0; k < 6; k++) {
-    const z = -3.5 + k * 1.8, x = -4 + Math.sin(z * 0.9) * 0.9;
+    const z = -5.2 + k * 2.6, x = 2.5 + Math.sin(z * 0.9) * 0.9;
     g.beginPath(); g.moveTo(u(x - 0.4), v(z)); g.quadraticCurveTo(u(x), v(z - 0.25), u(x + 0.4), v(z)); g.stroke();
   }
 
@@ -184,13 +183,13 @@ function drawPaper(g, W, H) {
   }
 
   // scribbled trees wherever there's room
-  [[-8.2, -2.6], [0.4, -1.8], [4.8, 6.4], [-9.4, 5.6], [14.6, 8.8], [-13.4, -2.8], [16.4, 4.8], [10.6, 9.6], [-14.6, 10.6], [3.6, -1.2], [16, -9], [-0.5, 6.2]]
+  [[-6, -6.2], [-2.6, -1.4], [6.2, 7.6], [-9.4, 7.4], [12.2, 9.6], [-12.4, 9.8], [-0.8, 8.4], [8.4, -2.2], [-5.8, -8.6], [12.8, -2.8], [-4, 10.2]]
     .forEach(([x, z]) => { if (distToRoad(x, z) > ROAD_HW + 1.3 && !inPrinterSpot(x, z, 1)) tree(x, z); });
 
   // a little smiling sun in the corner
   g.strokeStyle = '#f2a93b';
   g.lineWidth = S * 0.14;
-  const sx = 15.4, sz = 0.8;
+  const sx = 9.6, sz = 8.4;
   g.beginPath(); g.arc(u(sx), v(sz), S * 0.75, 0, Math.PI * 2); g.stroke();
   for (let k = 0; k < 8; k++) {
     const a = (k / 8) * Math.PI * 2;
@@ -209,7 +208,7 @@ function drawPaper(g, W, H) {
   g.fillStyle = '#3f7fd0';
   g.font = `${Math.round(S * 0.9)}px ${MARKER}`;
   g.textAlign = 'center';
-  g.fillText('P', u(BAY.x0 + 0.5), v(BAY.z1 + 0.9));
+  g.fillText('P', u(BAY.x0 - 0.8), v(BAY.z0 + 0.9));
 
   // START, with a chequered line across the road
   const s0 = deskRoad[6];
@@ -224,7 +223,7 @@ function drawPaper(g, W, H) {
   g.fillStyle = '#e4503f';
   g.font = `${Math.round(S * 1.1)}px ${MARKER}`;
   g.textAlign = 'center';
-  g.fillText('START', u(-8.6), v(-8.4));
+  g.fillText('START', u(-6.6), v(-2.0));
 }
 
 function drawWood(g, W, H) {
@@ -304,10 +303,10 @@ function desk() {
   const apron = new THREE.Mesh(new THREE.BoxGeometry(DESK.w - 2.4, 2.0, DESK.d - 2.4), wood);
   apron.position.y = -2;
   g.add(apron);
-  const drawer = new THREE.Mesh(new THREE.BoxGeometry(12, 1.5, 0.3), mat('#f0cf9c'));
-  drawer.position.set(8, -2, DESK.d / 2 - 1.1);
+  const drawer = new THREE.Mesh(new THREE.BoxGeometry(10, 1.5, 0.3), mat('#f0cf9c'));
+  drawer.position.set(-6, -2, DESK.d / 2 - 1.1);
   const knob = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), mat(P.roof[0]));
-  knob.position.set(8, -2, DESK.d / 2 - 0.75);
+  knob.position.set(-6, -2, DESK.d / 2 - 0.75);
   g.add(drawer, knob);
   // a footbar between the back legs
   const bar = new THREE.Mesh(new THREE.BoxGeometry(DESK.w - 3, 0.9, 0.9), woodDark);
@@ -454,20 +453,10 @@ function laptop() {
   const hinge = new THREE.Mesh(new THREE.BoxGeometry(w - 1.2, 0.2, 0.2), mat('#7d8291'));
   hinge.position.set(0, 0.3, -d / 2 - 0.02);
   g.add(base, lid, hinge);
-  // a strip of masking tape across the lid with the road drawn on it
-  const tapeY = LAPTOP.h - 0.01;
-  const tape = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.02, ROAD_HW * 2 + 0.6), mat('#f1e2bb'));
-  tape.position.set(0, tapeY, ROAD_Z - (LAPTOP.z0 + LAPTOP.z1) / 2);
-  const road = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.02, ROAD_HW * 2), mat('#55586a'));
-  road.position.set(0, tapeY + 0.012, tape.position.z);
-  road.userData.noInk = true;
-  g.add(tape, road);
-  for (let x = -w / 2 + 0.4; x < w / 2 - 0.4; x += 1.3) {
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.02, 0.2), mat('#fff4d6'));
-    dash.position.set(x + 0.35, tapeY + 0.024, tape.position.z);
-    dash.userData.noInk = true;
-    g.add(dash);
-  }
+  // a strip of masking tape across the lid, doodled on
+  const tape = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.02, 1.2), mat('#f1e2bb'));
+  tape.position.set(0, LAPTOP.h - 0.01, 0.6);
+  g.add(tape);
   // a round sticker on the corner
   const sticker = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.03, 10), mat('#ffd35a'));
   sticker.position.set(w / 2 - 1.3, LAPTOP.h, d / 2 - 0.9);
@@ -569,30 +558,25 @@ const segDist = (px, pz, [ax, az, bx, bz]) => {
   return Math.hypot(px - ax - dx * t, pz - az - dz * t);
 };
 const between = (v, a, b) => v > Math.min(a, b) && v < Math.max(a, b);
-const slope = (v, lo, hi, h) => h * Math.min(1, Math.max(0, (v - lo) / (hi - lo)));
 function groundLocal(x, z) {
   const band = ROAD_HW + 0.12;
-  if (Math.abs(z - BRIDGE.z) < band && between(x, BRIDGE.up[0], BRIDGE.down[1])) {
-    if (x > BRIDGE.up[1]) return PAPER.y + slope(x, BRIDGE.up[0], BRIDGE.up[1], BRIDGE.h);
-    if (x < BRIDGE.down[0]) return PAPER.y + slope(x, BRIDGE.down[1], BRIDGE.down[0], BRIDGE.h);
-    return PAPER.y + BRIDGE.h;
-  }
-  if (Math.abs(z - ROAD_Z) < band && between(x, RAMP_A[0], RAMP_A[1])) return PAPER.y + slope(x, RAMP_A[0], RAMP_A[1], LAPTOP.h);
-  if (Math.abs(z - ROAD_Z) < band && between(x, RAMP_B[0], RAMP_B[1])) return PAPER.y + slope(x, RAMP_B[1], RAMP_B[0], LAPTOP.h);
-  if (between(x, LAPTOP.x0, LAPTOP.x1) && between(z, LAPTOP.z0, LAPTOP.z1)) return PAPER.y + LAPTOP.h;
+  if (Math.abs(z - BRIDGE.z) < band && between(x, BRIDGE.up[0], BRIDGE.down[1])) return PAPER.y + bridgeY(x);
   if (between(x, PAPER.x0, PAPER.x1) && between(z, PAPER.z0, PAPER.z1)) return PAPER.y;
   return 0;
 }
 const CAR_R = 0.75;
+const ERASERS = { x: -1.6, z: -6.2 }, CRAYON = { x: 9.4, z: 9.6 };
+const SIGNS = [[-13.1, 4.8], [11.6, 0.4]]; // TURN (by the corner) and SLOW (before the edge)
 export const deskWorld = {
   ground: (x, z) => DESK.top + groundLocal(...L(x, z)),
   blocked(wx, wz) {
     const [x, z] = L(wx, wz);
     if (Math.abs(x) > DESK.w / 2 - 0.9 || Math.abs(z) > DESK.d / 2 - 0.9) return true; // the desk edge
-    if (Math.abs(x - PRINTER.x) < PRINTER.w / 2 + 0.6 && Math.abs(z - PRINTER.z) < PRINTER.d / 2 + 1.1) return true;
-    if (Math.hypot(x - 9.6, z + 2.4) < 2.0 + CAR_R * 0.6) return true; // eraser pile
-    if (Math.hypot(x - 16.4, z + 7.6) < 1.0 + CAR_R * 0.6 || Math.hypot(x + 17.4, z + 0.2) < 1.0 + CAR_R * 0.6) return true; // signs
-    if (Math.hypot(x - 14.8, z - 10.4) < 1.2 + CAR_R * 0.5) return true; // crayon
+    if (Math.abs(x - PRINTER.x) < PRINTER.d / 2 + 1.1 && Math.abs(z - PRINTER.z) < PRINTER.w / 2 + 0.6) return true;
+    if (between(x, LAPTOP.x0 - 0.6, LAPTOP.x1 + 0.6) && between(z, LAPTOP.z0 - 0.6, LAPTOP.z1 + 0.6)) return true;
+    if (Math.hypot(x - ERASERS.x, z - ERASERS.z) < 2.0 + CAR_R * 0.6) return true; // eraser pile
+    for (const [sx, sz] of SIGNS) if (Math.hypot(x - sx, z - sz) < 1.0 + CAR_R * 0.6) return true; // sticky-note signs
+    if (Math.hypot(x - CRAYON.x, z - CRAYON.z) < 1.2 + CAR_R * 0.5) return true; // crayon
     // pencils only matter down on the paper, not up on the bridge
     if (groundLocal(x, z) < PAPER.y + 0.1) for (const sg of pencilSegs) if (segDist(x, z, sg) < 0.22 + CAR_R * 0.62) return true;
     return false;
@@ -621,50 +605,50 @@ export function buildDesk() {
   const rand = rng(91);
   const root = ctx.group;
   root.add(desk(), backWall(), paper(), laptop()); // the floor around it is the bedroom (room.js)
-  root.add(ramp(RAMP_A[0], RAMP_A[1], LAPTOP.h, ROAD_Z), ramp(RAMP_B[1], RAMP_B[0], LAPTOP.h, ROAD_Z));
 
-  // ruler bridge resting on two coffee mugs, with card ramps up and down
-  const deckLen = BRIDGE.deck[0] - BRIDGE.deck[1] + 1.2;
+  // ruler bridge over the doodled river, resting on two coffee mugs, with card ramps up and down
+  const d0 = BRIDGE.up[1], d1 = BRIDGE.down[0], deckLen = d1 - d0 + 1.2;
   const m1 = mug('#e45a4c', rand), m2 = mug('#3fb5a6', rand);
-  m1.position.set(BRIDGE.deck[0] - 1.3, PAPER.y, BRIDGE.z);
-  m2.position.set(BRIDGE.deck[1] + 1.3, PAPER.y, BRIDGE.z);
+  m1.position.set(d0 + 1.3, PAPER.y, BRIDGE.z);
+  m2.position.set(d1 - 1.3, PAPER.y, BRIDGE.z);
   m2.rotation.y = Math.PI;
   const r = ruler(deckLen);
-  r.position.set((BRIDGE.deck[0] + BRIDGE.deck[1]) / 2, PAPER.y + BRIDGE.h - 0.2, BRIDGE.z);
+  r.position.set((d0 + d1) / 2, PAPER.y + BRIDGE.h - 0.2, BRIDGE.z);
   root.add(m1, m2, r);
   root.add(ramp(BRIDGE.up[0], BRIDGE.up[1], BRIDGE.h - 0.02, BRIDGE.z, '#d8ab74'), ramp(BRIDGE.down[1], BRIDGE.down[0], BRIDGE.h - 0.02, BRIDGE.z, '#d8ab74'));
 
   guardRails(root, rand);
 
-  // a pile of erasers as boulders, inside the big right-hand bend
+  // a pile of erasers as boulders, behind the road
   const pile = [[0, 0, 0], [1.3, 0, 0.5], [0.4, 0, 1.2], [-0.9, 0, 0.7], [0.6, 0.5, 0.5], [-0.2, 0.5, 0.2], [0.2, 0.95, 0.7], [1.6, 0, -0.8]];
   pile.forEach(([dx, dy, dz]) => {
     const e = eraser(rand);
-    e.position.set(9.6 + dx, PAPER.y + 0.25 + dy * 0.9, -2.4 + dz);
+    e.position.set(ERASERS.x + dx, PAPER.y + 0.25 + dy * 0.9, ERASERS.z + dz);
     e.rotation.set((rand() - 0.5) * 0.3, rand() * Math.PI, (rand() - 0.5) * 0.3);
     root.add(e);
   });
 
   // sticky notes standing up as road signs
+  // (both face the room, so the arrow points the way the road goes as you look at the desk)
   const turn = stickyNote('TURN →', '#ffe066');
-  turn.position.set(16.4, PAPER.y, -7.6);
-  turn.rotation.y = 0.15;
+  turn.position.set(SIGNS[0][0], PAPER.y, SIGNS[0][1]);
+  turn.rotation.y = 0.25;
   const slow = stickyNote('SLOW!!', '#ffb3c7');
-  slow.position.set(-17.4, PAPER.y, -0.2);
-  slow.rotation.y = 0.45;
+  slow.position.set(SIGNS[1][0], PAPER.y, SIGNS[1][1]);
+  slow.rotation.y = -0.2;
   root.add(turn, slow);
 
   // a couple of loose crayons and a paper clip for clutter, away from the road and the printer spot
   const crayon = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 2.2, 8), mat('#8b70d9'));
   crayon.rotation.set(0, 0.4, Math.PI / 2);
-  crayon.position.set(14.8, PAPER.y + 0.22, 10.4);
+  crayon.position.set(CRAYON.x, PAPER.y + 0.22, CRAYON.z);
   root.add(shadowy(crayon));
 
   root.position.set(DESK.x, DESK.top, DESK.z);
 
   // footprints in world coordinates, so a future drive mode up here can bump into things
   const w = (x, z, rr) => ctx.taken.push([DESK.x + x, DESK.z + z, rr]);
-  w(9.6, -2.4, 2.0); w(16.4, -7.6, 1.2); w(-17.4, -0.2, 1.2);
+  w(ERASERS.x, ERASERS.z, 2.0); SIGNS.forEach(([x, z]) => w(x, z, 1.2));
 
   ctx.road = deskRoad;
   ctx.world = deskWorld;

@@ -105,11 +105,13 @@ desk.group.add(toyTrack.group);
 // the bedroom floor round the desk, where the track lands: open to explore, with hints to the bed
 const room = buildRoom(toyTrack, { board, onHint: (text) => showToast(text, 3200) });
 desk.group.add(room.group);
+toyTrack.glance = room.glance; // the camera catches the glowing bed during the drop
 const drive = createDrive({ car, camera, controls, world: board, track: toyTrack, trackFrom: desk.world, trackTo: room.world });
 
 // the desk's 3D printer prints the car at the start of every test drive
 const printer = makePrinter();
 printer.group.position.set(PRINTER.x, PAPER.y, PRINTER.z);
+printer.group.rotation.y = PRINTER.yaw; // facing the room
 desk.group.add(printer.group);
 const intro = createIntro({
   printer, car, camera, controls,

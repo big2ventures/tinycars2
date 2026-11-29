@@ -47,6 +47,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   const basis = new THREE.Matrix4();
   const fwd = new THREE.Vector3();
   const look = new THREE.Vector3();
+  const aim = new THREE.Vector3();
   const front = car.wheels.filter((w) => w.position.x > 0);
   car.rotation.order = 'YXZ'; // so rotation.y is always the heading
 
@@ -214,6 +215,16 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     const off = camera.position.clone().sub(controls.target);
     const L = off.length();
     off.multiplyScalar((L + (wantDist - L) * Math.min(1, dt * 2.6)) / L);
+    // the camera swings round behind the car as it drops, so the glowing bed shows across the room,
+    // then drifts back out front to watch the rest of the ride (and the drive across the room after)
+    if (track.glance && r.s < track.drop[1] + 3) {
+      aim.copy(track.glance).sub(car.position).setY(0).normalize();
+      aim.set(-aim.x * 0.62, 0.78, -aim.z * 0.62).multiplyScalar(off.length());
+      off.lerp(aim, Math.min(1, dt * 2.4));
+    } else {
+      aim.set(0.12, 0.62, 0.78).normalize().multiplyScalar(off.length());
+      off.lerp(aim, Math.min(1, dt * 0.9));
+    }
     look.copy(car.position);
     look.y += 0.6;
     controls.target.add(look.sub(controls.target).multiplyScalar(Math.min(1, dt * 6)));

@@ -29,12 +29,13 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - Two grandstands overlooking the start straight, a pit garage in the infield, a golden trophy on the infield hill and two race cars doing laps
 
 **The Desk** (its own area, off to the west, not joined to any tile)
-- A kid's wooden desk at toy scale in the bedroom, with a window behind it and a slanting sunbeam
-- A big sheet of paper with a hand-drawn marker road, a dashed centre line, doodled arrows, scribbled trees and a river
-- Pencils laid end to end as guard rails, a closed laptop the road crosses, a ruler bridge on two coffee mugs, a pile of erasers as boulders and sticky-note signs ("TURN →", "SLOW!!")
-- A cute desktop 3D printer next to the start of the road, with a glowing nozzle and a spool of filament, and a parking bay in front of it
-- The road ends at the desk's front edge, where a bright orange toy track is clamped on. It drops down a long steep ramp, runs through a battery booster with two spinning foam wheels, does a big loop-the-loop, spirals down past the drawers and a dangling backpack strap, and lands on the floor on a curved ramp. The pieces show their snap joints, and stands hold it up
-- On the track the car rides on rails (steering only nudges it sideways), so the loop always works, and the camera pulls back at the top of the drop
+- A narrow kid's wooden desk at toy scale in the bedroom, with a window behind it and a slanting sunbeam
+- A cute desktop 3D printer at the back left of the desk, facing the room, with a glowing nozzle, a spool of filament and a parking bay in front of it
+- A big sheet of paper with a short hand-drawn marker road: out of the bay towards you, one right turn, over a ruler bridge on two coffee mugs and straight on to the desk's right edge. Dashed centre line, doodled arrows, scribbled trees and a river under the bridge
+- Pencils laid end to end as guard rails, a closed laptop, a pile of erasers as boulders and sticky-note signs ("TURN →", "SLOW!!")
+- Under the desk, a blue toy bin full of toys and a backpack lying on the floor with its strap trailing
+- At the desk's right edge a bright orange toy track is clamped on. It drops down a long steep ramp, bends round through a battery booster with two spinning foam wheels, runs back past the bed into a big loop-the-loop, sweeps across the room and spirals down to land on the rug on the left, next to the cat. The pieces show their snap joints, and stands hold it up
+- On the track the car rides on rails (steering only nudges it sideways), so the loop always works. During the drop the camera swings round to look across the room at the glowing bed
 - The Desk button flies the camera over to it and back
 
 **The Bedroom Floor** (round the desk, where the toy track lands; about three tiles by two)
@@ -42,20 +43,20 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - A big round braided rug (a little bumpy to drive on) with a ginger cat asleep on it. Its tail twitches and an ear flicks if you drive close or honk (`H` or the Honk button)
 - Wooden letter blocks as a tunnel to drive through and a wobbly tower, a picture book propped open as a ramp, big crayons lying about like logs, a striped sock as a hill and a building-brick house
 - A second window, with sunbeams falling on the floor and dust floating in them
-- The bed along the room's right edge, its foot against the diorama board and its starry blanket hanging to the floor like a curtain on every side
-- Soft hints lead round the back of the bed: a trail of dropped crayon stubs from the landing ramp, a marble that rolls along it and under the blanket every few seconds, a warm glow leaking out under the blanket, and a paper "secret passage" sign taped to the block tunnel
+- The bed in the back right corner, its headboard against the back wall, a slatted footboard facing you, and its starry blanket hanging to the floor down both long sides like a curtain. The side facing the room is the way in; the far side meets the diorama board
+- Hints lead from left to right across the room: a trail of dropped crayon stubs from the landing past the props and through the block tunnel (with a paper "secret passage" sign) to the bed, a marble that rolls along the last stretch and under the blanket every few seconds, and a warm glow under the blanket that pulses brighter as you get close
 
 **The Passage Under the Bed**
-- Drive in through the back curtain (it parts round the car and sways after), and the bed fades away so you can see underneath
+- Drive in through the blanket on the room side (it parts round the car and sways after), and the bed fades away so you can see underneath
 - It's dim and cool blue in there: the room light drops away, and an old flashlight lying on its side lights the way
-- Dust bunnies tumble slowly along like tumbleweeds (bump them and they roll faster), a lost marble, a toy dinosaur half in shadow, and a tray of old toys along the front
-- A warm glow at the far end, where a plank propped on a stack of books leads up through the foot curtain onto the diorama board, right where Meadow Road starts
+- Storage boxes at the head end, dust bunnies tumbling slowly along like tumbleweeds (bump them and they roll faster), a lost marble, a toy dinosaur half in shadow, and a tray of old toys along the foot
+- A warm glow at the far side, where a plank propped on a stack of books leads up through the blanket onto the diorama board, right where Meadow Road starts
 
 **Everywhere**
 - A day-to-dusk switch (button or the `N` key): lamps, windows and headlights glow at dusk
 - Cartoon ink outlines around every shape (toggle with the button or the `O` key)
 - Orbit camera: drag to look around, scroll or pinch to zoom
-- Test drive (the Drive button or `C`): a short intro prints your car on the desk's 3D printer layer by layer, the build plate slides out and the car drops onto the paper road (Skip, Space or Esc skips it). Then drive with WASD or the arrow keys, Space to brake, `R` to put the car back on the road, Esc to stop. On touch screens, on-screen buttons appear. The camera follows the car, and you bump into pencils, erasers, signs and the desk edge, and drive up over the laptop and the ruler bridge
+- Test drive (the Drive button or `C`): a short intro prints your car on the desk's 3D printer layer by layer, the build plate slides out and the car drops onto the paper road (Skip, Space or Esc skips it). Then drive with WASD or the arrow keys, Space to brake, `R` to put the car back on the road, Esc to stop. On touch screens, on-screen buttons appear. The camera follows the car, and you bump into pencils, erasers, signs, the laptop and the desk edge, and drive up over the ruler bridge
 - Park back in the bay in front of the printer to get a "Print it for real" button (for now it only logs the click; the shop isn't built yet)
 - After the landing ramp you can explore the bedroom floor, and drive through the passage under the bed out onto Meadow Road and the rest of the diorama
 
@@ -83,7 +84,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/raceway.js` | The two-tile Hilltop Raceway |
 | `src/desk.js` | The desk area: furniture, paper road drawing, pencils, mugs, laptop, signs |
 | `src/printer.js` | The desk's 3D printer and the print-the-car intro |
-| `src/toytrack.js` | The orange toy track from the desk to the floor, its clamps, booster, stands, the drawers and backpack |
+| `src/toytrack.js` | The orange toy track from the desk to the rug, its clamps, booster, loop, spiral and stands, and the toy bin and backpack under the desk |
 | `src/room.js` | The bedroom floor: boards, rug, cat, blocks, book, crayons, sock, brick house, bed, sunbeams, the hints, the passage under the bed, and driving on the floor and out onto the board |
 | `src/drive.js` | Drive mode: controls, arcade handling, collisions, the jump at the raceway crest, follow camera |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |

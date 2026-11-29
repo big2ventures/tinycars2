@@ -11,7 +11,8 @@ const nozzleMat = new THREE.MeshStandardMaterial({ color: '#ffb35c', emissive: '
 const layerMat = new THREE.MeshStandardMaterial({ color: '#ffd27a', emissive: '#ff9a2e', emissiveIntensity: 1.6, flatShading: true, transparent: true, opacity: 0.9 });
 const screenMat = new THREE.MeshStandardMaterial({ color: '#5fd6c4', emissive: '#5fd6c4', emissiveIntensity: 0.8, flatShading: true });
 
-// Built facing +x (towards the road), with its origin on the desk at the middle of its footprint.
+// Built facing +x, with its origin on the desk at the middle of its footprint; main.js turns it
+// (PRINTER.yaw) so it faces the room.
 export function makePrinter() {
   const g = new THREE.Group();
   const { w, d, h } = PRINTER;
@@ -120,7 +121,9 @@ export function createIntro({ printer, car, camera, controls, onDone }) {
   layer.visible = false;
   printer.group.add(layer);
   const W = (x, y, z) => printer.group.localToWorld(new THREE.Vector3(x, y, z));
-  const bayX = (BAY.x0 + BAY.x1) / 2 - PRINTER.x; // where the car lands, in printer coordinates
+  // where the car lands, measured straight out in front of the printer
+  const bayX = Math.hypot((BAY.x0 + BAY.x1) / 2 - PRINTER.x, (BAY.z0 + BAY.z1) / 2 - PRINTER.z);
+  const yaw = PRINTER.yaw || 0;
   const state = { playing: false, t: 0 };
   let saved = [], from = null;
 
@@ -143,7 +146,7 @@ export function createIntro({ printer, car, camera, controls, onDone }) {
 
   function carAt(x, y, pitch = 0) {
     car.position.copy(W(x, y, 0));
-    car.rotation.set(0, 0, pitch);
+    car.rotation.set(0, yaw, pitch);
   }
 
   function followPose() {
@@ -161,7 +164,8 @@ export function createIntro({ printer, car, camera, controls, onDone }) {
     const target = W(0.6, 2.0, 0);
     from = {
       t0: controls.target.clone(), p0: camera.position.clone(),
-      t1: target, p1: target.clone().add(new THREE.Vector3(8.2, 3.4, 6.4)),
+      // in close, a little to the right of straight in front, so you watch it print face on
+      t1: target, p1: target.clone().add(new THREE.Vector3(3.4, 3.6, 9.8)),
     };
     swapMaterials(true);
     plane.constant = W(0, PLATE_TOP - 0.02, 0).y; // nothing showing yet

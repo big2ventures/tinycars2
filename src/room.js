@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { mat, shadowy, rng } from './props.js';
 import { DESK, canvasTexture, MARKER } from './desk.js';
 import { heightAt } from './terrain.js';
+import { LANDING } from './toytrack.js';
 
 // The kid's bedroom floor around the desk: an open area to explore after the toy track lands,
 // with no fixed road. Warm floorboards, a round woven rug with a sleeping cat on it, letter
 // blocks, a picture-book ramp, crayon logs, a sock hill, a brick house and the bed in the corner.
-// Soft hints lead to the bed: a trail of dropped crayon stubs, a marble that rolls under the
-// blanket now and then, a warm glow under it, and a paper sign taped to the block tunnel.
+// The track lands on the rug at the left of the room; soft hints lead right across it to the bed:
+// a trail of dropped crayon stubs past the props, a paper sign taped to the block tunnel, a marble
+// that rolls under the blanket now and then, and a warm glow pulsing under it.
 // Everything is in desk coordinates (the group is added to the desk's group).
 
 const FLOOR = -3 - DESK.top; // world y -3, level with the bottom of the diorama boards
@@ -15,32 +17,36 @@ export const ROOM = { x0: -30, x1: 49.5, z0: -13.2, z1: 38 }; // the right edge 
 const CAR_R = 0.75;
 
 const RUG = { x: -14, z: 25, r: 8.5 };
-const CAT = { x: -12.6, z: 24.2, r: 3.5, yaw: 0.5 };
+const CAT = { x: -10.2, z: 29.8, r: 3.5, yaw: 0.5 };
 const BOOK = { x: -25.4, z: 2, hw: 2.4, half: 4.5, h: 1.8 };
-// the sock lies flat in an L: the leg runs along z from the cuff, then the foot turns right to the toe
-const SOCK = { w: 2.4, h: 1.2, path: [[24.4, -7.4], [24.4, -2.5], [24.9, 0.9], [26.8, 2.5], [29.6, 2.7]] };
+// the sock lies flat in an L beside the trail: the leg runs along x from the cuff, then the foot turns towards the front
+const SOCK = { w: 2.4, h: 1.2, path: [[3.6, 31.4], [8, 31.4], [11.2, 32], [12.8, 33.6], [13, 35]] };
 const HOUSE = { x: -4, z: 34, yaw: -0.22, w: 6.4, d: 4.8 };
-const BED = { x0: 31, x1: 49.2, z0: 11.6, z1: 23.8, top: FLOOR + 9 };
-const TOYBOX = 20; // a toy box fills the front of the space under the bed, so the passage runs behind it
+// The bed: headboard against the back wall, one long side (the way in, through the blanket) facing
+// into the room, the other against the diorama board, where the ramp goes up onto Meadow Road.
+const BED = { x0: 35.2, x1: 49.2, z0: -12.8, z1: 21.6, top: FLOOR + 9 };
+const STORE = 5.5;
+const BED_LEGS = [[BED.x0 + 0.9, BED.z0 + 1.2], [BED.x1 - 0.7, BED.z0 + 1.2], [BED.x0 + 0.9, BED.z1 - 0.9], [BED.x1 - 0.7, BED.z1 - 0.9], [BED.x0 + 0.9, 4.6], [BED.x1 - 0.7, 4.6]]; // storage boxes fill the head end underneath, so the passage is the part nearest the foot
+const TRAY = { x0: 36.6, x1: 42.6, z0: 19.3, z1: 21.0 }; // a shallow tray of old toys along the foot
 // the ramp out of the passage, up to the meadow road's first metre at world (-12, 3.5)
 const RAMP = { x0: 43.4, x1: 50, z: 17.5, hw: 2.2, rise: heightAt(-12, 3.5) - (DESK.top + FLOOR) };
 const rampTop = (x, z) => (Math.abs(z - RAMP.z) < RAMP.hw && x > RAMP.x0 && x <= RAMP.x1 ? (RAMP.rise * (x - RAMP.x0)) / (RAMP.x1 - RAMP.x0) : 0);
-const FLASH = { x: 35.2, z: 14.4, yaw: -0.18 };
-const DINO = { x: 44.4, z: 13.1, yaw: 2.6 };
-const LOST = { x: 38.6, z: 18.9 };
+const FLASH = { x: 37.6, z: 9.4, yaw: -0.72 };
+const DINO = { x: 46.2, z: 9.6, yaw: 2.3 };
+const LOST = { x: 41.4, z: 12.6 };
 const WIN = { x0: 28.4, x1: 34.2, y0: -8, y1: 6, z: -13.2 };
-const TUNNEL = { x: 28.4, z: 9.0, dx: 0.25, dz: -0.968, gap: 2.9 };
+const TUNNEL = { x: 28.6, z: 22.8, dx: 0.775, dz: -0.632, gap: 2.9 };
 const TOWER = { x: 41, z: 31 };
-const GLOW = { x: 40.5, z: 10.0 };
-// where the landing ramp lets the car off, and the trail from there to the bed
-export const EXIT = { x: 26.6, z: 23.2, yaw: -Math.PI / 4 };
-const TRAIL = [[25.3, 21.9], [27.2, 21.2], [27.9, 17.6], [28.2, 13.2], [28.4, 9.0], [29.4, 6.8], [33.4, 6.8], [37.4, 7.8], [40.4, 9.6], [40.6, 13.6]];
+const GLOW = { x: 33.6, z: 15.4 }; // just outside the blanket, where the way in is
+// where the landing ramp lets the car off, and the trail from there across the room and under the blanket
+export const EXIT = { x: LANDING.x, z: LANDING.z, yaw: 0 };
+const TRAIL = [[-14.6, 24.9], [-8, 25.6], [-1, 27.4], [6, 28.2], [13, 27.8], [19, 27], [24.5, 25.4], [28.6, 22.8], [31.6, 19.6], [33.8, 16.8], [36.6, 15.4], [39, 15.2]];
 const CRAYONS = [
-  [-21, 14.4, 0.3, '#e4503f'], [-6.5, 16.5, 1.2, '#4f8fe0'], [-26, 30, -0.4, '#5fae5a'], [-17, 36.4, 0.1, '#ffc93c'],
-  [8, 36.2, 0.5, '#8b70d9'], [20.8, 5.6, 0.2, '#ff9a2e'], [38.5, 28.6, 0.7, '#e4503f'], [29.5, 32.4, -0.2, '#4f8fe0'],
-  [-8, -6, 0.4, '#5fae5a'],
+  [-26, 11, 0.3, '#e4503f'], [2.5, 22.9, 1.2, '#4f8fe0'], [-27.6, 25, -0.4, '#5fae5a'], [-17, 36.4, 0.1, '#ffc93c'],
+  [18.5, 35.4, 0.5, '#8b70d9'], [20, -6, 0.2, '#ff9a2e'], [44, 27.6, 0.7, '#e4503f'], [29.5, 33.4, -0.2, '#4f8fe0'],
+  [-24, -8, 0.4, '#5fae5a'],
 ];
-const LOOSE_BLOCKS = [[-24.6, 19.6, 0.3], [12.2, 21.6, -0.5], [37.6, 35.2, 0.9]];
+const LOOSE_BLOCKS = [[-26.4, 31, 0.3], [16.8, 32.2, -0.5], [44.4, 34.4, 0.9]];
 const BOX_COLORS = ['#e4503f', '#4f8fe0', '#5fae5a', '#ffc93c', '#8b70d9', '#ff9a2e'];
 
 // --- Heights you can drive over: the rug's bumps, the sock and the book ----------------------
@@ -64,8 +70,10 @@ function sockNear(x, z) {
   }
   return { d: best, along };
 }
+const SOCK_BOX = [Math.min(...SOCK.path.map((q) => q[0])) - SOCK.w * 2, Math.max(...SOCK.path.map((q) => q[0])) + SOCK.w * 2,
+  Math.min(...SOCK.path.map((q) => q[1])) - SOCK.w * 2, Math.max(...SOCK.path.map((q) => q[1])) + SOCK.w * 2];
 const sockH = (x, z) => {
-  if (x < 21.8 || x > 32.4 || z < -10 || z > 5.4) return 0;
+  if (x < SOCK_BOX[0] || x > SOCK_BOX[1] || z < SOCK_BOX[2] || z > SOCK_BOX[3]) return 0;
   const q = sockNear(x, z).d / SOCK.w;
   return q < 1 ? SOCK.h * (1 - q * q) ** 1.5 : 0;
 };
@@ -482,6 +490,8 @@ const crayonSegs = CRAYONS.map(([x, z, yaw]) => {
   return [x - c * L, z - s * L, x + c * (L + 0.8), z + s * (L + 0.8)];
 });
 const trailCurve = new THREE.CatmullRomCurve3(TRAIL.map(([x, z]) => new THREE.Vector3(x, FLOOR, z)), false, 'centripetal');
+// the marble only rolls the last stretch, from the block tunnel to under the blanket
+const marbleCurve = new THREE.CatmullRomCurve3(TRAIL.slice(-6).map(([x, z]) => new THREE.Vector3(x, FLOOR, z)), false, 'centripetal');
 
 // --- The sock hill ---------------------------------------------------------------------------
 function sock() {
@@ -520,7 +530,7 @@ function sock() {
     if (along < -SOCK.w * 0.55) c = '#c9c2b4'; // the opening of the cuff
     else if (along < 1.2) c = Math.floor((along + 3) / 0.3) % 2 ? '#fffaf0' : '#e9dfcc'; // ribbed cuff
     else if (along > sockLen - 0.6) c = '#8b70d9'; // the toe
-    else if (along > 4.4 && along < 6.6 && cx < 25.4 && cz > -2) c = '#8b70d9'; // the heel
+    else if (along > 4.4 && along < 6.6 && cx > 8.6 && cz < 32.4) c = '#8b70d9'; // the heel, on the outside of the bend
     else c = ['#e4503f', '#fffaf0', '#4f8fe0', '#fffaf0'][Math.floor((along - 1.2) / 0.85) % 4];
     color.set(c);
     for (let k = 0; k < 3; k++) cols.push(color.r, color.g, color.b);
@@ -725,10 +735,11 @@ function drawBlanket(g, W, H, hem) {
     for (let x = 0; x < W; x += 32) { g.beginPath(); g.arc(x + 16, H - 46, 14, 0, Math.PI); g.fill(); }
   }
 }
-// The bed stands along the room's right edge, its foot against the diorama board. Its blanket
-// hangs to the floor on every side like a curtain. Behind the back curtain (facing the window)
-// is the secret passage: dim and blue under the bed, lit by an old flashlight, and at the far
-// end a ramp up through the foot curtain onto the board, right where the meadow road starts.
+// The bed stands in the back right corner, its headboard against the wall and one long side
+// against the diorama board. The blanket hangs to the floor down both long sides like a curtain.
+// Through the side facing the room is the secret passage: dim and blue under the bed, lit by an
+// old flashlight, and on the far side a ramp up through the blanket onto the board, right where
+// the meadow road starts.
 function makeCurtain({ len, base, out, hem, top, rep }) {
   const nu = 60, nv = 7, geo = new THREE.PlaneGeometry(1, 1, nu, nv);
   const p = geo.attributes.position;
@@ -781,64 +792,81 @@ function bed() {
   const wood = mat('#f3c98b'), paint = mat('#8fc1e3'), sheet = mat('#fbf3e4'), pillowM = mat('#fffaf2');
   const add = (parent, geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); return o; };
   const cx = (BED.x0 + BED.x1) / 2, cz = (BED.z0 + BED.z1) / 2, W = BED.x1 - BED.x0, D = BED.z1 - BED.z0;
-  [[BED.x0 + 0.9, BED.z0 + 0.7], [BED.x1 - 0.7, BED.z0 + 0.7], [BED.x0 + 0.9, BED.z1 - 0.7], [BED.x1 - 0.7, BED.z1 - 0.7]].forEach(([x, z]) =>
-    add(g, new THREE.BoxGeometry(1.1, 5.2, 1.1), wood, x, FLOOR + 2.6, z));
-  // (kept a little short of the foot, so the hanging curtain never cuts into them)
-  add(top, new THREE.BoxGeometry(17, 1.2, D - 0.4), wood, 39.9, FLOOR + 5.3, cz);
-  add(top, new THREE.BoxGeometry(16.5, 2.7, D - 0.6), sheet, 39.95, FLOOR + 7.25, cz);
-  // headboard at the end facing the landing, with a star on it
-  add(top, new THREE.BoxGeometry(0.7, 15, D + 0.2), paint, BED.x0 + 0.35, FLOOR + 7.5, cz);
+  BED_LEGS.forEach(([x, z]) => add(g, new THREE.BoxGeometry(1.1, 5.2, 1.1), wood, x, FLOOR + 2.6, z));
+  // frame and mattress (kept a little narrower than the bed, so the hanging blanket never cuts into them)
+  add(top, new THREE.BoxGeometry(W - 1.0, 1.2, D - 0.4), wood, cx, FLOOR + 5.3, cz);
+  add(top, new THREE.BoxGeometry(W - 1.4, 2.7, D - 0.8), sheet, cx, FLOOR + 7.25, cz - 0.1);
+  // headboard against the wall, with a star on it, and a low footboard facing the room
+  add(top, new THREE.BoxGeometry(W + 0.2, 15, 0.7), paint, cx, FLOOR + 7.5, BED.z0 + 0.35);
   const sh = new THREE.Shape();
   for (let k = 0; k < 10; k++) { const a = Math.PI / 2 + (k * Math.PI) / 5, r = k % 2 ? 0.8 : 1.8; k ? sh.lineTo(Math.cos(a) * r, Math.sin(a) * r) : sh.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
-  const star = add(top, new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false }), mat('#ffd35a'), BED.x0 - 0.05, FLOOR + 12, cz);
-  star.rotation.set(0, -Math.PI / 2, 0.1);
-  const pillow = add(top, new THREE.SphereGeometry(1, 10, 6), pillowM, BED.x0 + 2.6, BED.top + 0.2, cz);
-  pillow.scale.set(1.6, 0.75, 3.8);
+  const star = add(top, new THREE.ExtrudeGeometry(sh, { depth: 0.3, bevelEnabled: false }), mat('#ffd35a'), cx, FLOOR + 12, BED.z0 + 0.7);
+  star.rotation.z = 0.1;
+  // the footboard faces the room: two round posts, a panel with an inset of slats and a sticker
+  add(top, new THREE.BoxGeometry(W - 1.2, 9.4, 0.5), paint, cx, FLOOR + 4.9, BED.z1 - 0.3);
+  [-1, 1].forEach((s) => {
+    add(top, new THREE.CylinderGeometry(0.55, 0.6, 10.6, 8), paint, cx + s * (W / 2 - 0.45), FLOOR + 5.3, BED.z1 - 0.3);
+    add(top, new THREE.SphereGeometry(0.7, 8, 6), mat('#ffd35a'), cx + s * (W / 2 - 0.45), FLOOR + 10.9, BED.z1 - 0.3);
+  });
+  const inset = mat('#cfe6f5');
+  add(top, new THREE.BoxGeometry(W - 3.6, 5.2, 0.12), inset, cx, FLOOR + 5.6, BED.z1 - 0.02);
+  add(top, new THREE.BoxGeometry(W - 1.2, 0.45, 0.7), wood, cx, FLOOR + 9.6, BED.z1 - 0.3); // top rail
+  for (let k = -2; k <= 2; k++) add(top, new THREE.BoxGeometry(0.5, 4.6, 0.2), paint, cx + k * 2.1, FLOOR + 5.6, BED.z1 + 0.06);
+  const stk = add(top, new THREE.ShapeGeometry(sh), mat('#ffb3c7'), cx + 3.2, FLOOR + 2.0, BED.z1 + 0.02);
+  stk.scale.setScalar(0.45);
+  stk.rotation.z = -0.25;
+  const pillow = add(top, new THREE.SphereGeometry(1, 10, 6), pillowM, cx, BED.top + 0.2, BED.z0 + 2.8);
+  pillow.scale.set(3.8, 0.75, 1.6);
   const bun = new THREE.Group();
   const pinkish = mat('#f7c6d4');
   bun.add(new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 6), pinkish));
-  [-1, 1].forEach((s) => { const e = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.9, 2, 6), pinkish); e.position.set(0, 1.05, s * 0.35); e.rotation.x = s * 0.2; bun.add(e); });
-  bun.position.set(BED.x0 + 4.6, BED.top + 0.75, BED.z1 - 3);
+  [-1, 1].forEach((s) => { const e = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.9, 2, 6), pinkish); e.position.set(s * 0.35, 1.05, 0); e.rotation.z = -s * 0.2; bun.add(e); });
+  bun.position.set(BED.x0 + 3, BED.top + 0.75, BED.z0 + 5);
   top.add(bun);
   const texTop = canvasTexture(512, 512, (c, w, h) => drawBlanket(c, w, h, false));
   texTop.wrapS = texTop.wrapT = THREE.RepeatWrapping;
-  texTop.repeat.set(3, 2);
-  add(top, new THREE.BoxGeometry(W - 3.2, 0.45, D + 0.5), new THREE.MeshStandardMaterial({ map: texTop, roughness: 1, flatShading: true }), cx + 1.7, BED.top + 0.05, cz);
-  add(top, new THREE.BoxGeometry(1.2, 0.5, D), sheet, BED.x0 + 4.1, BED.top + 0.15, cz); // the sheet folded back
+  texTop.repeat.set(2, 4);
+  add(top, new THREE.BoxGeometry(W + 0.5, 0.45, D - 5.0), new THREE.MeshStandardMaterial({ map: texTop, roughness: 1, flatShading: true }), cx, BED.top + 0.05, cz + 2.2);
+  add(top, new THREE.BoxGeometry(W, 0.5, 1.2), sheet, cx, BED.top + 0.15, BED.z0 + 4.9); // the sheet folded back
 
-  // the curtains: the back one is the way in (lifted a little where the glow leaks out),
-  // the front one has a toy box behind it, the foot one drapes over the ramp out
-  const hemBack = (s) => FLOOR + 0.55 + 0.8 * Math.exp(-(((BED.x0 + 0.7 + s - GLOW.x) / 1.7) ** 2));
-  const cy = BED.top + 0.25;
-  const back = makeCurtain({ len: W - 0.7, base: (s) => [BED.x0 + 0.7 + s, BED.z0 - 0.1], out: [0, -1], hem: hemBack, top: cy, rep: 3 });
-  const front = makeCurtain({ len: W - 0.7, base: (s) => [BED.x0 + 0.7 + s, BED.z1 + 0.1], out: [0, 1], hem: () => FLOOR + 0.55, top: cy, rep: 3 });
-  const foot = makeCurtain({ len: D + 0.2, base: (s) => [BED.x1 + 0.05, BED.z0 - 0.1 + s], out: [1, 0], hem: (s) => FLOOR + Math.max(0.55, rampTop(BED.x1 - 0.1, BED.z0 - 0.1 + s) + 0.4), top: cy, rep: 2 });
-  top.add(back.mesh, front.mesh, foot.mesh);
+  // the blanket hangs down both long sides: the room side is the way in (lifted a little where
+  // the glow leaks out), the far side drapes over the ramp up onto the board
+  const cy = BED.top + 0.25, len = D - 1.4, z0 = BED.z0 + 0.7;
+  const hemIn = (s) => FLOOR + 0.55 + 0.8 * Math.exp(-(((z0 + s - GLOW.z) / 1.7) ** 2));
+  const inside = makeCurtain({ len, base: (s) => [BED.x0 - 0.1, z0 + s], out: [-1, 0], hem: hemIn, top: cy, rep: 5 });
+  const far = makeCurtain({ len, base: (s) => [BED.x1 + 0.05, z0 + s], out: [1, 0], hem: (s) => FLOOR + Math.max(0.55, rampTop(BED.x1 - 0.1, z0 + s) + 0.4), top: cy, rep: 5 });
+  top.add(inside.mesh, far.mesh);
   shadowy(g);
 
-  // under the bed: a toy box along the front, a dim blue light, and a navy wash over the floor
-  // a shallow storage tray full of old toys along the front, low enough to see over
-  const bd = BED.z1 - 0.3 - TOYBOX, bz = TOYBOX + bd / 2, bw = W - 3.6, tray = new THREE.Group();
+  // under the bed: storage boxes at the head end, a tray of old toys along the foot,
+  // a dim blue light, and a navy wash over the floor
+  const store = new THREE.Group();
+  [[38.6, -8.4, 6.2, 3.4, 7.4, '#d9b07a'], [45.2, -7.8, 5.6, 2.8, 8.2, '#e5c08e'], [41.6, 0.6, 9.8, 2.2, 6.6, '#9cc4e4']].forEach(([x, z, w, h, d, c], k) => {
+    const b = add(store, new THREE.BoxGeometry(w, h, d), mat(c), x, FLOOR + h / 2, z);
+    b.rotation.y = (k - 1) * 0.05;
+    if (k < 2) add(store, new THREE.BoxGeometry(w + 0.1, 0.06, 0.9), mat('#c79a5f'), x, FLOOR + h + 0.03, z); // packing tape
+  });
+  g.add(shadowy(store));
+  const bw = TRAY.x1 - TRAY.x0, bd = TRAY.z1 - TRAY.z0, bx = (TRAY.x0 + TRAY.x1) / 2, bz = (TRAY.z0 + TRAY.z1) / 2, tray = new THREE.Group();
   const trayM = mat('#7fc4b8');
-  add(tray, new THREE.BoxGeometry(bw, 0.2, bd), trayM, cx + 0.6, FLOOR + 0.1, bz);
+  add(tray, new THREE.BoxGeometry(bw, 0.2, bd), trayM, bx, FLOOR + 0.1, bz);
   [[bw, 1.5, 0.2, 0, -bd / 2 + 0.1], [bw, 1.5, 0.2, 0, bd / 2 - 0.1], [0.2, 1.5, bd, -bw / 2 + 0.1, 0], [0.2, 1.5, bd, bw / 2 - 0.1, 0]].forEach(([w, h, d, dx, dz]) =>
-    add(tray, new THREE.BoxGeometry(w, h, d), trayM, cx + 0.6 + dx, FLOOR + 0.75, bz + dz));
+    add(tray, new THREE.BoxGeometry(w, h, d), trayM, bx + dx, FLOOR + 0.75, bz + dz));
   const trayRand = rng(7);
-  [[-5, 0.3], [-2.2, -0.4], [3.5, 0.2]].forEach(([dx, dz], k) => {
-    const b = letterBlock(trayRand, null, 1.6);
-    b.position.set(cx + 0.6 + dx, FLOOR + 1.0, bz + dz);
+  [[-1.8, 0.1], [0.4, -0.1]].forEach(([dx, dz], k) => {
+    const b = letterBlock(trayRand, null, 1.4);
+    b.position.set(bx + dx, FLOOR + 0.9, bz + dz);
     b.rotation.set(0.1 * k, k * 0.7, 0.15);
     tray.add(b);
   });
-  add(tray, new THREE.SphereGeometry(0.9, 10, 8), mat('#e4503f'), cx + 6.2, FLOOR + 1.1, bz);
-  add(tray, new THREE.TorusGeometry(0.6, 0.22, 6, 12), mat('#ffc93c'), cx + 0.8, FLOOR + 0.55, bz + 0.6).rotation.x = Math.PI / 2;
+  add(tray, new THREE.SphereGeometry(0.75, 10, 8), mat('#e4503f'), bx + 2.1, FLOOR + 0.95, bz);
   g.add(shadowy(tray));
   const wash = noInk(new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshBasicMaterial({ color: '#141c46', transparent: true, opacity: 0.5, depthWrite: false })));
   wash.rotation.x = -Math.PI / 2;
   wash.position.set(cx, FLOOR + 0.025, cz);
   wash.renderOrder = 1;
   const blue = new THREE.PointLight('#6f93ff', 5, 16, 1.4);
-  blue.position.set(40, FLOOR + 2.6, 15.6);
+  blue.position.set(42, FLOOR + 2.6, 13.4);
   g.add(wash, blue);
 
   // the ramp out: a wooden plank propped on a stack of books, up to the board's edge
@@ -853,7 +881,7 @@ function bed() {
     const b = add(g, new THREE.BoxGeometry(2.0 - k * 0.15, 0.68, 3.6 - k * 0.2), mat(c), 48.2 + k * 0.05, FLOOR + 0.34 + k * 0.7, RAMP.z + (k - 1) * 0.15);
     b.rotation.y = (k - 1) * 0.08;
   });
-  // the warm glow from the far end, where the sunny diorama is on the other side
+  // the warm glow from the far side, where the sunny diorama is
   const warm = new THREE.PointLight('#ffb35c', 6, 9, 1.4);
   warm.position.set(48.6, FLOOR + 4.2, RAMP.z);
   const leak = noInk(new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.2, RAMP.hw * 2 + 0.8), new THREE.MeshBasicMaterial({ color: '#ffd08a' })));
@@ -863,9 +891,9 @@ function bed() {
   halo.position.set(BED.x1 - 0.6, FLOOR + RAMP.rise + 0.6, RAMP.z);
   g.add(warm, leak, halo);
 
-  // the hint outside: a soft glow leaking out under the back curtain
-  const strip = noInk(new THREE.Mesh(new THREE.BoxGeometry(5.5, 1.6, 0.2), new THREE.MeshBasicMaterial({ color: '#ffe2a0' })));
-  strip.position.set(GLOW.x, FLOOR + 0.8, BED.z0 + 0.6);
+  // the hint outside: a soft glow leaking out under the blanket on the room side
+  const strip = noInk(new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.6, 5.5), new THREE.MeshBasicMaterial({ color: '#ffe2a0' })));
+  strip.position.set(BED.x0 + 0.6, FLOOR + 0.8, GLOW.z);
   const pool = noInk(new THREE.Mesh(new THREE.PlaneGeometry(9, 5), new THREE.MeshBasicMaterial({
     map: canvasTexture(256, 128, (c, Wd, Hd) => {
       const gr = c.createRadialGradient(Wd / 2, Hd, 4, Wd / 2, Hd, Wd / 2);
@@ -875,10 +903,11 @@ function bed() {
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.6,
   })));
   pool.rotation.x = -Math.PI / 2;
-  pool.position.set(GLOW.x, FLOOR + 0.04, BED.z0 - 2.5);
+  pool.rotateZ(Math.PI / 2); // its bright edge towards the blanket (+x)
+  pool.position.set(BED.x0 - 2.5, FLOOR + 0.04, GLOW.z);
   pool.renderOrder = 2;
   const light = new THREE.PointLight('#ffd08a', 5, 10, 1.6);
-  light.position.set(GLOW.x, FLOOR + 0.9, BED.z0 - 0.6);
+  light.position.set(BED.x0 - 0.6, FLOOR + 0.9, GLOW.z);
   g.add(strip, pool, light);
 
   // fading the top away while the car is underneath, so the camera can see in
@@ -895,11 +924,10 @@ function bed() {
     });
   };
   return {
-    group: g, light, pool, baseLight: 5, basePool: 0.6, warm, halo,
+    group: g, light, pool, strip, baseLight: 5, basePool: 0.6, warm, halo,
     update(dt, t, x, z, under) {
-      back.update(dt, t, x - BED.x0 - 0.7, BED.z0 - 0.1 - z);
-      front.update(dt, t, x - BED.x0 - 0.7, z - BED.z1 - 0.1);
-      foot.update(dt, t, z - BED.z0 + 0.1, x - BED.x1 - 0.05);
+      inside.update(dt, t, z - z0, BED.x0 - 0.1 - x);
+      far.update(dt, t, z - z0, x - BED.x1 - 0.05);
       const goal = under ? 1 : 0;
       if (Math.abs(goal - cut) > 0.001) { cut += Math.sign(goal - cut) * Math.min(Math.abs(goal - cut), dt * 3); setCut(cut); }
       const flick = 0.9 + 0.1 * Math.sin(t * 2.3) * Math.sin(t * 0.7);
@@ -994,7 +1022,7 @@ function lostMarble() {
 function dustBunnies(rand) {
   const g = new THREE.Group();
   const m = mat('#8d93a6', { roughness: 1 });
-  const bunnies = [13.2, 14.6, 16.2, 17.8, 19.0, 15.4].map((lane, k) => {
+  const bunnies = [8.6, 10.6, 12.6, 14.6, 16.2, 18.2].map((lane, k) => {
     const geo = new THREE.IcosahedronGeometry(0.5 + rand() * 0.25, 1);
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) { const f = 0.93 + rand() * 0.14; p.setXYZ(i, p.getX(i) * f, p.getY(i) * f, p.getZ(i) * f); }
@@ -1035,7 +1063,7 @@ function marble() {
   ball.add(core);
   g.add(ball);
   ball.castShadow = true;
-  const PERIOD = 11, ROLL = 6.5;
+  const PERIOD = 8, ROLL = 4.2;
   const p = new THREE.Vector3(), q = new THREE.Vector3(), axis = new THREE.Vector3(), turn = new THREE.Quaternion();
   let last = null;
   return {
@@ -1045,7 +1073,7 @@ function marble() {
       if (ph > ROLL) { g.visible = false; last = null; return; }
       g.visible = true;
       const u = 1 - (1 - ph / ROLL) ** 1.5;
-      trailCurve.getPointAt(Math.min(1, u), p);
+      marbleCurve.getPointAt(Math.min(1, u), p);
       g.position.set(p.x, FLOOR + 0.42, p.z);
       if (last) {
         q.copy(p).sub(last);
@@ -1061,11 +1089,10 @@ function marble() {
 }
 
 // --- Driving on the floor (and out onto the board through the passage) ----------------------------
-const underBed = (x, z) => x > BED.x0 + 0.7 && x < BED.x1 && z > BED.z0 && z < BED.z1;
+const underBed = (x, z) => x > BED.x0 + 0.7 && x < BED.x1 && z > STORE && z < BED.z1;
 export function roomWorld(track, board) {
   const L = (x, z) => [x - DESK.x, z - DESK.z];
   const legs = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => [a * (DESK.w / 2 - 1.4), b * (DESK.d / 2 - 1.4)]);
-  const bedLegs = [[BED.x0 + 0.9, BED.z0 + 0.7], [BED.x1 - 0.7, BED.z0 + 0.7]];
   const marks = track.localFootprints;
   // low bits of the track (the bottom of the spiral) are in the way too; the landing ramp is flat
   const low = track.samples
@@ -1086,7 +1113,6 @@ export function roomWorld(track, board) {
       if (x < ROOM.x0 + 1 || z < ROOM.z0 + 0.8 || z > ROOM.z1 - 1) return true;
       if (x > ROOM.x1 - 1 && !onRamp(x, z)) return true;
       for (const [lx, lz] of legs) if (Math.abs(x - lx) < 0.8 + m && Math.abs(z - lz) < 0.8 + m) return true;
-      if (x > 10.6 - m && x < 17.4 + m && z > -9 - m && z < 11 + m) return true; // drawer pedestal
       for (const [fx, fz, r] of marks) if (Math.hypot(x - fx, z - fz) < r * 0.8 + m) return true;
       for (const [lx, lz] of low) if (Math.hypot(x - lx, z - lz) < 1.5 + m) return true;
       for (const [ax, az, bx, bz] of crayonSegs) if (segDist(x, z, ax, az, bx, bz) < 0.5 + m) return true;
@@ -1095,12 +1121,13 @@ export function roomWorld(track, board) {
       for (const s of [-1, 1]) if (inBox(x, z, TUNNEL.x + s * TUNNEL.gap * -TUNNEL.dz, TUNNEL.z + s * TUNNEL.gap * TUNNEL.dx, TUNNEL_YAW, 1.3, 1.3, m)) return true;
       if (Math.hypot(x - TOWER.x, z - TOWER.z) < 1.9 + m) return true;
       for (const [bx, bz, yaw] of LOOSE_BLOCKS) if (inBox(x, z, bx, bz, yaw, 1.3, 1.3, m)) return true;
-      // the bed: in through the back curtain; the headboard, the toy box and the legs are solid
-      if (x > BED.x0 - m && z > BED.z0 - 0.4 && z < BED.z1 + 0.4 - 0.3) {
-        if (x < BED.x0 + 0.75 + m) return true;
-        if (z > TOYBOX - m) return true;
-        for (const [lx, lz] of bedLegs) if (Math.abs(x - lx) < 0.55 + m && Math.abs(z - lz) < 0.55 + m) return true;
-        if (inBox(x, z, FLASH.x + 0.8, FLASH.z, FLASH.yaw, 1.5, 0.75, m)) return true;
+      // the bed: in through the blanket on the room side; the storage boxes, the footboard, the toy
+      // tray and the legs are solid, and so is everything lying about underneath
+      if (x > BED.x0 - m && z > BED.z0 - 0.4 && z < BED.z1 + m) {
+        if (z < STORE + m || z > BED.z1 - 0.6 - m) return true;
+        if (x > TRAY.x0 - m && x < TRAY.x1 + m && z > TRAY.z0 - m) return true;
+        for (const [lx, lz] of BED_LEGS) if (Math.abs(x - lx) < 0.55 + m && Math.abs(z - lz) < 0.55 + m) return true;
+        if (inBox(x, z, FLASH.x + 0.8 * Math.cos(FLASH.yaw), FLASH.z - 0.8 * Math.sin(FLASH.yaw), FLASH.yaw, 1.5, 0.75, m)) return true;
         if (Math.hypot(x - DINO.x, z - DINO.z) < 1.5 + m) return true;
         if (Math.hypot(x - LOST.x, z - LOST.z) < 0.55 + m) return true;
       }
@@ -1174,6 +1201,8 @@ export function buildRoom(track, { onHint = () => {}, board }) {
     world,
     // 0..1: how far under the bed the car is, so the whole scene can dim round it
     get dim() { return dim; },
+    // where the glow under the blanket is (world), for the camera to look past the car at
+    glance: new THREE.Vector3(GLOW.x + DESK.x, DESK.top + FLOOR + 1, GLOW.z + DESK.z),
     // meep meep: the cat's tail twitches if you honk anywhere near it
     honk(carPos) {
       beep();
@@ -1198,12 +1227,14 @@ export function buildRoom(track, { onHint = () => {}, board }) {
         if (lx > RAMP.x1 + 0.5 && outside) { outside = false; onHint('You found the secret passage!'); }
         else if (lx < ROOM.x1 - 2) outside = true;
         if (Math.hypot(lx - CAT.x, lz - CAT.z) < 7.5) kitty.poke();
-        if (Math.hypot(lx - GLOW.x, lz - GLOW.z) < 7) { if (!hinted) { hinted = true; onHint('Something is glowing under the bed…'); } }
+        if (low && Math.hypot(lx - GLOW.x, lz - GLOW.z) < 7) { if (!hinted) { hinted = true; onHint('Something is glowing under the bed…'); } }
         else if (Math.hypot(lx - GLOW.x, lz - GLOW.z) > 14) hinted = false;
       }
       if (honkPos && t - honkAt < 0.5 && Math.hypot(honkPos.x - DESK.x - CAT.x, honkPos.z - DESK.z - CAT.z) < 24) { kitty.poke(); honkPos = null; }
       kitty.tick(dt, t);
-      const pulse = 0.85 + 0.15 * Math.sin(t * 1.3);
+      // the glow under the blanket breathes slowly, and more strongly once you're close
+      const near = Math.max(0, 1 - Math.hypot(lx - GLOW.x, lz - GLOW.z) / 16);
+      const pulse = 0.8 + (0.2 + 0.25 * near) * Math.sin(t * 2.0);
       sleepy.light.intensity = sleepy.baseLight * pulse;
       sleepy.pool.material.opacity = sleepy.basePool * pulse;
     },
