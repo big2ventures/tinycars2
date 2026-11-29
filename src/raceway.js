@@ -169,9 +169,32 @@ function arch(i) {
     flag.position.set(0, 3.8, z + 0.22);
     g.add(pole, flag);
   });
+  // start lights hanging under the beam, facing the cars on the grid: three lamps that go red one
+  // by one (3, 2, 1), then all green
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.4, 1.3), dark);
+  box.position.set(-0.24, 2.46, 0);
+  g.add(box);
+  const lamps = [];
+  for (let k = 0; k < 3; k++) {
+    const m = new THREE.MeshStandardMaterial({ color: 0x3a3a44, emissive: 0x000000, flatShading: true, roughness: 0.4 });
+    m.userData.live = true;
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.08, 10), m);
+    lamp.rotation.z = Math.PI / 2;
+    lamp.position.set(-0.36, 2.46, -0.4 + k * 0.4);
+    lamp.userData.live = true;
+    g.add(lamp);
+    lamps.push(m);
+  }
   shadowy(g);
   g.position.set(p.x, p.y, p.z);
   g.rotation.y = Math.atan2(-p.tz, p.tx);
+  // n: how many are lit; color: 'red' or 'green'
+  g.userData.lights = (n, color = 'red') => lamps.forEach((m, k) => {
+    const on = k < n;
+    m.color.set(on ? (color === 'red' ? 0xff3b30 : 0x3dff7a) : 0x3a3a44);
+    m.emissive.set(on ? (color === 'red' ? 0xff2a1a : 0x22ff66) : 0x000000);
+    m.emissiveIntensity = on ? 2.2 : 0;
+  });
   return g;
 }
 
@@ -306,6 +329,8 @@ function trophy() {
   return shadowy(g);
 }
 
+// A race car. It laps on its own (speed in units a second, lane across the track), unless something
+// else takes it over (ctrl): the race drives the blue one, and parks the purple one in the pits.
 function raceCar(body, ctx, speed, lane, offset) {
   const racer = makeCar({ body });
   racer.children.filter((o) => o.position.y > 1.08).forEach((o) => racer.remove(o)); // no roof rack on a racer
@@ -316,23 +341,44 @@ function raceCar(body, ctx, speed, lane, offset) {
   racer.rotation.order = 'YXZ';
   shadowy(racer);
   ctx.group.add(racer);
-  ctx.racers.push(racer);
-  ctx.ticks.push((t) => {
-    const s = ((t * speed) / 0.104 + offset) % N;
+  const r = { mesh: racer, speed, lane, offset, s: offset, ctrl: null };
+  // put it at a (fractional) sample along the track, in a lane
+  r.put = (s, ln = lane, spin = 0) => {
+    s = ((s % N) + N) % N;
     const i = Math.floor(s), f = s - i;
     const a = track[i], b = track[(i + 1) % N];
     racer.position.set(
-      a.x + (b.x - a.x) * f + a.nx * lane,
-      a.y + (b.y - a.y) * f + 0.045 + lane * a.bk,
-      a.z + (b.z - a.z) * f + a.nz * lane
+      a.x + (b.x - a.x) * f + a.nx * ln,
+      a.y + (b.y - a.y) * f + 0.045 + ln * a.bk,
+      a.z + (b.z - a.z) * f + a.nz * ln
     );
     // nose up and down with the hills, and lean into the banked turn
     const ahead = track[(i + 7) % N], behind = track[(i - 7 + N) % N];
     racer.rotation.set(-Math.atan(a.bk), Math.atan2(-a.tz, a.tx), Math.atan2(ahead.y - behind.y, 1.46));
-    racer.wheels.forEach((w) => (w.rotation.z = -t * speed * 3.4));
+    racer.wheels.forEach((w) => (w.rotation.z = -spin));
+  };
+  // hand it back to lapping on its own, carrying on from sample s at time t
+  r.release = (t, s) => { r.offset = s - (t * speed) / 0.104; r.ctrl = null; };
+  ctx.ticks.push((t) => {
+    if (r.ctrl) return;
+    r.s = (((t * speed) / 0.104 + r.offset) % N + N) % N;
+    r.put(r.s, lane, t * speed * 3.4);
   });
+  ctx.racers.push(r);
+  return r;
 }
 
+// How fast a good driver can go round each bit of the track (units a second), for the blue car
+// when you race it: flat out on the straights and the banked turn, slower into the tight corners,
+// braking and accelerating smoothly in between.
+const PACE = (() => {
+  const ds = 0.104, v = CURV.map((c, i) => (track[i].bk ? 10.8 : Math.min(10.8, Math.sqrt(16.5 / Math.max(1e-3, Math.abs(c))))));
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = N - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[(i + 1) % N] ** 2 + 2 * 14 * ds)); // braking
+    for (let i = 0; i < N; i++) v[(i + 1) % N] = Math.min(v[(i + 1) % N], Math.sqrt(v[i] ** 2 + 2 * 8 * ds)); // accelerating
+  }
+  return v;
+})();
 
 // quads between two lists of points (a ribbon), for walls and rails
 function ribbon(top, bottom) {
@@ -496,7 +542,9 @@ export function buildRaceway() {
   curbs(ctx.group, nearestTrackIndex(44.6, -28.2), climb);
   edgeLines(ctx.group);
   startLine(ctx.group, s0);
-  ctx.group.add(arch(s0));
+  const gate = arch(s0);
+  ctx.group.add(gate);
+  ctx.startLights = gate.userData.lights;
   for (const side of [1, -1]) ctx.taken.push([...sideAt(s0, side, HW + 0.7), 0.4]);
 
   // The exit: arrows on the left half of the start straight bending off into the lane, then
@@ -580,8 +628,10 @@ export function buildRaceway() {
   }
 
   // Two race cars lapping, a blue one and a purple one
-  raceCar(P.raceCar, ctx, 6.2, -0.6, 0);
-  raceCar(P.raceCar2, ctx, 5.6, 0.65, 380);
+  ctx.blue = raceCar(P.raceCar, ctx, 6.2, -0.6, 0);
+  ctx.purple = raceCar(P.raceCar2, ctx, 5.6, 0.65, 380);
+  // what the race needs to know: the start line and the blue car's pace
+  ctx.race = { start: s0, pace: PACE };
 
   // Street lamps round the circuit (they light up at dusk)
   [[48.6, -28.5, -1], [66, -30.6, 1], [52.5, -20.4, 1], [43.6, -22.9, 1], [60, 8.6, -1], [81.8, 1, 1], [58.2, 3, 1], [76, -7.9, -1]].forEach(([x, zz, side]) => {

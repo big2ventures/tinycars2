@@ -22,6 +22,7 @@ export function boardWorld(footprints) {
     return p && onDeck(p, x, z) ? p.y : heightAt(x, z);
   };
   const pillars = BRIDGE.pillars || [];
+  const movers = []; // things that move but are solid, like the blue car when you race it
   // the car has to stay on the board: every side of it must be over a tile
   const onLand = (x, z) => {
     const m = CAR_R + 0.2;
@@ -31,8 +32,10 @@ export function boardWorld(footprints) {
   return {
     ground,
     setRef(y) { ref = y; },
+    movers,
     blocked(x, z) {
       if (!onLand(x, z)) return true;
+      for (const m of movers) if (m.solid && Math.hypot(x - m.x, z - m.z) < m.r) return true;
       // under a deck: only the bridge's open span over the lower road lets you through, between its pillars
       const p = deckAt(x, z);
       if (p && !onDeck(p, x, z) && !p.open) return true;
@@ -65,7 +68,7 @@ export function boardWorld(footprints) {
 export function createDrive({ car, camera, controls, world: startWorld, track = null, trackFrom = null, trackTo = null }) {
   const keys = new Set();
   const touch = { left: false, right: false, gas: false, brake: false };
-  const state = { on: false, speed: 0, yaw: car.rotation.y, steer: 0, world: startWorld, rail: null, vy: 0, air: false, airTime: 0, maxAir: 0 };
+  const state = { on: false, speed: 0, yaw: car.rotation.y, steer: 0, world: startWorld, rail: null, vy: 0, air: false, airTime: 0, maxAir: 0, hold: false, skid: 0, landings: 0 };
   const basis = new THREE.Matrix4();
   const fwd = new THREE.Vector3();
   const look = new THREE.Vector3();
@@ -137,6 +140,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
         state.air = false;
         state.maxAir = Math.max(state.maxAir, state.airTime);
         state.vy = 0;
+        if (state.airTime > 0.25) state.landings++; // (a puff of smoke on a real landing)
         place();
         return;
       }
@@ -175,6 +179,17 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     car.position.y = y + 0.04;
   }
 
+  // put the car somewhere (the race's starting grid), standing still
+  function teleport(x, z, yaw) {
+    car.position.set(x, car.position.y, z);
+    state.yaw = yaw;
+    state.speed = 0;
+    state.air = false;
+    state.vy = 0;
+    state.world.setRef?.(car.position.y - 0.04);
+    place();
+  }
+
   function reset() {
     const p = state.world.nearest(car.position.x, car.position.z);
     state.world.setRef?.(p.y ?? 0);
@@ -191,6 +206,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     if (world) state.world = world;
     if (state.rail) { state.rail = null; car.rotation.set(0, state.yaw, 0); }
     state.on = on;
+    state.hold = false;
     state.yaw = car.rotation.y;
     state.speed = 0;
     state.steer = 0;
@@ -323,10 +339,12 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     }
     if (track) track.tick(dt, false);
     state.world.setRef?.(car.position.y - 0.04);
-    const gas = k('w', 'ArrowUp') || touch.gas;
-    const back = k('s', 'ArrowDown') || touch.brake;
-    const hand = k(' ');
-    const left = k('a', 'ArrowLeft') || touch.left, right = k('d', 'ArrowRight') || touch.right;
+    // while held (the race's start lights, the podium) the controls do nothing and the car brakes
+    const free = !state.hold;
+    const gas = free && (k('w', 'ArrowUp') || touch.gas);
+    const back = free && (k('s', 'ArrowDown') || touch.brake);
+    const hand = free && k(' ');
+    const left = free && (k('a', 'ArrowLeft') || touch.left), right = free && (k('d', 'ArrowRight') || touch.right);
 
     // throttle, brakes and reverse
     let v = state.speed;
@@ -335,6 +353,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     else if (back) v -= (v > 0 ? BRAKE : ACCEL * 0.7) * dt;
     else v -= Math.sign(v) * Math.min(Math.abs(v), DRAG * dt);
     if (hand) v -= Math.sign(v) * Math.min(Math.abs(v), BRAKE * 0.8 * dt);
+    if (!free && !state.air) v -= Math.sign(v) * Math.min(Math.abs(v), BRAKE * 0.7 * dt);
     // boost strips (up the raceway's jump) hold the speed up
     const boost = state.world.boost?.(car.position.x, car.position.z);
     if (boost && v > 0.5 && !state.air) v = Math.max(v, boost);
@@ -349,6 +368,15 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     state.steer += (want - state.steer) * Math.min(1, dt * 8);
     const grip = Math.min(1, Math.abs(v) / 3) * (1 - Math.min(0.35, Math.abs(v) / 40));
     state.yaw += state.steer * STEER * grip * Math.sign(v) * dt * (hand ? 1.5 : 1) * (state.air ? 0.35 : 1);
+    // tyres squeal (smoke and skid marks) when braking hard, or turning hard at speed
+    const sp = Math.abs(v);
+    let skid = 0;
+    if (!state.air) {
+      if ((back && v > 4) || (hand && sp > 3) || (!free && sp > 3)) skid = Math.min(1, sp / 9);
+      const turn = Math.abs(state.steer) * sp;
+      if (turn > 7.5) skid = Math.max(skid, Math.min(1, (turn - 7.5) / 3));
+    }
+    state.skid = skid;
 
     // move, sliding along walls if the way ahead is blocked
     const c = Math.cos(state.yaw), s = -Math.sin(state.yaw);
@@ -376,5 +404,5 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     camera.position.add(delta);
   }
 
-  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get cam() { return cam.mode; }, cycleCam };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
 }

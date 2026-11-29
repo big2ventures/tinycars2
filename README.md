@@ -30,7 +30,8 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - The creek starts at a small spring pool, runs under the jump and drops off the south edge as a little waterfall
 - Red-and-white curbs on the corners and down the start straight, white edge lines, tyre stacks round the outside of the corners with room to run wide
 - After a lap, take the exit lane: painted arrows bend off the start straight, an EXIT sign stands where it splits, and the curbs have a gap. It ends at the north edge, ready for the next area
-- Two grandstands overlooking the start straight, a pit garage in the infield, a golden trophy on the infield hill and two race cars doing laps (they bank through the turn and fly the jump too)
+- Two grandstands overlooking the start straight, a pit garage in the infield, a golden trophy on the infield hill and two race cars (they bank through the turn and fly the jump too). The blue one waits on the grid; the purple one laps
+- **The race:** drive up to the grid and the blue car's waiting. The start lights on the arch count down 3, 2, 1 and go green, then it's one lap against the blue car with a lap timer and your place on screen. At the line: confetti, fireworks and a little podium with your time (your best is remembered in this browser), then the exit lane or another lap for a rematch. The blue car drives a good line, eases off a little if you fall far behind and pushes a little when you're ahead: a clean lap of about 17.4 seconds wins, about 17.9 loses. It's solid, so you can bump it, and it goes round you rather than through you. While you race, the purple car pulls over onto the grass. The blue car does a cool-down lap and stops on the grid again
 - Lighthouse Cove's bay reaches into the raceway's south-west tile, so the board stays one rectangle along the east side
 
 **The Desk** (its own area, off to the west, not joined to any tile)
@@ -66,6 +67,10 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 
 Everything is built in code from simple flat-shaded shapes. The only textures are drawn in code too (the paper road, wood grain, floorboards, rug, blanket, letters and signs). The tile colours come from one palette in `src/palette.js`.
 
+## Tyre smoke and skid marks
+
+Everywhere you drive (the desk, the bedroom floor, the board), braking hard or turning hard at speed puts puffs of low-poly smoke behind the rear wheels and lays dark skid marks that fade away after a few seconds. Landing the jump kicks up a puff too. They come from fixed pools (700 skid-mark strips, 90 puffs, plus confetti and firework sparks), each drawn in one go, and hidden when there's nothing to show.
+
 ## Performance
 
 The world is a few thousand small shapes, so a few things keep it quick:
@@ -99,6 +104,8 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/printer.js` | The desk's 3D printer and the print-the-car intro |
 | `src/toytrack.js` | The orange toy track from the desk to the rug, its clamps, booster, loop, spiral and stands, and the toy bin and backpack under the desk |
 | `src/room.js` | The bedroom floor: boards, rug, cat, blocks, book, crayons, sock, brick house, bed, sunbeams, the hints, the passage under the bed, and driving on the floor and out onto the board |
+| `src/race.js` | The race: grid trigger, start lights, lap timer, the blue car's driving, the podium |
+| `src/fx.js` | Tyre smoke, skid marks, confetti and fireworks |
 | `src/drive.js` | Drive mode: controls, arcade handling, collisions, decks (driving over or under the bridge), the raceway jump, the follow, chase and side cameras |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |
 | `src/bake.js` | Static batching: merges every mesh that never moves into a few big ones |

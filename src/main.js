@@ -17,6 +17,8 @@ import { buildRoom } from './room.js';
 import { createDrive, boardWorld } from './drive.js';
 import { P } from './palette.js';
 import { bakeStatic } from './bake.js';
+import { createFx } from './fx.js';
+import { createRace } from './race.js';
 
 // --- Renderer, scene, camera ------------------------------------------------
 const app = document.getElementById('app');
@@ -80,7 +82,8 @@ scene.add(sun, sun.target);
 scene.add(buildTerrain());
 // each tile adds its own props, lamp lights and little animations
 const desk = buildDesk(); // its own area off to the west, not joined to any tile
-const tiles = [buildMeadow(), buildCove(), buildMountain(), buildRaceway(), desk];
+const raceway = buildRaceway();
+const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, desk];
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 // Every street lamp has its own light, but a light costs every pixel on screen something, even
@@ -358,6 +361,20 @@ const baked = bakeStatic(scene, {
 });
 console.info('[Tiny Cars] static batching', baked);
 
+// --- Effects and the race (added after the merge, since they move) ------------------
+const fx = createFx(scene);
+const race = createRace({ ...raceway, car, drive, board, fx, showToast });
+const rearWheels = car.wheels.filter((w) => w.position.x < 0);
+const wheelPos = new THREE.Vector3();
+let landings = 0;
+function tyreFx(dt) {
+  if (!drive.on || drive.onTrack) return;
+  const g = drive.world.ground;
+  const spots = rearWheels.map((w) => { w.getWorldPosition(wheelPos); return [wheelPos.x, g(wheelPos.x, wheelPos.z) + 0.06, wheelPos.z]; });
+  fx.tyres(dt, spots, drive.skid, Math.abs(drive.speed) > 1);
+  if (drive.landings !== landings) { landings = drive.landings; fx.burst(car.position.x, car.position.y, car.position.z); }
+}
+
 // The bedroom's own lights (the glow under the blanket, the flashlight and the lamps under the bed)
 // only light the bedroom, so they're switched off while the camera is over the diorama, and the
 // shaders skip them. Each mix of lights needs its own shader versions, so they're all compiled now
@@ -388,9 +405,11 @@ const water = scene.getObjectByName('water');
 function render() {
   composer.render();
 }
-function frame() {
-  const dt = Math.min(clock.getDelta(), 0.05);
-  const t = clock.elapsedTime;
+let now = 0, paused = false;
+// one step of everything that moves (the frame loop calls it; tests can step it by hand)
+function simulate(dt) {
+  now += dt;
+  const t = now;
   if (Math.abs(timeGoal - timeNow) > 0.001) {
     timeNow += Math.sign(timeGoal - timeNow) * Math.min(Math.abs(timeGoal - timeNow), Math.max(dt, 1 / 60) / 1.6);
     applyTime(timeNow);
@@ -406,6 +425,9 @@ function frame() {
   }
   intro.update(Math.max(dt, 1 / 60));
   drive.update(dt);
+  race.tick(dt, t);
+  tyreFx(dt);
+  fx.tick(dt);
   room.tick(dt, t, { car, driving: drive.on && drive.world === room.world });
   if (Math.abs(room.dim - lastDim) > 0.0005) { lastDim = room.dim; applyTime(timeNow); }
   bayCheck();
@@ -414,6 +436,10 @@ function frame() {
   placeLamps(controls.target);
   flyStep(Math.max(dt, 1 / 60));
   if (controls.enabled) controls.update(); // (off while the chase or side camera is on)
+}
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (!paused) simulate(dt);
   render();
   requestAnimationFrame(frame);
 }
@@ -433,4 +459,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, frameOnce: render };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
