@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { glow } from './glow.js';
 
 // Static batching. The world is built from a few thousand small meshes, each with its own
 // material, which costs a draw call per mesh in every pass (shadow and colour). Once everything
@@ -117,4 +118,48 @@ function flip(g) {
       const t = arr[(i + 1) * s + k]; arr[(i + 1) * s + k] = arr[(i + 2) * s + k]; arr[(i + 2) * s + k] = t;
     }
   }
+}
+
+// Merge a group's plain meshes into a few named meshes of its own, one per material look (bakeStatic
+// leaves named meshes alone). For things that are shown and hidden as one, like the mountain's trees
+// and buildings, which are hidden while the car is in the cave: they'd stay separate otherwise.
+export function mergeGroup(group, name) {
+  group.updateMatrixWorld(true);
+  const inv = group.matrixWorld.clone().invert(), m4 = new THREE.Matrix4();
+  const groups = new Map(), byKey = new Map();
+  group.traverse((o) => {
+    if (!ok(o) || !shown(o)) return;
+    const m = o.material, glowing = Object.values(glow).includes(m);
+    let k = glowing ? 'g:' + m.uuid : matKey(m);
+    if (!byKey.has(k)) byKey.set(k, m);
+    k = [k, o.castShadow, o.receiveShadow, !!m.map].join('#');
+    if (!groups.has(k)) groups.set(k, { mat: byKey.get(k.split('#')[0]), cast: o.castShadow, recv: o.receiveShadow, list: [] });
+    groups.get(k).list.push(o);
+  });
+  let n = 0;
+  for (const gr of groups.values()) {
+    const geos = [];
+    const uv = !!gr.mat.map, vc = gr.mat.vertexColors;
+    for (const o of gr.list) {
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal' && !(uv && a === 'uv') && !(vc && a === 'color')) g.deleteAttribute(a);
+      if (!g.attributes.normal) g.computeVertexNormals();
+      g.clearGroups();
+      m4.multiplyMatrices(inv, o.matrixWorld);
+      g.applyMatrix4(m4);
+      if (m4.determinant() < 0) flip(g);
+      geos.push(g);
+    }
+    if (geos.some((g) => (uv && !g.attributes.uv) || (vc && !g.attributes.color))) { geos.forEach((g) => g.dispose()); continue; }
+    const geo = mergeGeometries(geos, false);
+    geos.forEach((g) => g.dispose());
+    if (!geo) continue;
+    const mesh = new THREE.Mesh(geo, gr.mat);
+    mesh.name = name + '-' + n++;
+    mesh.castShadow = gr.cast;
+    mesh.receiveShadow = gr.recv;
+    group.add(mesh);
+    for (const o of gr.list) o.parent.remove(o);
+  }
+  return n;
 }

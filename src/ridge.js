@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { TILES, HALF, ROAD_W, drift, summit, mine, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask } from './terrain.js';
+import { TILES, HALF, ROAD_W, drift, summit, cave, CAVE, SNOW_ROAD, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask, seeThrough, onRange } from './terrain.js';
 import { mat, glow, shadowy, makeContext, streetLamp, rock } from './props.js';
 
 // Tiles 8-10: Lantern Ridge. A cedar-forest mountain with a narrow drift road over it: three
@@ -83,6 +83,15 @@ function roadSides(walls, rails, r, from, skip) {
           walls.quad([ax, p.y - 0.15 + (tp + 0.15) * f0, az], [bx, q.y - 0.15 + (tq + 0.15) * f0, bz], [bx, q.y - 0.15 + (tq + 0.15) * f1, bz], [ax, p.y - 0.15 + (tp + 0.15) * f1, az], col);
         }
         walls.quad([ax, p.y + tp, az], [bx, q.y + tq, bz], [dx, q.y + tq, dz], [cx, p.y + tp, cz], P.moss);
+      } else if (p.jungle || p.thaw > 0.5 || p.out) {
+        // in the jungle: a rail of rough logs on stubby posts
+        if (p.deck) continue; // (the rope bridge has its own ropes)
+        const [ax, az] = off(p, side, p.hw + 0.3), [bx, bz] = off(q, side, q.hw + 0.3);
+        rails.quad([ax, p.y + 0.26, az], [bx, q.y + 0.26, bz], [bx, q.y + 0.46, bz], [ax, p.y + 0.46, az], hash(i, side) < 0.5 ? P.palmTrunk : P.dirtDark);
+        if ((i - from) % 9 === 0) {
+          const [px, pz] = off(p, side, p.hw + 0.34);
+          rails.box(px, p.y + 0.2, pz, 0.14, 0.5, 0.14, hash(i, 3), P.chaletDark);
+        }
       } else {
         // a white guard rail on short posts
         const [ax, az] = off(p, side, p.hw + 0.3), [bx, bz] = off(q, side, q.hw + 0.3);
@@ -100,8 +109,11 @@ function wallsAndRails(ctx) {
   const M = SUMMIT_MOUTH;
   roadSides(walls, rails, drift, DRIFT_FENCE, (p, side, i) =>
     inFlatRange(LOOKOUT, p, side) || inFlatRange(SHRINE, p, side, 0) || (side < 0 && i + 3 > M.a && i < M.b)); // (open where the summit road turns off)
-  roadSides(walls, rails, summit, M.i0, () => false);
-  roadSides(walls, rails, mine, 0, () => false); // (the lower road on to the mine door)
+  roadSides(walls, rails, summit, M.i0, (p, side, i) => side < 0 && i > SNOW_ROAD.iJoin - 45 && i < SNOW_ROAD.iJoin + 4); // (open where the cave road joins)
+  // the cave road outside the range: up to the cave mouth, and out of the monster head (not where
+  // it runs alongside the jungle road at the meeting point)
+  roadSides(walls, rails, cave, 0, (p, side, i) => (i > CAVE.iE - 2 && i < CAVE.iH + 2) || (i > cave.length - 40 && side > 0));
+  void HALF;
   // rails round the lookout and walls round the shrine's niche
   const L = LOOKOUT, S = SHRINE;
   const lw = (f, u, v) => [f.cx + f.ux * u + f.vx * v, f.cz + f.uz * u + f.vz * v];
@@ -130,7 +142,10 @@ function wallsAndRails(ctx) {
   };
   wallRun(S, [[-S.hl - 0.05, S.d0 + 0.3], [-S.hl - 0.05, S.d1 + 0.05], [-0.62, S.d1 + 0.05]]);
   wallRun(S, [[0.62, S.d1 + 0.05], [S.hl + 0.05, S.d1 + 0.05], [S.hl + 0.05, S.d0 + 0.3]]);
-  ctx.group.add(walls.mesh(), rails.mesh({ roughness: 0.75 }));
+  const wm = walls.mesh(), rm = rails.mesh({ roughness: 0.75 });
+  seeThrough(wm, onRange, -0.5); // (the range's roads fade with it while you're in the cave)
+  seeThrough(rm, onRange, -0.5);
+  ctx.group.add(wm, rm);
 }
 
 // --- Trees: cedars (tall, dark, layered) and pines ---------------------------------
@@ -207,7 +222,7 @@ function forest(ctx, tile, count) {
 }
 
 // --- Signs ------------------------------------------------------------------------
-function canvasMat(w, h, draw) {
+export function canvasMat(w, h, draw) {
   const cv = document.createElement('canvas');
   cv.width = w; cv.height = h;
   draw(cv.getContext('2d'), w, h);

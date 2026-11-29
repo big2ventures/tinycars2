@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, BACK_Z } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z } from './terrain.js';
 import { mountainBlocks } from './mountain.js';
 
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
@@ -17,7 +17,16 @@ export function boardWorld(footprints) {
   // Near the bottom of a ramp, where it's barely off the ground, the deck always counts.
   let ref = 0;
   const onDeck = (p, x, z) => ref > p.y - 0.9 || p.y - heightAt(x, z) < 0.45;
+  // inside the pirate cave (under the range, between its two mouths) the ground is the cave's
+  // floor, and its rock walls keep the car on the road; nothing outside counts in there
+  const inCave = (x, z) => {
+    if (z > -40 || x > 8 || x < -24) return null;
+    const c = caveNear(x, z);
+    return c && c.dd < c.p.hw + 2.4 && ref < c.p.y + 2.2 ? c : null;
+  };
   const ground = (x, z) => {
+    const c = inCave(x, z);
+    if (c) return c.p.y;
     const p = deckAt(x, z);
     return p && onDeck(p, x, z) ? p.y : heightAt(x, z);
   };
@@ -33,7 +42,10 @@ export function boardWorld(footprints) {
     ground,
     setRef(y) { ref = y; },
     movers,
+    inCave,
     blocked(x, z) {
+      const c = inCave(x, z);
+      if (c) return c.d > c.p.hw - 0.12;
       if (!onLand(x, z)) return true;
       for (const m of movers) if (m.solid && Math.hypot(x - m.x, z - m.z) < m.r) return true;
       // under a deck: only the bridge's open span over the lower road lets you through, between its pillars
@@ -53,14 +65,16 @@ export function boardWorld(footprints) {
     // never to be crossed, even by a car that's got stuck inside something: off the board, into
     // Lantern Ridge's mountainside, or further out from its roads' edges (only back towards them)
     hard: (x, z, ox, oz) => {
+      const c = inCave(x, z);
+      if (c) return c.d > c.p.hw + 0.5 && c.d >= (inCave(ox, oz)?.d ?? 0);
       if (!onLand(x, z) || ridgeBlocks(x, z, true)) return true;
       const e = ridgeEdge(x, z);
       return e > 0 && e >= ridgeEdge(ox, oz);
     },
-    offRoad: (x, z) => nearestRoad(x, z).d > 1.3,
-    slippery: (x, z) => { if (x > 12 || z > 6) return false; const r = nearestRoad(x, z).road; return r === drift || r === summit; },
+    offRoad: (x, z) => !inCave(x, z) && nearestRoad(x, z).d > 1.3,
+    slippery: (x, z) => { if (x > 12 || z > 6) return false; if (inCave(x, z)) return true; const r = nearestRoad(x, z).road; return r === drift || r === summit || r === cave; },
     // the snow road is icy: the car slides wide of where it's pointing
-    icy: (x, z) => { if (x > -10 || z > BACK_Z) return false; const n = nearestRoad(x, z); return n.road === summit && !!n.p.snow; },
+    icy: (x, z) => { if (x > -5 || z > BACK_Z || inCave(x, z)) return false; const n = nearestRoad(x, z); return n.road === summit && !!n.p.snow; },
     // the raceway's jump is the one place the car leaves the ground; everywhere else it hugs the hills
     air: (x, z) => x > JUMP.lip - 0.5 && x < JUMP.land && Math.abs(z - JUMP.z) < 2.4,
     // driving off the lip: from the ramp, forwards over the gap (not off its sides, not backwards)
@@ -69,6 +83,8 @@ export function boardWorld(footprints) {
     // the boost strip up the jump's ramp
     boost: (x, z) => (x > JUMP.up0 - 1.5 && x < JUMP.lip && Math.abs(z - JUMP.z) < 2 && ref > JUMP.y - 2.5 ? JUMP.boost : 0),
     nearest(x, z) {
+      const c = inCave(x, z);
+      if (c) return { x: c.p.x, z: c.p.z, y: c.p.y, yaw: Math.atan2(-c.p.tz, c.p.tx) };
       let { p } = nearestRoad(x, z);
       if (p.gap) p = nearestRoad(x - 4, z).p; // never back over the jump's gap
       return { x: p.x, z: p.z, y: p.y, yaw: Math.atan2(-p.tz, p.tx) };

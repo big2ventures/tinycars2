@@ -1,14 +1,17 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { TILES, HALF, ROAD_W, SNOW_PADS, MINE_DOOR, summit, mine, heightAt, nearestRoad, snowLine } from './terrain.js';
+import { TILES, HALF, ROAD_W, SNOW_PADS, heightAt, nearestRoad, snowLine, jungleness } from './terrain.js';
 import { mat, glow, shadowy, makeContext, rock } from './props.js';
-import { cedar, pine, snowy, woodSign } from './ridge.js';
+import { cedar, pine, snowy } from './ridge.js';
+import { mergeGroup } from './bake.js';
 
 // The back rows. Over their two west tiles, behind Lantern Ridge, one big snowy mountain: the
 // summit road wraps round it as a road of packed snow and ice, down to the edge of the next tile.
 // On its east face, towards the rest of the board, a little ski chalet on a ledge with a snowman
-// and a sled, and a frozen waterfall; at its foot an old boarded-up mine door, where the lower
-// Lantern Ridge road ends. Snowy pines high up, forest lower down, and snow falling over it all.
+// and a sled, and a frozen waterfall. Snowy pines high up, forest lower down, and snow falling
+// over it all. (The pirate cave inside it is in cave.js, the range's tail and the jungle at its
+// foot in jungle.js.) Everything here is hidden while the car is in the cave, so the mountain can
+// turn see-through, which is why it's merged into a few named meshes of its own.
 // The other back-row tiles are plain grass and rock for now.
 
 const TILES_SNOW = TILES.filter((t) => t.name === 'Snowy Peaks');
@@ -226,46 +229,6 @@ function frozenFall(ctx, top, bottom) {
   for (let k = 0; k <= 6; k++) ctx.taken.push([top.x + (dx * k) / 6, top.z + (dz * k) / 6, 1.4]);
 }
 
-// --- the old mine door at the mountain's foot: a timber frame round boarded-up planks ---------
-function mineDoor() {
-  const g = new THREE.Group();
-  const timber = mat(P.chaletDark), plank = [mat(P.chaletWood), mat('#8a5432'), mat('#b07045')];
-  const W = 2.6, H = 2.5;
-  // dark mouth behind the boards
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(W - 0.2, H - 0.1, 0.6), mat('#2a2230'));
-  mouth.position.set(0, H / 2, -0.35);
-  g.add(mouth);
-  for (const s of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.26, H + 0.2, 0.26), timber);
-    post.position.set(s * (W / 2), (H + 0.2) / 2, 0);
-    post.rotation.z = s * 0.04;
-    g.add(post);
-  }
-  const lintel = new THREE.Mesh(new THREE.BoxGeometry(W + 0.7, 0.3, 0.32), timber);
-  lintel.position.set(0, H + 0.15, 0);
-  g.add(lintel);
-  // planks nailed across (a little crooked), and a cross brace
-  for (let k = 0; k < 6; k++) {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(W - 0.1, 0.3, 0.07), plank[k % 3]);
-    p.position.set(0, 0.25 + k * 0.4, 0.08);
-    p.rotation.z = (k % 2 ? 1 : -1) * 0.03 * (1 + (k % 3));
-    g.add(p);
-  }
-  for (const s of [-1, 1]) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(W, H) - 0.3, 0.22, 0.07), plank[1]);
-    b.position.set(0, H / 2, 0.15);
-    b.rotation.z = s * Math.atan2(H - 0.4, W);
-    g.add(b);
-  }
-  // a sign and a couple of lanterns
-  const sign = woodSign(['OLD MINE', 'closed']);
-  sign.scale.setScalar(0.7);
-  sign.position.set(W / 2 + 0.75, 0, 0.4);
-  sign.rotation.y = -0.35;
-  g.add(sign);
-  return shadowy(g);
-}
-
 // --- falling snow over the mountain --------------------------------------------------------------
 function snowfall(ctx) {
   const COUNT = 420, Y0 = 2, Y1 = 32;
@@ -322,16 +285,6 @@ export function buildSnowPeaks() {
     const B = SNOW_PADS.pool;
     frozenFall(ctx, { x: -21.4, z: B.z + 0.2 }, { x: B.x, z: B.z });
   }
-  // the old mine door at the end of the lower road
-  {
-    const e = mine[mine.length - 1], d = mineDoor();
-    const yaw = Math.atan2(e.tx, e.tz) + Math.PI; // (facing back down the road)
-    d.position.set(e.x - e.tx * 0.1, heightAt(e.x, e.z) - 0.04, e.z - e.tz * 0.1);
-    d.rotation.y = yaw;
-    ctx.group.add(d);
-    ctx.taken.push([MINE_DOOR.x, MINE_DOOR.z, 2.4]);
-  }
-
   // trees: snowy pines up high, the forest carrying on from Lantern Ridge lower down
   let planted = 0;
   for (let tries = 0; tries < 6000 && planted < 190; tries++) {
@@ -356,6 +309,8 @@ export function buildSnowPeaks() {
   }
 
   snowfall(ctx);
+  mergeGroup(ctx.group, 'snowy-peaks');
+  ctx.range = [ctx.group]; // (hidden in the cave)
   return ctx;
 }
 
@@ -367,7 +322,7 @@ export function buildBackCountry() {
   for (const t of TILES.filter((q) => q.name === 'Back Country')) {
     for (let k = 0; k < 16; k++) {
       const x = t.cx + (rand() * 2 - 1) * (HALF - 1), z = t.cz + (rand() * 2 - 1) * (HALF - 1);
-      if (nearestRoad(x, z).d < ROAD_W / 2 + 1.5 || !ctx.free(x, z, 0.8) || heightAt(x, z) > 1.6) continue; // (not on the mountain's foothills)
+      if (nearestRoad(x, z).d < ROAD_W / 2 + 1.5 || !ctx.free(x, z, 0.8) || heightAt(x, z) > 1.6 || jungleness(x, z) > 0.1) continue; // (not on the mountain's foothills, nor in the jungle)
       const n = 1 + Math.floor(rand() * 3);
       for (let j = 0; j < n; j++) rock(ctx, x + (rand() - 0.5) * 1.2, z + (rand() - 0.5) * 1.2, 0.25 + rand() * 0.45, stone[j % 2]);
       ctx.taken.push([x, z, 1]);

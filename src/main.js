@@ -12,6 +12,8 @@ import { buildRaceway } from './raceway.js';
 import { buildMountain } from './mountain.js';
 import { buildRidge } from './ridge.js';
 import { buildSnowPeaks, buildBackCountry } from './snow.js';
+import { buildCave, createCaveView } from './cave.js';
+import { buildJungle } from './jungle.js';
 import { buildDesk, DESK, PRINTER, PAPER } from './desk.js';
 import { makePrinter, createIntro } from './printer.js';
 import { buildToyTrack } from './toytrack.js';
@@ -87,7 +89,8 @@ scene.add(buildTerrain());
 // each tile adds its own props, lamp lights and little animations
 const desk = buildDesk(); // its own area off to the west, not joined to any tile
 const raceway = buildRaceway();
-const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, buildRidge(), buildSnowPeaks(), buildBackCountry(), desk];
+const snowPeaks = buildSnowPeaks(), caveCtx = buildCave(), jungle = buildJungle();
+const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, buildRidge(), snowPeaks, caveCtx, jungle, buildBackCountry(), desk];
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 // Every street lamp has its own light, but a light costs every pixel on screen something, even
@@ -97,7 +100,7 @@ const lampLights = tiles.flatMap((t) => t.lights);
 const LAMP_POOL = 10;
 scene.updateMatrixWorld(true);
 const lampSpots = lampLights.map((l) => {
-  const spot = { light: l, pos: new THREE.Vector3().setFromMatrixPosition(l.matrixWorld), d: 0 };
+  const spot = { light: l, pos: new THREE.Vector3().setFromMatrixPosition(l.matrixWorld), d: 0, cave: caveCtx.lights.includes(l) };
   l.parent.remove(l);
   return spot;
 });
@@ -107,7 +110,7 @@ const lampPool = Array.from({ length: Math.min(LAMP_POOL, lampSpots.length) }, (
   scene.add(l);
   return l;
 });
-let lampAt = null;
+let lampAt = null, caveSee = 0;
 function placeLamps(target) {
   if (lampAt && lampAt.distanceToSquared(target) < 1) return;
   lampAt = (lampAt || new THREE.Vector3()).copy(target);
@@ -119,8 +122,9 @@ function placeLamps(target) {
     l.color.copy(src.color);
     l.distance = src.distance;
     l.decay = src.decay;
-    l.intensity = src.intensity;
-    l.visible = src.intensity > 0.01 && !roomLit; // off in the day and in the bedroom, so the shaders skip them
+    // (the cave's torches and lanterns light up in the day too, while you're in there)
+    l.intensity = near[i].cave ? Math.max(src.intensity, caveSee * 1.4) : src.intensity;
+    l.visible = l.intensity > 0.01 && !roomLit; // off in the day and in the bedroom, so the shaders skip them
   });
 }
 const ticks = tiles.flatMap((t) => t.ticks);
@@ -147,6 +151,8 @@ const room = buildRoom(toyTrack, { board, onHint: (text) => showToast(text, 3200
 desk.group.add(room.group);
 toyTrack.glance = room.glance; // the camera catches the glowing bed during the drop
 const drive = createDrive({ car, camera, controls, world: board, track: toyTrack, trackFrom: desk.world, trackTo: room.world });
+// inside the range's pirate cave the mountain turns see-through
+const caveView = createCaveView({ car, camera, drive, hide: [...snowPeaks.range, ...jungle.range], mouths: caveCtx.mouths, solids: caveCtx.solids });
 
 // the desk's 3D printer prints the car at the start of every test drive
 const printer = makePrinter();
@@ -437,6 +443,8 @@ function simulate(dt) {
   drive.update(dt);
   race.tick(dt, t);
   driftScore.tick(dt);
+  caveView.tick(dt);
+  if (Math.abs(caveView.see - caveSee) > 0.001) { caveSee = caveView.see; lampAt = null; }
   tyreFx(dt);
   fx.tick(dt);
   room.tick(dt, t, { car, driving: drive.on && drive.world === room.world });
@@ -470,4 +478,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, caveView, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
