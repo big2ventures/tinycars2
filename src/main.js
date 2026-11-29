@@ -11,6 +11,7 @@ import { buildCove } from './cove.js';
 import { buildRaceway } from './raceway.js';
 import { buildMountain } from './mountain.js';
 import { buildRidge } from './ridge.js';
+import { buildSnowPeaks, buildBackCountry } from './snow.js';
 import { buildDesk, DESK, PRINTER, PAPER } from './desk.js';
 import { makePrinter, createIntro } from './printer.js';
 import { buildToyTrack } from './toytrack.js';
@@ -34,8 +35,9 @@ renderer.localClippingEnabled = true; // for printing the car layer by layer
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(32, app.clientWidth / app.clientHeight, 0.5, 300);
-camera.position.set(CENTER_X + 48, 84, CENTER_Z + 110); // far enough back to see the whole board
+const BOARD_VIEW = new THREE.Vector3(50, 92, 118); // where the camera looks at the whole board from
+const camera = new THREE.PerspectiveCamera(32, app.clientWidth / app.clientHeight, 0.5, 380);
+camera.position.set(CENTER_X + BOARD_VIEW.x, BOARD_VIEW.y, CENTER_Z + BOARD_VIEW.z); // far enough back to see the whole board
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(CENTER_X, 0.2, CENTER_Z);
@@ -43,7 +45,7 @@ controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.enablePan = false;
 controls.minDistance = 14;
-controls.maxDistance = 200;
+controls.maxDistance = 220;
 controls.minPolarAngle = 0.25;
 controls.maxPolarAngle = 1.32; // never dip under the board
 controls.autoRotate = true;
@@ -65,7 +67,7 @@ function paintSky(top, bottom) {
   skyCtx.fillRect(0, 0, 2, 256);
   skyTex.needsUpdate = true;
 }
-scene.fog = new THREE.Fog(0xffffff, 100, 280);
+scene.fog = new THREE.Fog(0xffffff, 120, 330);
 
 // --- Lights ---------------------------------------------------------------
 const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
@@ -85,7 +87,7 @@ scene.add(buildTerrain());
 // each tile adds its own props, lamp lights and little animations
 const desk = buildDesk(); // its own area off to the west, not joined to any tile
 const raceway = buildRaceway();
-const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, buildRidge(), desk];
+const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, buildRidge(), buildSnowPeaks(), buildBackCountry(), desk];
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 // Every street lamp has its own light, but a light costs every pixel on screen something, even
@@ -209,6 +211,7 @@ function applyTime(t) {
   glow.lighthouse.emissiveIntensity = lerp(a.lamp, b.lamp, t) * 1.2;
   glow.lantern.emissiveIntensity = lerp(a.lamp, b.lamp, t) * 0.9;
   glow.vending.emissiveIntensity = lerp(0.8, 2.0, t);
+  glow.chalet.emissiveIntensity = lerp(0.7, 2.2, t); // (the chalet's windows glow warm day and night)
   glow.beam.opacity = lerp(0, 0.22, t);
   glow.beam.visible = t > 0.02;
   carBeam.intensity = lerp(a.beam, b.beam, t);
@@ -307,7 +310,7 @@ function bayCheck() {
 const deskBtn = document.getElementById('desk-toggle');
 let atDesk = false;
 const views = {
-  board: { target: new THREE.Vector3(CENTER_X, 0.2, CENTER_Z), offset: new THREE.Vector3(48, 84, 110) },
+  board: { target: new THREE.Vector3(CENTER_X, 0.2, CENTER_Z), offset: BOARD_VIEW.clone() },
   desk: { target: new THREE.Vector3(DESK.x, DESK.top, DESK.z + 2), offset: new THREE.Vector3(26, 30, 44) },
 };
 let fly = null;
@@ -376,7 +379,9 @@ function tyreFx(dt) {
   if (!drive.on || drive.onTrack) return;
   const g = drive.world.ground;
   const spots = rearWheels.map((w) => { w.getWorldPosition(wheelPos); return [wheelPos.x, g(wheelPos.x, wheelPos.z) + 0.06, wheelPos.z]; });
-  fx.tyres(dt, spots, drive.skid, Math.abs(drive.speed) > 1);
+  // on the snow road the spray flies out the way the car is sliding (sideways from its nose)
+  const sd = Math.sign(drive.slip), yaw = car.rotation.y;
+  fx.tyres(dt, spots, drive.skid, Math.abs(drive.speed) > 1, drive.ice, [sd * Math.sin(yaw), sd * Math.cos(yaw)]);
   if (drive.landings !== landings) { landings = drive.landings; fx.burst(car.position.x, car.position.y, car.position.z); }
 }
 

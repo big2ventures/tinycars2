@@ -59,6 +59,16 @@ function roadSides(walls, rails, r, from, skip) {
       const p = tilt(rat(i)), q = tilt(rat(i + 3));
       const cut = side > 0 ? p.cutL : p.cutR;
       if (skip(p, side, i)) continue;
+      if (p.snow) {
+        // in the snow: a lumpy bank of snow, ploughed up along each side of the icy road
+        const lump = (o, k) => 0.34 + 0.16 * hash(Math.floor(k / 3), side);
+        const pt = (o, d, h, k) => { const [x, z] = off(o, side, o.hw + d); return [x, (h === null ? Math.max(heightAt(x, z), o.y) + 0.04 : o.y + h), z]; };
+        const ha = lump(p, i), hb = lump(q, i + 3);
+        const a0 = pt(p, 0.08, 0.02), b0 = pt(q, 0.08, 0.02), a1 = pt(p, 0.42, ha), b1 = pt(q, 0.42, hb), a2 = pt(p, 0.95, null), b2 = pt(q, 0.95, null);
+        walls.quad(a0, b0, b1, a1, hash(i, 7) < 0.5 ? P.snowShade : P.snowPacked);
+        walls.quad(a1, b1, b2, a2, P.snowLit);
+        continue;
+      }
       if (cut) {
         // a wall of mossy stone blocks, as high as the cut (up to a point: above that it's rock)
         const top = (o) => { const [x, z] = off(o, side, o.hw + 0.7); return Math.min(heightAt(x, z) - o.y, 1.7) + 0.06; };
@@ -126,7 +136,7 @@ function wallsAndRails(ctx) {
 const trunkMat = mat(P.trunk);
 const cedarMats = P.cedar.map((c) => mat(c));
 const pineMats = P.leaf.map((c) => mat(c));
-function cedar(rand, s) {
+export function cedar(rand, s) {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.07 * s, 0.11 * s, 0.9 * s, 5), trunkMat);
   trunk.position.y = 0.45 * s;
@@ -140,7 +150,7 @@ function cedar(rand, s) {
   });
   return shadowy(g);
 }
-function pine(rand, s) {
+export function pine(rand, s) {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * s, 0.12 * s, 0.6 * s, 5), trunkMat);
   trunk.position.y = 0.3 * s;
@@ -158,7 +168,7 @@ function pine(rand, s) {
 // snow on each tier of branches
 const snowMat = mat(P.snow, { roughness: 0.9 });
 const smooth01 = (t) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
-function snowy(tree, amount) {
+export function snowy(tree, amount) {
   const cones = tree.children.filter((m) => m.geometry?.type === 'ConeGeometry');
   cones.forEach((c, k) => {
     const { radius: r, height: h } = c.geometry.parameters;

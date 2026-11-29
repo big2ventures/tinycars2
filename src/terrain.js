@@ -24,7 +24,16 @@ export const TILES = [
   { ix: 7, cx: 0, cz: -24, name: 'Lantern Ridge' },
   { ix: 8, cx: -24, cz: -24, name: 'Lantern Ridge' },
   { ix: 9, cx: -24, cz: 0, name: 'Lantern Ridge' },
+  // the back row, along the whole back edge: the snowy peaks behind Lantern Ridge, and for now
+  // plain grass and rock
+  { ix: 10, cx: -24, cz: -48, name: 'Snowy Peaks' },
+  { ix: 11, cx: 0, cz: -48, name: 'Back Country' },
+  { ix: 12, cx: 24, cz: -48, name: 'Back Country' },
+  { ix: 13, cx: 48, cz: -48, name: 'Back Country' },
+  { ix: 14, cx: 72, cz: -48, name: 'Back Country' },
 ];
+// where the back row starts (Lantern Ridge and the rest of the old board are south of it)
+export const BACK_Z = -36;
 export const tileAt = (cx, cz) => TILES.find((t) => t.cx === cx && t.cz === cz);
 export const inTile = (tile, x, z) => Math.abs(x - tile.cx) <= HALF && Math.abs(z - tile.cz) <= HALF;
 export const WORLD = {
@@ -67,6 +76,13 @@ const hills = [
   { x: 57.5, z: -9.5, h: 1.0, r: 2.8 },
   { x: 83.0, z: 10.5, h: 1.2, r: 2.6 },
   { x: 62.0, z: 1.8, h: 0.7, r: 2.4 },
+  // the back row: for now plain grass and rock, gently rolling
+  { x: 21, z: -51, h: 1.6, r: 5 },
+  { x: 33, z: -56, h: 2.4, r: 5 },
+  { x: 47, z: -47, h: 1.2, r: 6 },
+  { x: 64, z: -55, h: 2.0, r: 5.5 },
+  { x: 78, z: -45, h: 1.5, r: 4.5 },
+  { x: 3, z: -50, h: 1.0, r: 4 },
 ];
 export const pond = { x: -6.2, z: -5.6, r: 2.6 };
 export const sea = { x: 38, z: 6, r: 13, level: -0.35, tiles: [1, 5] }; // the bay reaches over into the raceway's corner
@@ -109,6 +125,22 @@ const RIDGE = [
   { x: 2, z: -33.5, h: 2.4, r: 4 },
   { x: -33, z: -31, h: 5.4, r: 5 },
 ];
+// The snowy peaks (the back row's west tile): tall peaks along its back and outside edges, a
+// sheltered basin in the middle, and a lower shoulder where the snow road leaves for the next tile
+const SNOW_PEAKS = [
+  { x: -30, z: -61, h: 15, r: 6 }, // the big peak at the back
+  { x: -19.5, z: -62, h: 9, r: 4.5 },
+  { x: -37.5, z: -52, h: 12, r: 5 }, // and along the outside edge
+  { x: -38.5, z: -45.5, h: 8, r: 4.5 },
+  { x: -24, z: -59, h: 5.5, r: 4 }, // the slope behind the road's way back
+  { x: -15.5, z: -59.5, h: 4.5, r: 3.5 },
+  { x: -23, z: -46.5, h: 3.2, r: 6 }, // the basin floor
+  { x: -15.5, z: -42, h: 5, r: 3.5 }, // under the col, so the road isn't up on a bank
+  { x: -12, z: -56.5, h: 3.4, r: 4 }, // the shoulder the road leaves over
+  { x: -7.5, z: -56, h: 3.2, r: 4.5 }, // and the foothill beyond it
+];
+// level spots in the snowy basin: the chalet's yard and the frozen pond
+export const SNOW_PADS = { chalet: { x: -19, z: -46.2, r: 2.4, y: 4.15 }, pond: { x: -25.2, z: -46.8, r: 2.5, y: 3.75 } };
 export const ridgeMask = (x, z) => (1 - (1 - smooth(-12, -16, z)) * (1 - smooth(-12, -16, x))) * smooth(12, 7, x);
 // rock layers: the slopes step up in shelves with short steep cliffs between them
 const LAYER = 1.45;
@@ -119,14 +151,20 @@ function layered(h) {
 function ridgeHeight(x, z) {
   let h = 0;
   for (const k of RIDGE) h += k.h * Math.exp(-((x - k.x) ** 2 + (z - k.z) ** 2) / (k.r * k.r));
+  // the snowy peaks behind (only in the back row, so Lantern Ridge keeps its shape)
+  if (z < BACK_Z) {
+    const w = smooth(BACK_Z, BACK_Z - 4, z);
+    for (const k of SNOW_PEAKS) h += w * k.h * Math.exp(-((x - k.x) ** 2 + (z - k.z) ** 2) / (k.r * k.r));
+  }
   // the south face the hairpins zigzag up: a steady slope, so each leg is cut into the hill on
   // its uphill side and built out over it on the downhill side
-  const face = (0.9 - 0.35 * z) * smooth(0, -4, z) * smooth(-12, -17, x);
+  // (it stops climbing at the back row, and falls away slowly behind, into the snowy peaks)
+  const face = (0.9 - 0.35 * Math.max(z, BACK_Z)) * smooth(0, -4, z) * smooth(-12, -17, x) * (1 - 0.72 * smooth(BACK_Z, -44, z));
   h = (h + face + Math.sqrt((h - face) ** 2 + 1)) / 2;
   // craggy lumps so it reads as a rocky mountain, not a smooth blob
   h += Math.min(1, h / 2) * (0.5 * Math.sin(x * 0.9 + z * 0.4) * Math.cos(z * 0.8 - x * 0.3) + 0.28 * Math.sin(x * 1.9 - z * 1.3) + 0.14 * Math.sin(x * 3.1 + z * 2.3));
   // and layered ridges: shelves and cliffs, more of them higher up
-  h += (layered(h) - h) * 0.55 * Math.min(1, h / 3);
+  h += (layered(h) - h) * 0.55 * Math.min(1, h / 3) * (z < BACK_Z ? 1 - 0.75 * smooth(BACK_Z, BACK_Z - 5, z) : 1); // (softer under the snow)
   return h;
 }
 
@@ -137,6 +175,10 @@ function rawHeight(x, z, creek = true) {
     h += k.h * Math.exp(-d2 / (k.r * k.r));
   }
   if (x < 12 && z < 0) { const m = ridgeMask(x, z); if (m > 0) h += m * ridgeHeight(x, z); }
+  if (z < BACK_Z && x < -10) for (const k in SNOW_PADS) {
+    const p = SNOW_PADS[k], d = Math.hypot(x - p.x, z - p.z);
+    if (d < p.r + 1.6) h += (p.y - h) * smooth(p.r + 1.6, p.r, d);
+  }
   const dp = Math.hypot(x - pond.x, z - pond.z);
   const tp = smooth(pond.r + 1.2, pond.r - 0.6, dp);
   h = h * (1 - tp) + -0.9 * tp;
@@ -371,11 +413,37 @@ const nearIx = (r, x, z) => { let b = 0, bd = Infinity; r.forEach((p, i) => { co
 // will carry on from there. It leaves the drift road with a flared mouth, level with it.
 const SUMMIT_X = -10.6;
 const sy = drift[nearIx(drift, SUMMIT_X, -25)].y;
-export const summit = makeRoad([[SUMMIT_X, -25, sy], [-10.5, -27.6, sy + 0.05], [-11, -30.6, sy + 0.3], [-11.6, -33.4, sy + 0.6], [-11.7, -36, sy + 0.75]], { width: 3.1, name: 'summit' });
-summit.forEach((p, i) => {
-  p.hw = summit.width / 2 + 1.3 * smooth(32, 14, i);
-  p.kap = 0; p.pin = false; p.f = 1;
-});
+// Past the back edge it carries on as the snow road: over a snowy col, west along the side of the
+// middle peak, round its far end and back east below it in wide icy curves, down to the edge of
+// the next tile, still high up, where it stops at a barrier for now (a jungle road will carry on).
+const SUMMIT_PTS = [
+  [SUMMIT_X, -25, sy], [-10.5, -27.6, sy + 0.05], [-11, -30.6, sy + 0.3], [-12.2, -33.6, sy + 0.6], [-14.6, -36.6, sy + 0.8], // up through the col
+  [-18.5, -39.4, sy + 0.9], // the top of the snow road
+  [-23.5, -40.6], [-28.6, -40.9], [-32.3, -43.4], [-33, -47.6], // west along the side of the middle peak, and round its end
+  [-30.6, -51.6], [-26, -53.4], [-21.6, -52.2], [-17.6, -53.8], [-14.2, -55], [-12, -55], // and back east below it, in wide curves
+];
+export const SNOW_END_Y = 4.3;
+{
+  // an even grade down from the top of the snow road, easing in at the top
+  const k0 = 5, K = SUMMIT_PTS.length - 1, c = [0];
+  for (let k = k0 + 1; k <= K; k++) c.push(c[c.length - 1] + Math.hypot(SUMMIT_PTS[k][0] - SUMMIT_PTS[k - 1][0], SUMMIT_PTS[k][1] - SUMMIT_PTS[k - 1][1]));
+  const y0 = SUMMIT_PTS[k0][2], C = c[c.length - 1];
+  for (let k = k0 + 1; k <= K; k++) { const u = 1 - c[k - k0] / C; SUMMIT_PTS[k][2] = SNOW_END_Y + (y0 - SNOW_END_Y) * (0.8 * u + 0.2 * u * u * (3 - 2 * u)); }
+}
+export const summit = makeRoad(SUMMIT_PTS, { width: 3.1, name: 'summit' });
+{
+  // a flared mouth where it leaves the drift road, and wider through the snow road's curves
+  const N = summit.length, at = (i) => summit[Math.min(N - 1, Math.max(0, i))];
+  const kap = summit.map((p, i) => { const a = at(i - 12), b = at(i + 12); const d = Math.atan2(b.tz, b.tx) - Math.atan2(a.tz, a.tx); return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) / (24 * 0.104); });
+  summit.forEach((p, i) => {
+    let k = 0;
+    for (let j = -10; j <= 10; j++) k += kap[Math.min(N - 1, Math.max(0, i + j))] / 21;
+    p.kap = k;
+    p.hw = summit.width / 2 + Math.max(1.3 * smooth(32, 14, i), 0.5 * smooth(0.08, 0.22, k));
+    p.pin = k > 0.2; p.f = 1;
+    p.snow = p.z < BACK_Z - 0.4; // (on the snow road)
+  });
+}
 cutsAndFills(summit);
 // where it leaves the drift road: the drift road's samples beside its mouth, and its first
 // sample clear of the drift road
@@ -480,6 +548,14 @@ export function ridgeBlocks(x, z, deep = false) {
   if (x > 12 || z > 6) return false;
   if (inFlat(LOOKOUT, x, z, 0.6)) return false;
   const { d, road: r, i } = nearestRoad(x, z);
+  if ((r === drift || r === summit) && i >= r.length - 14) {
+    // the barriers across the two road ends are solid: nothing gets past them
+    // (its ends are cut back at an angle where they meet the road's edges, so a car that drives
+    // into the corner slides out of it instead of being wedged in)
+    const b = r[r.length - 4], past = (x - b.x) * b.tx + (z - b.z) * b.tz;
+    const side = Math.abs((x - b.x) * b.nx + (z - b.z) * b.nz);
+    if (past > -0.1 - Math.max(0, side - (b.hw - 1.1))) return !deep || past > 0.6;
+  }
   if ((r === drift && i >= DRIFT_FENCE) || r === summit) {
     // (d is the distance past the edge of a ROAD_W road, so the road's own edge is at ROAD_W / 2)
     if (d <= ROAD_W / 2 - 0.12) return false;
@@ -561,7 +637,24 @@ const ridgeCols = {
   forest: new THREE.Color(P.forest), forestHigh: new THREE.Color(P.forestHigh), cliff: new THREE.Color(P.cliff),
   moss: new THREE.Color(P.moss), high: new THREE.Color(P.cliffHigh), snow: new THREE.Color(P.snow),
 };
+const snowCols = {
+  lit: new THREE.Color(P.snowLit), shade: new THREE.Color(P.snowShade), packed: new THREE.Color(P.snowPacked),
+  rock: P.snowRock.map((h) => new THREE.Color(h)), backRock: P.backRock.map((h) => new THREE.Color(h)),
+};
 function groundColor(x, y, z, c, f = 0, ny = 1) {
+  if (z < BACK_Z - hash(f + 11) * 1.6) {
+    // the back row. The snowy peaks: snow all over, packed beside the road, blue-grey rock on the
+    // steep bits with snow caught on it; everywhere else for now, plain grass and rock
+    if (x < -12 - (hash(f + 13) - 0.5) * 1.2) {
+      const nr = nearestRoad(x, z, tgrid);
+      if (nr.road === summit && nr.d < ROAD_W / 2 + 0.35 && ny > 0.75) return c.copy(snowCols.packed);
+      if (ny < 0.5 && hash(f + 5) > 0.35) return c.copy(snowCols.rock[Math.floor(hash(f + 3) * 3)]).offsetHSL(0, 0, (hash(f + 9) - 0.5) * 0.05);
+      return c.copy(snowCols.lit).lerp(snowCols.shade, clamp01((1 - ny) * 2.2 + (hash(f) - 0.5) * 0.35));
+    }
+    if (ny < 0.7) return c.copy(snowCols.backRock[hash(f) < 0.5 ? 0 : 1]).offsetHSL(0, 0, (hash(f + 3) - 0.5) * 0.05);
+    c.copy(colors.low).lerp(colors.high, clamp01(y / 3.2));
+    return c.offsetHSL(0, 0, (hash(f) - 0.5) * 0.035);
+  }
   if (x < 12 && z < 0 && y > 0.45 && ridgeMask(x, z) > 0.5) {
     // Lantern Ridge: dark cedar-forest green, mossy rock where it's steep, bare rock up top
     const nr = nearestRoad(x, z, tgrid);
@@ -600,7 +693,7 @@ export function buildTerrain() {
 }
 
 // the mountain's cuts are sharp, so its tiles get a finer mesh
-const segs = (tile) => (tile.name === 'Lantern Ridge' ? SEGMENTS * 2 : SEGMENTS);
+const segs = (tile) => (tile.name === 'Lantern Ridge' || tile.name === 'Snowy Peaks' ? SEGMENTS * 2 : SEGMENTS);
 function buildTile(tile) {
   const group = new THREE.Group();
   const seg = segs(tile);
@@ -612,7 +705,8 @@ function buildTile(tile) {
   geo = geo.toNonIndexed();
   geo.computeVertexNormals();
   paintFaces(geo, groundColor);
-  const ground = new THREE.Mesh(geo, flat(0xffffff, { vertexColors: true }));
+  // (the snow gets a soft, cool fill light of its own, so its shady sides are pale blue, not grey)
+  const ground = new THREE.Mesh(geo, flat(0xffffff, { vertexColors: true, ...(tile.name === 'Snowy Peaks' ? { emissive: P.snowFill } : {}) }));
   ground.receiveShadow = true;
   group.add(ground);
 
@@ -770,10 +864,20 @@ function buildRoad() {
     const s0 = summit.findIndex((p) => p.z < -26.2);
     // (its mouth follows the ground, which eases from the drift road's height into its own)
     const g = (x, z) => heightAt(x, z), ends = summit.length - 1;
-    group.add(stripMesh(bandBy(summit, (p) => -p.hw, (p) => p.hw, 0.05, s0, ends, g), P.road, { roughness: 0.85 })); // (over the drift road's edge)
-    for (let i = SUMMIT_MOUTH.i0 + 14; i < summit.length - 8; i += 9) lines.push(...band(summit, -0.07, 0.07, 0.062, i, i + 4));
-    lines.push(...bandBy(summit, (p) => p.hw - 0.24, (p) => p.hw - 0.12, 0.062, SUMMIT_MOUTH.i0 + 12, ends, g));
-    lines.push(...bandBy(summit, (p) => -p.hw + 0.12, (p) => -p.hw + 0.24, 0.062, SUMMIT_MOUTH.i0 + 12, ends, g));
+    // (then, in the snow, it's an icy road between snow banks)
+    const iS = summit.findIndex((p) => p.snow);
+    group.add(stripMesh(bandBy(summit, (p) => -p.hw, (p) => p.hw, 0.05, s0, iS, g), P.road, { roughness: 0.85 })); // (over the drift road's edge)
+    group.add(stripMesh(bandBy(summit, (p) => -p.hw - 0.05, (p) => p.hw + 0.05, 0.05, iS - 1, ends), P.ice, { roughness: 0.5 }));
+    for (let i = SUMMIT_MOUTH.i0 + 14; i < iS - 6; i += 9) lines.push(...band(summit, -0.07, 0.07, 0.062, i, i + 4));
+    lines.push(...bandBy(summit, (p) => p.hw - 0.24, (p) => p.hw - 0.12, 0.062, SUMMIT_MOUTH.i0 + 12, iS, g));
+    lines.push(...bandBy(summit, (p) => -p.hw + 0.12, (p) => -p.hw + 0.24, 0.062, SUMMIT_MOUTH.i0 + 12, iS, g));
+    // pale streaks polished into the ice, where tyres have slid
+    const streaks = [];
+    for (let i = iS + 6; i < summit.length - 8; i += 7) {
+      const o = (hash(i) - 0.5) * summit[i].hw * 1.2, len = 3 + Math.floor(hash(i + 1) * 4);
+      streaks.push(...bandBy(summit, () => o - 0.05, () => o + 0.05, 0.058, i, Math.min(summit.length - 1, i + len)));
+    }
+    group.add(stripMesh(streaks, P.iceLine, { roughness: 0.2 }));
     group.add(stripMesh(lines, P.roadLine));
   }
   for (const r of [road, track, exitLane]) {

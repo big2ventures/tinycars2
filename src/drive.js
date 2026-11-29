@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, BACK_Z } from './terrain.js';
 import { mountainBlocks } from './mountain.js';
 
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
@@ -59,6 +59,8 @@ export function boardWorld(footprints) {
     },
     offRoad: (x, z) => nearestRoad(x, z).d > 1.3,
     slippery: (x, z) => { if (x > 12 || z > 6) return false; const r = nearestRoad(x, z).road; return r === drift || r === summit; },
+    // the snow road is icy: the car slides wide of where it's pointing
+    icy: (x, z) => { if (x > -10 || z > BACK_Z) return false; const n = nearestRoad(x, z); return n.road === summit && !!n.p.snow; },
     // the raceway's jump is the one place the car leaves the ground; everywhere else it hugs the hills
     air: (x, z) => x > JUMP.lip - 0.5 && x < JUMP.land && Math.abs(z - JUMP.z) < 2.4,
     // driving off the lip: from the ramp, forwards over the gap (not off its sides, not backwards)
@@ -77,7 +79,7 @@ export function boardWorld(footprints) {
 export function createDrive({ car, camera, controls, world: startWorld, track = null, trackFrom = null, trackTo = null }) {
   const keys = new Set();
   const touch = { left: false, right: false, gas: false, brake: false };
-  const state = { on: false, speed: 0, yaw: car.rotation.y, steer: 0, world: startWorld, rail: null, vy: 0, air: false, airTime: 0, maxAir: 0, hold: false, skid: 0, landings: 0, slip: 0, hits: 0 };
+  const state = { on: false, speed: 0, yaw: car.rotation.y, dir: car.rotation.y, ice: false, steer: 0, world: startWorld, rail: null, vy: 0, air: false, airTime: 0, maxAir: 0, hold: false, skid: 0, landings: 0, slip: 0, hits: 0 };
   const basis = new THREE.Matrix4();
   const fwd = new THREE.Vector3();
   const look = new THREE.Vector3();
@@ -192,6 +194,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   function teleport(x, z, yaw) {
     car.position.set(x, car.position.y, z);
     state.yaw = yaw;
+    state.dir = yaw;
     state.slip = 0;
     state.speed = 0;
     state.air = false;
@@ -205,6 +208,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     state.world.setRef?.(p.y ?? 0);
     car.position.set(p.x, p.y ?? 0, p.z);
     state.yaw = p.yaw;
+    state.dir = p.yaw;
     state.slip = 0;
     state.speed = 0;
     state.air = false;
@@ -219,6 +223,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     state.on = on;
     state.hold = false;
     state.yaw = car.rotation.y - state.slip;
+    state.dir = state.yaw;
     state.slip = 0;
     state.speed = 0;
     state.steer = 0;
@@ -257,6 +262,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
         car.position.x = gx;
         car.position.z = gz;
         state.yaw += Math.sign(turn) * (Math.abs(turn) > 0.7 ? 0.1 : 0.05);
+        state.dir = state.yaw; // (it follows the bank, even on ice)
         return true;
       }
     }
@@ -363,11 +369,14 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     const hand = free && k(' ');
     const left = free && (k('a', 'ArrowLeft') || touch.left), right = free && (k('d', 'ArrowRight') || touch.right);
 
+    // on ice the wheels spin and the brakes lock up: it speeds up and slows down more gently
+    state.ice = !!state.world.icy?.(car.position.x, car.position.z);
+    const traction = state.ice ? 0.6 : 1;
     // throttle, brakes and reverse
     let v = state.speed;
     if (state.air) { /* no grip in the air: keep the speed */ }
-    else if (gas) v += (v < 0 ? BRAKE : ACCEL) * dt;
-    else if (back) v -= (v > 0 ? BRAKE : ACCEL * 0.7) * dt;
+    else if (gas) v += (v < 0 ? BRAKE : ACCEL) * dt * traction;
+    else if (back) v -= (v > 0 ? BRAKE : ACCEL * 0.7) * dt * traction;
     else v -= Math.sign(v) * Math.min(Math.abs(v), DRAG * dt);
     if (hand) v -= Math.sign(v) * Math.min(Math.abs(v), BRAKE * 0.8 * dt);
     if (!free && !state.air) v -= Math.sign(v) * Math.min(Math.abs(v), BRAKE * 0.7 * dt);
@@ -402,10 +411,20 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       const turn = Math.abs(state.steer) * sp;
       if (turn > 7.5 || (hand && Math.abs(state.steer) > 0.3)) slipGoal = Math.sign(state.steer * v) * Math.min(0.5, 0.18 + Math.max(0, turn - 7.5) * 0.05 + (hand ? 0.2 : 0));
     }
+    if (state.ice) slipGoal *= 0.5; // (on ice the real slide does most of it)
     state.slip += (slipGoal - state.slip) * Math.min(1, dt * (slipGoal ? 5 : 3));
+    // which way the car is really going: off the ice, where it points; on the ice it only swings
+    // round to where it points slowly, so it slides wide through the curves
+    if (state.ice && !state.air) {
+      let d = state.yaw - state.dir;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      d = Math.max(-0.7, Math.min(0.7, d));
+      state.dir = state.yaw - d + d * Math.min(1, dt * 3.2);
+      if (Math.abs(d) > 0.12 && sp > 3) state.skid = Math.max(state.skid, Math.min(1, Math.abs(d) * 1.6));
+    } else state.dir = state.yaw;
 
     // move, sliding along walls if the way ahead is blocked
-    const c = Math.cos(state.yaw), s = -Math.sin(state.yaw);
+    const c = Math.cos(state.dir), s = -Math.sin(state.dir);
     const nx = car.position.x + c * v * dt, nz = car.position.z + s * v * dt;
     const ox = car.position.x, oz = car.position.z;
     if (!blocked(nx, nz) || (blocked(ox, oz) && !state.world.hard?.(nx, nz, ox, oz))) car.position.set(nx, car.position.y, nz); // (if stuck inside something, let it drive out, but never off the board or into the mountain)
@@ -414,7 +433,8 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       if (!blocked(nx, oz)) { car.position.x = nx; v *= 0.85; }
       else if (!blocked(ox, nz)) { car.position.z = nz; v *= 0.85; }
       else v = -v * 0.25; // bonk
-    } else { v *= 0.9; state.hits++; }
+    } else if (state.ice) v *= 0.97; // (the snow banks catch a slide softly: it carries on, and doesn't spoil the drift)
+    else { v *= 0.9; state.hits++; }
     state.speed = v;
     fly(dt);
 
@@ -431,5 +451,5 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     camera.position.add(delta);
   }
 
-  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { return state.on && !state.rail ? state.slip : 0; }, get hits() { return state.hits; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { if (!state.on || state.rail) return 0; const d = state.yaw - state.dir; return state.slip + Math.atan2(Math.sin(d), Math.cos(d)); }, get ice() { return state.on && !state.rail && state.ice; }, get hits() { return state.hits; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
 }

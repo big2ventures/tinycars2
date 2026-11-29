@@ -23,10 +23,10 @@ function skidMarks(scene) {
   mesh.renderOrder = 1;
   mesh.userData.live = true;
   scene.add(mesh);
-  const age = new Float32Array(MAX).fill(LIFE), str = new Float32Array(MAX);
+  const age = new Float32Array(MAX).fill(LIFE), str = new Float32Array(MAX), tint = new Uint8Array(MAX);
   let next = 0, live = 0;
   // a strip from a to b (each [x, y, z]); strength 0..1
-  function add(a, b, s) {
+  function add(a, b, s, snow = false) {
     const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz);
     if (l < 0.02 || l > 1.2) return;
     const nx = (-dz / l) * W, nz = (dx / l) * W, k = next;
@@ -35,6 +35,7 @@ function skidMarks(scene) {
     pos.set(v, k * 12);
     age[k] = 0;
     str[k] = s;
+    tint[k] = snow ? 1 : 0;
     live = Math.min(MAX, live + 1);
     mesh.visible = true;
     geo.attributes.position.needsUpdate = true;
@@ -46,7 +47,9 @@ function skidMarks(scene) {
       if (age[k] >= LIFE) continue;
       age[k] += dt;
       const f = age[k] >= LIFE ? 0 : str[k] * 0.8 * Math.min(1, (LIFE - age[k]) / 2.5);
-      for (let v = 0; v < 4; v++) { const o = (k * 4 + v) * 4; col[o] = 0.04; col[o + 1] = 0.035; col[o + 2] = 0.045; col[o + 3] = f; }
+      // (grooves scraped in the ice are a deeper blue than the black rubber marks)
+      const [r, g, b] = tint[k] ? [0.25, 0.42, 0.58] : [0.04, 0.035, 0.045];
+      for (let v = 0; v < 4; v++) { const o = (k * 4 + v) * 4; col[o] = r; col[o + 1] = g; col[o + 2] = b; col[o + 3] = tint[k] ? f * 0.7 : f; }
       if (f > 0) any++;
     }
     live = any;
@@ -151,6 +154,7 @@ const SPARKS = [['#ffd35a', '#fff3b0'], ['#ff5a4e', '#ffc2a8'], ['#4fc3ff', '#d6
 export function createFx(scene) {
   const skids = skidMarks(scene);
   const smoke = puffs(scene, { max: 90, color: 0xf4f1ee, opacity: 0.6, size: 0.22 });
+  const spray = puffs(scene, { max: 120, color: 0xffffff, opacity: 0.85, size: 0.1 }); // snow thrown up by the tyres
   const confetti = bits(scene, {
     max: 320, gravity: 5, drag: 2.2, spin: 7,
     geometry: new THREE.PlaneGeometry(0.16, 0.1),
@@ -166,14 +170,24 @@ export function createFx(scene) {
   // tyres: called every frame with the car's rear wheel spots on the ground and how hard it skids
   const last = [null, null];
   let smokeAcc = 0;
-  function tyres(dt, wheels, skid, moving) {
+  // (snow: on the icy snow road, where the tyres throw up a spray of snow instead of smoke; side:
+  // which way the car is sliding, so the spray flies out from the outside of the slide)
+  function tyres(dt, wheels, skid, moving, snow = false, side = [0, 0]) {
     wheels.forEach((w, k) => {
       if (skid > 0.05 && moving) {
-        if (last[k]) skids.add(last[k], w, Math.min(1, 0.4 + skid));
+        if (last[k]) skids.add(last[k], w, Math.min(1, 0.4 + skid), snow);
         last[k] = w;
       } else last[k] = null;
     });
-    if (skid > 0.05 && moving) {
+    if (skid > 0.05 && moving && snow) {
+      smokeAcc += dt * 60 * skid;
+      while (smokeAcc > 1) {
+        smokeAcc -= 1;
+        const w = wheels[Math.floor(Math.random() * wheels.length)];
+        spray.emit(w[0] + (Math.random() - 0.5) * 0.2, w[1] + 0.08, w[2] + (Math.random() - 0.5) * 0.2,
+          side[0] * (1.5 + Math.random() * 2) + (Math.random() - 0.5) * 1.2, 1.4 + Math.random() * 1.6, side[1] * (1.5 + Math.random() * 2) + (Math.random() - 0.5) * 1.2, 0.45 + Math.random() * 0.35, 0.6 + Math.random() * 0.7);
+      }
+    } else if (skid > 0.05 && moving) {
       smokeAcc += dt * 26 * skid;
       while (smokeAcc > 1) {
         smokeAcc -= 1;
@@ -219,6 +233,7 @@ export function createFx(scene) {
     }
     skids.tick(dt);
     smoke.tick(dt);
+    spray.tick(dt);
     confetti.tick(dt);
     sparks.tick(dt);
   }

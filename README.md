@@ -36,15 +36,25 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 
 **8–10. Lantern Ridge** (the notch west of the Mountain Pass, plus a full strip down the west side of the board, so the board stays one rectangle)
 - The bed's passage now comes out at the west edge of this strip, and a short road runs along the foot of the mountain to Meadow Road
-- A tall cedar-and-pine mountain (its peak stands about 17 high, the road's summit about 9.5) with steep rocky cliffs and layered ridges, all inside the same three tiles. A narrow two-lane drift road branches off at a wooden LANTERN RIDGE sign, climbs the south face in three tight back-to-back hairpins cut into the slope, passes a shrine gate, crosses the summit and sweeps down the far side in long flowing curves at an even grade to the board's back edge, where a striped barrier stands for now (the raceway's exit lane ends on the same edge). There's no fourth hairpin: there isn't room for one between the link road and the first leg
+- A tall cedar-and-pine mountain (its peak stands about 17 high, the road's summit about 9.5) with steep rocky cliffs and layered ridges, all inside the same three tiles. A narrow two-lane drift road branches off at a wooden LANTERN RIDGE sign, climbs the south face in three tight back-to-back hairpins cut into the slope, passes a shrine gate, crosses the summit and sweeps down the far side in long flowing curves at an even grade to a striped barrier at the back (lower right of the mountain). **That barrier stays exactly as it is:** a later step turns it into a tunnel into the mountain (a pirate smugglers' cave) that comes out in the jungle, so nothing gets built there for now. The barrier is solid, so you can't drive past it. There's no fourth hairpin: there isn't room for one between the link road and the first leg
 - Near the top there's a light dusting of snow on the rocks and trees, more of it higher up
-- The summit road: at the top of the pass a short road turns off north through a rocky col between the peaks, to the board's back edge, closed with a striped barrier for now. That's where a snowy peaks tile can join on
+- The summit road: at the top of the pass a road turns off north through a rocky col between the peaks and carries on into Snowy Peaks (below)
 - Built for drifting: the hairpins are wider, with orange-and-white chevron boards round the outside and a stone lantern on the knoll inside. The road has its own height: the mountain is cut away above it (mossy stone walls) and drops away below it (white guard rails). The rails and walls keep you on the road and slide you along them, even if you hit them nearly head-on, so you never get wedged or fall off. The forest off the road is out of bounds
 - The shrine: a red gate at the back of a little niche, stone lanterns either side, and steps up to a tiny shrine on the hillside
 - The summit lookout: a paved parking spot on the valley side with two bays, a glowing vending machine, a bench, a coin viewer, a SUMMIT sign and a string of paper lanterns, with a view over the whole board
 - At dusk the street lamps, the stone and paper lanterns and the vending machine glow, and the car's headlights sweep across the trees
 - **Drift score:** slide through a corner (turn hard at speed, or tap the handbrake) and the car's tail steps out and a small score counts up. Finish the slide without touching a rail or a wall and it pops up, worth double in a hairpin. Touch one and that slide's score is lost
 - Where the mountain is cut off at the board's edges it shows layers of rock, like the tunnel mountain's cutaway
+
+**11. Snowy Peaks** (one tile in the new back row, directly behind Lantern Ridge)
+- The summit road climbs on through the col past the old barrier spot into a winter wonderland: snowy pines and cedars, snow-capped boulders, blue-grey rock faces and snow falling over the tile, with a soft cool light
+- A small log ski chalet with a snowy roof, a chimney and warm glowing windows (they glow brighter at dusk), with a porch, firewood, a snowman and a sled, facing a frozen pond with skate marks
+- A frozen waterfall of ice columns and icicles spilling down the back peaks into a frozen pool beside the road
+- Downhill drifts: from the col the road turns to ice and winds down in wide curves, west along the slope, round the end of the basin and back east below the back peaks. On the ice the car slides much more than usual (it keeps going the way it was going for a moment, so it drifts wide), throws up snow spray from the tyres and leaves bluish grooves. Soft snow banks line both sides and slide you along instead of stopping you, and touching them doesn't spoil a drift. The drift score works all the way down
+- The snow road only covers the upper slopes: it ends still well above the ground (about 4.3 high) at the tile's edge towards the next back-row tile, behind a solid striped barrier, ready for a jungle road that continues downhill
+
+**12–15. Back Country** (the rest of the new back row)
+- Plain low-poly grass and rock with gentle hills and a few rock clusters, for now, so the board stays one clean rectangle
 
 **The Desk** (its own area, off to the west, not joined to any tile)
 - A narrow kid's wooden desk at toy scale in the bedroom, with a window behind it and a slanting sunbeam
@@ -117,9 +127,10 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/toytrack.js` | The orange toy track from the desk to the rug, its clamps, booster, loop, spiral and stands, and the toy bin and backpack under the desk |
 | `src/room.js` | The bedroom floor: boards, rug, cat, blocks, book, crayons, sock, brick house, bed, sunbeams, the hints, the passage under the bed, and driving on the floor and out onto the board |
 | `src/ridge.js` | The Lantern Ridge tiles: stone walls, guard rails, cedars and pines (snowy up high), chevron boards, lamps, the shrine, the summit lookout, signs, barriers |
-| `src/drift.js` | The drift score on the drift road |
+| `src/drift.js` | The drift score on the drift road, the summit road and the snow road |
+| `src/snow.js` | The Snowy Peaks tile (chalet, pond, frozen waterfall, snowy forest, snowfall) and the plain back-row tiles |
 | `src/race.js` | The race: grid trigger, start lights, lap timer, the blue car's driving, the podium |
-| `src/fx.js` | Tyre smoke, skid marks, confetti and fireworks |
+| `src/fx.js` | Tyre smoke, snow spray, skid marks, confetti and fireworks |
 | `src/drive.js` | Drive mode: controls, arcade handling, collisions, decks (driving over or under the bridge), the raceway jump, the follow, chase and side cameras |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |
 | `src/bake.js` | Static batching: merges every mesh that never moves into a few big ones |
