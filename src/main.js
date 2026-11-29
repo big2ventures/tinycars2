@@ -103,7 +103,7 @@ const board = boardWorld(tiles.flatMap((t) => t.taken));
 const toyTrack = buildToyTrack();
 desk.group.add(toyTrack.group);
 // the bedroom floor round the desk, where the track lands: open to explore, with hints to the bed
-const room = buildRoom(toyTrack, { onHint: (text) => showToast(text, 3200) });
+const room = buildRoom(toyTrack, { board, onHint: (text) => showToast(text, 3200) });
 desk.group.add(room.group);
 const drive = createDrive({ car, camera, controls, world: board, track: toyTrack, trackFrom: desk.world, trackTo: room.world });
 
@@ -149,6 +149,8 @@ const presets = {
 };
 const tmp = { top: C(0), bottom: C(0), fog: C(0), hemiSky: C(0), hemiGround: C(0), sunColor: C(0) };
 const lerp = (a, b, t) => a + (b - a) * t;
+const underBlue = new THREE.Color('#7f98ff'), underNavy = new THREE.Color('#1d2450');
+let lastDim = 0;
 function applyTime(t) {
   const a = presets.day, b = presets.dusk;
   for (const k of Object.keys(tmp)) tmp[k].lerpColors(a[k], b[k], t);
@@ -173,6 +175,14 @@ function applyTime(t) {
   lampLights.forEach((l) => (l.intensity = lerp(a.lampLight, b.lampLight, t)));
   desk.setTime(t);
   room.setTime(t);
+  // under the bed it's dim and blue: the room light drops away round the flashlight
+  const d = room.dim;
+  if (d > 0) {
+    hemi.intensity *= 1 - 0.62 * d;
+    sun.intensity *= 1 - 0.75 * d;
+    hemi.color.lerp(underBlue, 0.5 * d);
+    hemi.groundColor.lerp(underNavy, 0.6 * d);
+  }
   bloom.strength = lerp(a.bloom, b.bloom, t);
   renderer.toneMappingExposure = lerp(a.exposure, b.exposure, t);
 }
@@ -304,6 +314,7 @@ function frame() {
   intro.update(Math.max(dt, 1 / 60));
   drive.update(dt);
   room.tick(dt, t, { car, driving: drive.on && drive.world === room.world });
+  if (Math.abs(room.dim - lastDim) > 0.0005) { lastDim = room.dim; applyTime(timeNow); }
   bayCheck();
   flyStep(Math.max(dt, 1 / 60));
   controls.update();

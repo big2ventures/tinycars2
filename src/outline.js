@@ -55,6 +55,7 @@ export function createOutline(renderer, scene, camera) {
     type: THREE.HalfFloatType,
   });
   const normalMat = new THREE.MeshNormalMaterial({ flatShading: true });
+  const normalMat2 = new THREE.MeshNormalMaterial({ flatShading: true, side: THREE.DoubleSide }); // for thin sheets like the bed's curtains
   // Round blobs (tree crowns, rocks, clouds, fruit) get one flat colour in the normal pass,
   // so only their silhouette is inked, not little dots where their facets meet.
   const softMat = new THREE.MeshBasicMaterial({ color: 0x8080ff });
@@ -77,7 +78,7 @@ export function createOutline(renderer, scene, camera) {
       if (!o.isMesh) { if (o.isSprite && o.visible) { hidden.push(o); o.visible = false; } return; }
       if (o.userData.noInk && o.visible) { hidden.push(o); o.visible = false; return; }
       swapped.push(o, o.material);
-      o.material = isSoft(o) ? softMat : normalMat;
+      o.material = isSoft(o) ? softMat : o.material.side === THREE.DoubleSide ? normalMat2 : normalMat;
     });
     renderer.shadowMap.autoUpdate = false;
     renderer.setClearColor(0x000000, 1);
