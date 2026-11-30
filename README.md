@@ -7,7 +7,7 @@ A tiny, cheerful low-poly world in the browser, built with three.js. It's a grid
 Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The ground is one continuous height function over the whole world, so tiles join seamlessly, and a thin seam in the wooden plinth shows where they meet.
 
 **1. Meadow Road**
-- Soft hills, a pond and cut-away soil sides
+- Soft hills, a pond and cut-away soil sides: layers all round the board in each area's own colours (warm soil, grey-blue rock under the snow, dark earth and red clay under the jungle, basalt with glowing seams under Lava Island, sandstone under the desert, cloud under the Sky Fair), interlocking where one area meets the next
 - A faceted little car with a suitcase on the roof
 - Cottages with candy-coloured roofs, a roadside juice stand, trees, rocks, flowers and drifting clouds
 

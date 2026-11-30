@@ -1856,27 +1856,92 @@ function buildTile(tile) {
   return group;
 }
 
+// The board's sides: layers of soil all round, in each area's own colours (warm soil under the meadows,
+// grey-blue rock under the snow, dark earth and red clay under the jungle, basalt with glowing seams
+// under Lava Island, sandstone under the desert, cloud under the Sky Fair), fading into each other
+// across a few metres with the layers interlocking, the way rock beds do
+const SOILS = {
+  meadow: { bands: ['#c07f50', '#ad6d46', '#cf915f', '#b7774b', '#9c613f', '#c88857'], base: '#8a5538' },
+  ridge: { bands: [...P.strata, '#c48a58'], base: '#8a5538' },
+  snow: { bands: ['#cdd8ff', '#e4eaff', '#b9c6f5', '#f4f6ff', '#c4d0fb', '#adbcef'], base: '#8d9bd6' }, // (bluer than it looks: the sides mostly see the green-lit ground)
+  jungle: { bands: ['#7d4f34', '#5e3b29', '#a5553a', '#6d4a2f', '#8c5a3b', '#53352a'], base: '#45291f' },
+  lava: { bands: ['#5a4e5f', '#463d4e', '#6a5d6f', '#4d4352', '#7c6e80', '#41394a'], base: '#332b39', seam: '#ff7a2a' },
+  desert: { bands: ['#e07a45', '#efa064', '#c9573c', '#f3cd8e', '#de9058', '#b2472f'], base: '#9a4a32' },
+  sky: { bands: ['#fbfaff', '#e9e4fa', '#fbfaff', '#fbe6f0', '#d9d6f0'], base: '#d9d6f0' },
+};
+const SOIL_KEYS = Object.keys(SOILS);
+for (const k of SOIL_KEYS) { SOILS[k].bands = SOILS[k].bands.map((h) => new THREE.Color(h)); SOILS[k].base = new THREE.Color(SOILS[k].base); }
+// what's above a spot on the board's edge (as weights over the areas)
+function soilHere(x, z, w) {
+  x = Math.min(WORLD.maxX - 0.01, Math.max(WORLD.minX + 0.01, x)); z = Math.min(WORLD.maxZ - 0.01, Math.max(WORLD.minZ + 0.01, z)); // (round the corners)
+  const t = TILES.find((q) => inTile(q, x, z));
+  const name = t ? t.name : 'Meadow Road';
+  if (name === 'Snowy Peaks') w.snow += 1;
+  else if (name === 'Back Country') { const j = Math.max(jungleness(x, z), smooth(-9, -1, x) * smooth(-70, -78, z)); w.jungle += j; w.snow += 1 - j; } // (snow under the tail's peak, jungle towards the head)
+  else if (name === 'Lava Island') w.lava += 1;
+  else if (name === 'Desert Canyon') w.desert += 1;
+  else if (name === 'Sky Fair') { if (x > SKY.x0 + 0.6) w.sky += 1; else w.desert += z < -36 ? 1 : 0, w.meadow += z < -36 ? 0 : 1; }
+  else { const r = smooth(0.2, 0.4, ridgeMask(x, z)) * smooth(0.5, 1.3, rawHeight(x, z)); w.ridge += r; w.meadow += 1 - r; }
+}
+// (averaged along the edge, so one area fades into the next over about eight metres)
+const soilMemo = new Map();
+function soilWeights(x, z, ux, uz) {
+  const key = x.toFixed(3) + ',' + z.toFixed(3);
+  if (soilMemo.has(key)) return soilMemo.get(key);
+  const w = {}; for (const k of SOIL_KEYS) w[k] = 0;
+  for (let k = -16; k <= 16; k++) soilHere(x + ux * k * 0.25, z + uz * k * 0.25, w);
+  for (const k of SOIL_KEYS) w[k] /= 33;
+  soilMemo.set(key, w);
+  return w;
+}
+// the layers: their tops, from high up down to the base (each its own thickness)
+const LAYERS = (() => {
+  const out = []; let y = 16, j = 0;
+  while (y > BASE_Y + 0.55) { out.push(y); y -= 0.34 + 0.34 * hash(j * 3.7 + 11); j++; }
+  return out;
+})();
+const layerTop = (j, x, z) => Math.max(BASE_Y + 0.55, LAYERS[j] + 0.09 * Math.sin(x * 0.55 + z * 0.4 + j * 1.9) + 0.05 * Math.sin(x * 1.3 - z * 0.9 + j * 0.7));
+// a layer's colour: each area's colour for it, mixed by how much of that area is above, but with each
+// layer switching over at its own point (so the layers interlock rather than smudge)
+function layerColor(j, w, out) {
+  let sum = 0; out.setRGB(0, 0, 0);
+  for (let b = 0; b < SOIL_KEYS.length; b++) {
+    const k = SOIL_KEYS[b]; if (w[k] <= 0) continue;
+    const ww = clamp01((w[k] - 0.5 + 0.6 * (hash(j * 13.1 + b * 7.3) - 0.5)) * 6 + 0.5) + 1e-4 * w[k];
+    if (ww <= 0) continue;
+    const bands = SOILS[k].bands, c = bands[j % bands.length];
+    out.r += c.r * ww; out.g += c.g * ww; out.b += c.b * ww; sum += ww;
+  }
+  return out.multiplyScalar(1 / Math.max(1e-6, sum));
+}
+
 function buildSkirt(tile) {
-  const verts = [], cols = [];
-  const cSoil = new THREE.Color(P.soil), cDark = new THREE.Color(P.soilDark), cRoad = new THREE.Color(P.road), cTrack = new THREE.Color(P.track);
-  const top = new THREE.Color();
-  const strata = P.strata.map((h) => new THREE.Color(h));
+  const verts = [], cols = [], gVerts = [], gCols = [];
+  const cRoad = new THREE.Color(P.road), cTrack = new THREE.Color(P.track);
+  const top = new THREE.Color(), lc = new THREE.Color(), base = new THREE.Color(), seamC = SOILS.lava.seam = new THREE.Color(SOILS.lava.seam);
   const x0 = tile.cx - HALF, x1 = tile.cx + HALF, z0 = tile.cz - HALF, z1 = tile.cz + HALF;
   // only the outside edges of the world get soil sides; shared edges are hidden inside the ground
+  // (each with which way is along it, and which way is out)
   const edges = [];
-  if (!tileAt(tile.cx, tile.cz + SIZE)) edges.push((t) => [x0 + t * SIZE, z1]);
-  if (!tileAt(tile.cx, tile.cz - SIZE)) edges.push((t) => [x0 + t * SIZE, z0]);
-  if (!tileAt(tile.cx - SIZE, tile.cz)) edges.push((t) => [x0, z0 + t * SIZE]);
-  if (!tileAt(tile.cx + SIZE, tile.cz)) edges.push((t) => [x1, z0 + t * SIZE]);
-  const quad = (a, b, ya0, ya1, yb0, yb1, col) => {
-    verts.push(a[0], ya0, a[1], b[0], yb0, b[1], b[0], yb1, b[1]);
-    verts.push(a[0], ya0, a[1], b[0], yb1, b[1], a[0], ya1, a[1]);
-    for (let k = 0; k < 6; k++) cols.push(col.r, col.g, col.b);
+  if (!tileAt(tile.cx, tile.cz + SIZE)) edges.push({ at: (t) => [x0 + t * SIZE, z1], u: [1, 0], n: [0, 1] });
+  if (!tileAt(tile.cx, tile.cz - SIZE)) edges.push({ at: (t) => [x0 + t * SIZE, z0], u: [1, 0], n: [0, -1] });
+  if (!tileAt(tile.cx - SIZE, tile.cz)) edges.push({ at: (t) => [x0, z0 + t * SIZE], u: [0, 1], n: [-1, 0] });
+  if (!tileAt(tile.cx + SIZE, tile.cz)) edges.push({ at: (t) => [x1, z0 + t * SIZE], u: [0, 1], n: [1, 0] });
+  const quad = (a, b, ya0, ya1, yb0, yb1, col, V = verts, C = cols, colB = col) => {
+    V.push(a[0], ya0, a[1], b[0], yb0, b[1], b[0], yb1, b[1]);
+    V.push(a[0], ya0, a[1], b[0], yb1, b[1], a[0], ya1, a[1]);
+    for (const c of [col, colB, colB, col, colB, col]) C.push(c.r, c.g, c.b);
+  };
+  const lcB = new THREE.Color(), baseB = new THREE.Color();
+  const baseOf = (w, out) => {
+    out.setRGB(0, 0, 0); let sw = 0;
+    for (const k of SOIL_KEYS) if (w[k] > 0) { out.r += SOILS[k].base.r * w[k]; out.g += SOILS[k].base.g * w[k]; out.b += SOILS[k].base.b * w[k]; sw += w[k]; }
+    return out.multiplyScalar(1 / sw);
   };
   for (const edge of edges) {
     const seg = segs(tile);
     for (let s = 0; s < seg; s++) {
-      const a = edge(s / seg), b = edge((s + 1) / seg);
+      const a = edge.at(s / seg), b = edge.at((s + 1) / seg);
       const ya = heightAt(a[0], a[1]), yb = heightAt(b[0], b[1]);
       const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
       const nr = nearestRoad(mx, mz);
@@ -1886,16 +1951,10 @@ function buildSkirt(tile) {
         if (top.equals(colors.low) || top.g > top.r) top.copy(colors.edge); // grass reads darker from the side
       }
       quad(a, b, ya, ya - 0.32, yb, yb - 0.32, top);
-      // where the mountain is cut off at the board's edge, it shows layers of rock
       let ta = ya - 0.32, tb = yb - 0.32;
-      if (Math.max(ta, tb) > 0.4 && ridgeMask(mx, mz) > 0.3) {
-        for (let lv = Math.floor(Math.max(ta, tb) / 0.8) * 0.8; lv > 0; lv -= 0.8) {
-          const na = Math.min(ta, lv), nb = Math.min(tb, lv);
-          if (ta > na + 0.001 || tb > nb + 0.001) quad(a, b, ta, na, tb, nb, strata[Math.round(lv / 0.8 + 1) % strata.length]);
-          ta = na; tb = nb;
-        }
-      }
-      if (tile.name === 'Sky Fair' && mx > SKY.x0 + 1) {
+      // (what's above each end, so the colours run smoothly along the edge)
+      const wa = soilWeights(a[0], a[1], edge.u[0], edge.u[1]), wb = soilWeights(b[0], b[1], edge.u[0], edge.u[1]), w = wa;
+      if (tile.name === 'Sky Fair' && mx > SKY.x0 + 1 && w.sky > 0.99) {
         // the Sky Fair's side: layers of cloud, all the way down (soft white, lilac and blue)
         const bands = [skyCols.cloud, skyCols.lilac, skyCols.cloud, skyCols.blush, skyCols.shade];
         let y0a = ta, y0b = tb;
@@ -1908,8 +1967,24 @@ function buildSkirt(tile) {
         }
         continue;
       }
-      quad(a, b, ta, BASE_Y + 0.55, tb, BASE_Y + 0.55, cSoil);
-      quad(a, b, BASE_Y + 0.55, BASE_Y, BASE_Y + 0.55, BASE_Y, cDark);
+      // the layers, each down to the next one's top
+      for (let j = 0; j < LAYERS.length; j++) {
+        const na = Math.min(ta, j + 1 < LAYERS.length ? layerTop(j + 1, a[0], a[1]) : BASE_Y + 0.55);
+        const nb = Math.min(tb, j + 1 < LAYERS.length ? layerTop(j + 1, b[0], b[1]) : BASE_Y + 0.55);
+        if (ta > na + 0.001 || tb > nb + 0.001) {
+          quad(a, b, ta, na, tb, nb, layerColor(j, wa, lc), verts, cols, layerColor(j, wb, lcB));
+          // (under Lava Island, thin seams of glowing lava between some of the layers)
+          if (w.lava > 0.35 && j % 3 === 1 && hash(j * 5.1 + Math.floor(mx * 0.25 + mz * 0.25)) < 0.75 * w.lava) {
+            const o = 0.012, A = [a[0] + edge.n[0] * o, a[1] + edge.n[1] * o], B = [b[0] + edge.n[0] * o, b[1] + edge.n[1] * o];
+            const th = 0.05 + 0.025 * Math.sin(mx * 2.1 + mz * 1.7 + j);
+            if (na + th < ta && nb + th < tb) quad(A, B, na + th, na, nb + th, nb, seamC, gVerts, gCols);
+          }
+        }
+        ta = na; tb = nb;
+        if (ta <= BASE_Y + 0.551 && tb <= BASE_Y + 0.551) break;
+      }
+      // and the darker base
+      quad(a, b, Math.min(ta, BASE_Y + 0.55), BASE_Y, Math.min(tb, BASE_Y + 0.55), BASE_Y, baseOf(wa, base), verts, cols, baseOf(wb, baseB));
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -1918,7 +1993,13 @@ function buildSkirt(tile) {
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, flat(0xffffff, { vertexColors: true, side: THREE.DoubleSide }));
   mesh.receiveShadow = true;
-  return mesh;
+  if (!gVerts.length) return mesh;
+  const g = new THREE.Group(); g.add(mesh);
+  const gg = new THREE.BufferGeometry();
+  gg.setAttribute('position', new THREE.Float32BufferAttribute(gVerts, 3));
+  gg.setAttribute('color', new THREE.Float32BufferAttribute(gCols, 3));
+  g.add(new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  return g;
 }
 
 // A see-through block of sea filling the cove's tile (and the raceway corner the bay reaches into),
