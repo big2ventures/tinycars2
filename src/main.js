@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { buildTerrain, road, roads, deckAt, CENTER_X, CENTER_Z, PLAZA, crackX } from './terrain.js';
+import { buildTerrain, road, roads, skyRoads, deckAt, CENTER_X, CENTER_Z, PLAZA, crackX } from './terrain.js';
 import { makeCar } from './car.js';
 import { buildMeadow, buildClouds, glow } from './props.js';
 import { buildCove } from './cove.js';
@@ -16,6 +16,7 @@ import { buildCave, createCaveView } from './cave.js';
 import { buildJungle } from './jungle.js';
 import { buildLavaIsland } from './lava.js';
 import { buildDesert } from './desert.js';
+import { buildSky, clearSkyWay } from './sky.js';
 import { buildDesk, DESK, PRINTER, PAPER } from './desk.js';
 import { makePrinter, createIntro } from './printer.js';
 import { buildToyTrack } from './toytrack.js';
@@ -42,17 +43,18 @@ renderer.localClippingEnabled = true; // for printing the car layer by layer
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const BOARD_VIEW = new THREE.Vector3(58, 106, 136); // where the camera looks at the whole board from
-const camera = new THREE.PerspectiveCamera(32, app.clientWidth / app.clientHeight, 0.5, 440);
-camera.position.set(CENTER_X + BOARD_VIEW.x, BOARD_VIEW.y, CENTER_Z + BOARD_VIEW.z); // far enough back to see the whole board
+const BOARD_VIEW = new THREE.Vector3(73, 134, 170); // where the camera looks at the whole board from
+const camera = new THREE.PerspectiveCamera(32, app.clientWidth / app.clientHeight, 0.5, 500);
+const BOARD_AT = new THREE.Vector3(CENTER_X + 4, 0.2, CENTER_Z + 2); // a touch south-east of the middle, so the near corner fits
+camera.position.set(BOARD_AT.x + BOARD_VIEW.x, BOARD_VIEW.y, BOARD_AT.z + BOARD_VIEW.z); // far enough back to see the whole board
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(CENTER_X, 0.2, CENTER_Z);
+controls.target.copy(BOARD_AT);
 controls.enableDamping = true;
 controls.dampingFactor = 0.08;
 controls.enablePan = false;
 controls.minDistance = 14;
-controls.maxDistance = 250;
+controls.maxDistance = 290;
 controls.minPolarAngle = 0.25;
 controls.maxPolarAngle = 1.32; // never dip under the board
 controls.autoRotate = true;
@@ -74,7 +76,7 @@ function paintSky(top, bottom) {
   skyCtx.fillRect(0, 0, 2, 256);
   skyTex.needsUpdate = true;
 }
-scene.fog = new THREE.Fog(0xffffff, 140, 390);
+scene.fog = new THREE.Fog(0xffffff, 170, 440);
 
 // --- Lights ---------------------------------------------------------------
 const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
@@ -94,9 +96,10 @@ scene.add(buildTerrain());
 // each tile adds its own props, lamp lights and little animations
 const desk = buildDesk(); // its own area off to the west, not joined to any tile
 const raceway = buildRaceway();
-const snowPeaks = buildSnowPeaks(), caveCtx = buildCave(), jungle = buildJungle(), lava = buildLavaIsland(), desertCanyon = buildDesert();
+const snowPeaks = buildSnowPeaks(), caveCtx = buildCave(), jungle = buildJungle(), lava = buildLavaIsland(), desertCanyon = buildDesert(), skyFair = buildSky();
 const harbor = buildHarbor();
-const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, harbor, buildRidge(), snowPeaks, caveCtx, jungle, buildBackCountry(), lava, desertCanyon, desk];
+const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, harbor, buildRidge(), snowPeaks, caveCtx, jungle, buildBackCountry(), lava, desertCanyon, skyFair, desk];
+clearSkyWay(tiles.filter((t) => t !== skyFair && t.group && t.taken)); // (the Sky Fair's road runs out over the harbor's corner and through the desert)
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 // Every street lamp has its own light, but a light costs every pixel on screen something, even
@@ -211,8 +214,8 @@ function applyTime(t) {
   // the sky and the far-off board fade into the dark
   const cd = caveSee;
   if (cd > 0) { tmp.top.lerp(caveDark, cd); tmp.bottom.lerp(caveDark, cd); tmp.fog.lerp(caveDark, cd); }
-  scene.fog.near = lerp(140, 26, cd);
-  scene.fog.far = lerp(390, 66, cd);
+  scene.fog.near = lerp(170, 26, cd);
+  scene.fog.far = lerp(440, 66, cd);
   paintSky(tmp.top, tmp.bottom);
   scene.fog.color.copy(tmp.fog);
   hemi.color.copy(tmp.hemiSky);
@@ -244,6 +247,7 @@ function applyTime(t) {
   harbor.setTime(t);
   lava.setTime(t);
   desertCanyon.setTime(t);
+  skyFair.setTime(t);
   // under the bed it's dim and blue: the room light drops away round the flashlight
   const d = room.dim;
   if (d > 0) {
@@ -371,7 +375,7 @@ function plazaCheck(dt) {
 const deskBtn = document.getElementById('desk-toggle');
 let atDesk = false;
 const views = {
-  board: { target: new THREE.Vector3(CENTER_X, 0.2, CENTER_Z), offset: BOARD_VIEW.clone() },
+  board: { target: BOARD_AT.clone(), offset: BOARD_VIEW.clone() },
   desk: { target: new THREE.Vector3(DESK.x, DESK.top, DESK.z + 2), offset: new THREE.Vector3(26, 30, 44) },
 };
 let fly = null;
@@ -433,10 +437,11 @@ console.info('[Tiny Cars] static batching', baked);
 const fx = createFx(scene);
 const race = createRace({ ...raceway, car, drive, board, fx, showToast });
 harbor.attach({ car, drive, race, fx, racers: raceway.racers, showToast });
+skyFair.attach({ car, drive, fx, showToast });
 const driftScore = createDriftScore({ drive, car });
 const rearWheels = car.wheels.filter((w) => w.position.x < 0);
 const wheelPos = new THREE.Vector3();
-let landings = 0;
+let landings = 0, bounces = 0;
 function tyreFx(dt) {
   if (!drive.on || drive.onTrack) return;
   const g = drive.world.ground;
@@ -448,6 +453,7 @@ function tyreFx(dt) {
   // in the desert canyon a cloud of dust trails off behind the car
   if (dusty) fx.tyreDust(dt, spots, drive.speed, drive.skid, [-Math.cos(yaw) * Math.sign(drive.speed), Math.sin(yaw) * Math.sign(drive.speed)]);
   if (drive.landings !== landings) { landings = drive.landings; fx.burst(car.position.x, car.position.y, car.position.z); }
+  if (drive.bounces !== bounces) { bounces = drive.bounces; fx.burst(car.position.x, car.position.y, car.position.z); skyFair.bounce(car.position.x, car.position.z); }
   // splashing across the jungle stream, and setting the rope bridge rocking
   if (Math.abs(drive.speed) > 0.6 && jungle.wetAt(car.position.x, car.position.z)) {
     const all = car.wheels.map((w) => { w.getWorldPosition(wheelPos); return [wheelPos.x, g(wheelPos.x, wheelPos.z), wheelPos.z]; });
@@ -515,6 +521,7 @@ function simulate(dt) {
   caveView.tick(dt);
   caveCtx.life.tick(dt, car.position, drive.on && drive.world === board, t);
   harbor.life.tick(dt, car.position, t);
+  skyFair.life.tick(dt, car.position, t, timeNow);
   if (drive.cam !== shownCam) { shownCam = drive.cam; camLabel(); } // (the toy track switches it to Follow and back)
   if (Math.abs(caveView.see - caveSee) > 0.001) { caveSee = caveView.see; lampAt = null; applyTime(timeNow); }
   tyreFx(dt);
@@ -550,4 +557,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };

@@ -37,6 +37,12 @@ export const TILES = [
   { ix: 17, cx: 24, cz: -72, name: 'Lava Island' },
   { ix: 18, cx: 48, cz: -72, name: 'Desert Canyon' },
   { ix: 19, cx: 72, cz: -72, name: 'Desert Canyon' },
+  // the Sky Fair: a column of four tiles down the whole east side (so the board stays one rectangle),
+  // a sea of cloud with floating islands, a raceway over them and a fair on the biggest
+  { ix: 20, cx: 96, cz: 0, name: 'Sky Fair' },
+  { ix: 21, cx: 96, cz: -24, name: 'Sky Fair' },
+  { ix: 22, cx: 96, cz: -48, name: 'Sky Fair' },
+  { ix: 23, cx: 96, cz: -72, name: 'Sky Fair' },
 ];
 // where the back rows start (Lantern Ridge and the rest of the old board are south of them)
 export const BACK_Z = -36;
@@ -346,12 +352,59 @@ function islandHeight(x, z, outside) {
   const ts = smooth(2.3 + w, Math.max(0.3, 0.55 + w * 0.5), db);
   return Math.max(h * (1 - ts) + (db < 0.55 ? outside : shore) * ts, backApron(x, z));
 }
+// --- The Sky Fair (the east column: tiles 20 to 23) ---------------------------------------------
+// The land stops at the column's west edge in a cliff of soil, and beyond it lies a soft sea of cloud
+// far below, with floating islands standing up out of it (their rocky sides vanish down into the
+// cloud). The raceway runs over the islands and bridges between them; the fair is on the biggest.
+export const SKY = { x0: 84, x1: 108, z0: -84, z1: 12, cloud: -1.55 };
+export const inSky = (x, z) => x > SKY.x0;
+// the islands: an ellipse each (rotated by a), with a flat top at y and a ragged outline
+export const SKY_ISLES = [
+  // the five the road runs over (A to C are named in the road below), from the harbor to the desert
+  { x: 91.8, z: 2.3, rx: 7.5, rz: 4.7, a: 0.78, y: 1.2 }, // A: the pier island, where the road comes in from the harbor
+  { x: 99.4, z: -10.5, rx: 3.5, rz: 3.7, a: 0.2, y: 2.0 }, // B: between the rope bridge and the glass bridge
+  { x: 97.2, z: -28.4, rx: 9.6, rz: 8.8, a: 0.1, y: 2.8 }, // the fair
+  { x: 90.6, z: -40.6, rx: 2.9, rz: 2.8, a: 0.3, y: 2.6 }, // C: a little one between the fair and the north island
+  { x: 96.4, z: -60.6, rx: 10.0, rz: 13.2, a: 0.04, y: 2.5 }, // the north island: the jump's landing, the banked loop, the trestle down to the desert
+  // little ones, off the road
+  { x: 102.3, z: 7.4, rx: 3.6, rz: 3.5, a: 0.4, y: 1.5 }, // the hidden trophy island, down a secret path off A
+  { x: 87.6, z: -14.6, rx: 2.6, rz: 2.2, a: -0.3, y: 4.4 },
+  { x: 105.2, z: -41.0, rx: 1.9, rz: 2.4, a: 0.2, y: 5.2 },
+  { x: 104.8, z: -80.2, rx: 2.0, rz: 2.2, a: 0, y: 4.6 },
+];
+// how far inside an island a point is (below 1: on it), and the island
+export function skyIsle(x, z) {
+  let best = 9, isle = null;
+  for (const k of SKY_ISLES) {
+    const dx = x - k.x, dz = z - k.z, c = Math.cos(k.a), s = Math.sin(k.a);
+    const u = (dx * c - dz * s) / k.rx, v = (dx * s + dz * c) / k.rz;
+    const th = Math.atan2(v, u);
+    const q = Math.hypot(u, v) * (1 + 0.07 * Math.sin(th * 5 + k.x) + 0.04 * Math.sin(th * 9 + k.z));
+    if (q < best) { best = q; isle = k; }
+  }
+  return { q: best, isle };
+}
+// the cloud sea's soft billows
+export const cloudTop = (x, z) => SKY.cloud + 0.22 * Math.sin(x * 0.7 + z * 0.3) * Math.cos(z * 0.6 - x * 0.2) + 0.12 * Math.sin(x * 1.5 - z * 1.1);
+function skyHeight(x, z, edge) {
+  const { q, isle } = skyIsle(x, z);
+  let h = cloudTop(x, z);
+  if (q < 1.12) {
+    // a flat top with gentle lumps (rising a little at the rim), then rocky sides straight down
+    const top = isle.y + 0.08 * Math.sin(x * 1.3 + z * 0.8) + 0.12 * smooth(0.7, 0.98, q);
+    h = Math.max(h, q < 1 ? top : top - (top - SKY.cloud + 0.8) * smooth(1.0, 1.12, q));
+  }
+  // (the land's own edge: its ground drops away in a cliff just inside the column)
+  const e = smooth(SKY.x0, SKY.x0 + 1.1, x);
+  return edge * (1 - e) + h * e;
+}
+
 // --- The desert canyon (the back-right corner: tiles 13, 14, 18 and 19) ---------------------------
 // Warm sand with soft dunes, big flat-topped mesas of red rock with stepped faces, and a deep
 // crack (the canyon gap) running from near the back edge down to a mouth where its floor comes
 // up to the sand: the rally road jumps it, and the bypass goes round its mouth.
 export const CANYON = { x0: 36, x1: 84, z0: -84, z1: -36 };
-export const inCanyon = (x, z) => x >= CANYON.x0 && z < CANYON.z1;
+export const inCanyon = (x, z) => x >= CANYON.x0 && x <= CANYON.x1 && z < CANYON.z1;
 export const MESAS = [
   { x: 78.6, z: -80.4, rx: 7.6, rz: 4.4, a: 0.12, h: 6.8 }, // the wall in the back-right corner
   { x: 83.6, z: -64.5, rx: 3.6, rz: 8.2, a: 0.0, h: 5.4 }, // along the east edge (and on past it, so there's no gap)
@@ -541,6 +594,7 @@ export function rawHeight(x, z, creek = true) {
   h = h * (1 - ts) + -1.75 * ts;
   // rocky headland for the lighthouse, poking out into the water
   h += headland.h * Math.exp(-((x - headland.x) ** 2 + (z - headland.z) ** 2) / (headland.r * headland.r));
+  if (x > SKY.x0) return skyHeight(x, z, x < SKY.x0 + 1.2 ? rawHeight(SKY.x0, z, creek) : SKY.cloud);
   { const ap = backApron(x, z); if (ap > h) h = ap; }
   if (inIsland(x, z)) return islandHeight(x, z, h);
   if (inCanyon(x, z)) return canyonHeight(x, z, h);
@@ -1027,6 +1081,118 @@ export const SHRINE = flatBeside(nearIx(drift, -25.6, -22.35), -1, 2.3, 2.1);
 const FLATS = [LOOKOUT, SHRINE];
 export const flatLocal = (f, x, z) => ({ u: (x - f.cx) * f.ux + (z - f.cz) * f.uz, v: (x - f.cx) * f.vx + (z - f.cz) * f.vz });
 export const inFlat = (f, x, z, m = 0) => { const { u, v } = flatLocal(f, x, z); return Math.abs(u) < f.hl - m && v > 0 && v < f.d1 - m; };
+// --- The Sky Fair's roads -----------------------------------------------------------------------
+// The sky road (two-way all along): where the raceway's jump straight turns north at its end, it
+// carries straight on east, out along a harbor pier over the cloud to island A, over a rope bridge
+// to B, a glass bridge to the fair (through its plaza), a glass bridge to C and a rope bridge to the
+// north island, round its banked loop and down a rickety trestle to the desert canyon's rally road.
+// The jump (one way): from the plaza straight north, up a boost ramp and over the gap past the
+// airship to the north island, where it joins the loop.
+// Over the cloud the road is a deck (a bridge: under it is only cloud); on the islands it lies on
+// their flat tops, fenced in (the fair's plaza is open).
+export const SKY_PLAZA = { x: 96.7, z: -27.6, r: 4.1 };
+export const SKY_SECRET = { x: 102.3, z: 7.4, r: 1.9 }; // (the trophy, with a little ring road round it to turn back on)
+const isleY = (k) => SKY_ISLES[k].y + 0.06;
+const ty0 = track[nearIx(track, 76.6, 8.5)].y;
+const SKY_PTS = [
+  [76.6, 8.45, ty0], [79.0, 8.28, ty0 + 0.05], [81.4, 8.1, ty0 + 0.2], [83.4, 7.9, ty0 + 0.4], // off the track's corner, onto the pier
+  [85.1, 7.7, 0.9], [86.9, 7.3, isleY(0)], [89.3, 6.1, isleY(0)], [91.8, 4.2, isleY(0)], [94.3, 1.6, isleY(0)], [96.0, -1.1, isleY(0)], [96.9, -3.2, isleY(0)], // A
+  [97.7, -5.3, 1.6], [98.5, -7.6, isleY(1)], [99.3, -10.2, isleY(1)], [99.6, -13.2, isleY(1)], // the rope bridge, B
+  [99.5, -16.6, 2.4], [99.0, -20.2, isleY(2)], [98.3, -23.6, isleY(2)], [96.9, -27.2, isleY(2)], [94.6, -29.9, isleY(2)], [92.2, -32.4, isleY(2)], // the glass bridge, the fair
+  [91.2, -35.4, 2.7], [90.7, -38.6, isleY(3)], [90.8, -41.4, isleY(3)], [91.2, -43.6, isleY(3)], // the glass bridge, C
+  [91.6, -46.4, 2.5], [92.1, -49.6, isleY(4)], [93.4, -52.6, isleY(4)], [96.2, -55.0, isleY(4)], [99.8, -56.6, isleY(4)], // the rope bridge, the north island
+  [102.0, -59.4, isleY(4)], [102.6, -63.8, isleY(4)], [101.0, -67.6, isleY(4)], [97.4, -69.6, isleY(4)], [93.4, -69.4, isleY(4)], [90.6, -67.0, isleY(4)], // the banked loop
+  [89.6, -63.4, isleY(4)], [89.4, -60.0, isleY(4)], [88.4, -57.4, isleY(4)], // down its west side
+  [86.6, -54.8, 2.0], [85.1, -52.2, 1.5], [83.5, -50.5, 1.05], // the trestle
+  [81.0, -50.1, 0.8], [78.3, -50.4, 0.7], [75.7, -51.1, 0.6], // to the rally road
+];
+export const SJUMP = { ox: 97.5, oz: -38.6, ux: 0, uz: -1, up0: -4.0, land: 8, down1: 13, h: 1.4, hl: 0.8, boost: 14, gapBoost: true, y: 0, yaw: Math.PI / 2, hw: 2.3 };
+const SKYJ_PTS = [[96.8, -28.4, isleY(2)], [97.3, -31.4, isleY(2)], [97.5, -34.6, isleY(2)], [97.5, -38.6, 3], [97.5, -42.6, 3], [97.5, -46.6, 3], [97.5, -51.6, isleY(4)], [98.3, -54.4, isleY(4)], [99.8, -56.6, isleY(4)]];
+// the secret path: through a gap in A's fence, over a little rope bridge to the hidden trophy island
+const SKYS_PTS = [[93.7, 2.0, isleY(0)], [95.3, 3.1, isleY(0)], [96.9, 4.2, isleY(0)], [98.2, 5.1, 1.4], [99.4, 5.9, 1.6], [100.3, 6.6, 1.6]];
+const SKYR_PTS = Array.from({ length: 12 }, (_, k) => { const a = (k / 12) * Math.PI * 2; return [SKY_SECRET.x + Math.cos(a) * SKY_SECRET.r, SKY_SECRET.z + Math.sin(a) * SKY_SECRET.r, 1.56]; });
+export const sky = makeRoad(SKY_PTS, { width: 3.1, name: 'sky' });
+export const skyJump = makeRoad(SKYJ_PTS, { width: 3.1, name: 'skyJump' });
+export const skySecret = makeRoad(SKYS_PTS, { width: 2.6, name: 'skySecret' });
+export const skyRing = makeRoad(SKYR_PTS, { closed: true, width: 2.2, name: 'skyRing' });
+export const SKY_ROAD = { runs: [], loop: [0, 0] };
+{
+  // which bits are over the cloud (decks), and the island's own height on the rest
+  const overAt = (p, d, q) => p.x > 83.6 && [0, 1, -1].some((s) => skyIsle(p.x + p.nx * s * d, p.z + p.nz * s * d).q > q);
+  const over = (p) => overAt(p, p.hw, 0.95);
+  const near = (p) => overAt(p, p.hw + 0.6, 0.97); // (a deck runs on a little where the car's corners would still reach past the rim)
+  for (const r of [sky, skyJump, skySecret, skyRing]) {
+    r.runs = [];
+    r.forEach((p) => { p.hw = r.width / 2; p.kap = 0; p.pin = false; p.sky = true; });
+    r.forEach((p) => { if (p.x > SKY.x0 + 0.05 && !over(p)) { const { isle } = skyIsle(p.x, p.z); p.y = isle.y + 0.06; } });
+    // (the decks: runs over the cloud, their height eased from one end to the other)
+    const deck = r.map(over);
+    if (r !== skyRing) for (let j = 1; j < r.length; j++) if (deck[j - 1] && !deck[j] && near(r[j])) deck[j] = 'x';
+    if (r !== skyRing) for (let j = r.length - 2; j >= 0; j--) if (deck[j + 1] && !deck[j] && near(r[j])) deck[j] = 'x';
+    let k = 0;
+    while (k < r.length) {
+      if (!deck[k]) { k++; continue; }
+      let e = k;
+      while (e < r.length && deck[e]) e++;
+      const a = r[Math.max(0, k - 1)], b = r[Math.min(r.length - 1, e)];
+      for (let j = k; j < e; j++) { const f = (j - k + 1) / (e - k + 1); r[j].y = a.y + (b.y - a.y) * smooth(0, 1, f); r[j].deck = 'deck'; r[j].dw = r[j].hw + 0.5; r[j].df = f; } // (dw: a little wider than it looks, so its sides are the fence, not a drop that snags)
+      r.runs.push([k, e]);
+      k = e;
+    }
+  }
+  // the decks along the sky road, in order: the pier, a rope bridge, a glass bridge, a glass bridge, a
+  // rope bridge and the trestle (a rope bridge sags in the middle; a glass one arches a little)
+  // (the secret path's is a little rope bridge)
+  SKY_ROAD.runs = sky.runs;
+  const kinds = ['pier', 'rope', 'glass', 'glass', 'rope', 'trestle'];
+  for (const [r, [k, e], n] of [...sky.runs.map((u, n) => [sky, u, n]), ...skySecret.runs.map((u) => [skySecret, u, 1])]) {
+    const kind = kinds[n] || 'pier';
+    for (let j = k; j < e; j++) {
+      const p = r[j];
+      p.deck = kind;
+      if (kind === 'rope') p.y -= 0.32 * Math.sin(Math.PI * p.df);
+      if (kind === 'glass') p.y += 0.22 * Math.sin(Math.PI * p.df);
+    }
+  }
+  // the banked loop round the north island: its outside edge rises (about 18 degrees at its steepest)
+  const N = sky.length, at = (i) => sky[Math.min(N - 1, Math.max(0, i))];
+  const i0 = nearIx(sky, 100.8, -57.6), i1 = nearIx(sky, 90.0, -65.4);
+  SKY_ROAD.loop = [i0, i1];
+  const TAN = Math.tan((18 * Math.PI) / 180);
+  sky.forEach((p, i) => {
+    if (i < i0 - 20 || i > i1 + 20) return;
+    const a = at(i - 10), b = at(i + 10), left = Math.sign(a.tx * b.tz - a.tz * b.tx);
+    const w = smooth(i0 - 20, i0 + 20, i) * smooth(i1 + 20, i1 - 20, i);
+    p.bk = -left * TAN * w;
+  });
+  // the jump, as the canyon's: a ramp up to the lip, the gap, a long landing ramp, with a boost strip
+  // up the ramp and over the gap (the samples in the gap follow the flight)
+  const J = SJUMP, sOf = (p) => (p.x - J.ox) * J.ux + (p.z - J.oz) * J.uz;
+  const base0 = isleY(2), base1 = isleY(4);
+  let lipY = 0, landY = 0;
+  skyJump.forEach((p) => {
+    const s = sOf(p);
+    if (s < J.up0 - 0.05 || s > J.down1 + 0.05) return;
+    delete p.df;
+    if (s <= 0) { p.y = base0 + J.h * (s - J.up0) / -J.up0; p.deck = 'ramp'; p.dw = 1.75; lipY = p.y; }
+    else if (s < J.land) { p.gap = true; delete p.deck; }
+    else {
+      p.y = base1 + J.hl * (J.down1 - s) / (J.down1 - J.land);
+      p.deck = 'ramp';
+      p.dw = 1.75 + 0.7 * smooth(J.land + 3, J.land + 0.8, s); // (the landing flares out a bit)
+      if (!landY) landY = p.y;
+    }
+  });
+  skyJump.forEach((p) => { if (p.gap) { const f = sOf(p) / J.land; p.y = lipY + (landY - lipY) * f + 2.4 * f * (1 - f); } });
+  J.y = lipY;
+  J.base = base0;
+  // (where a car that falls into the cloud is put back: on the run-up, before the ramp)
+  { const p = skyJump[nearIx(skyJump, 97.4, -31.4)]; J.back = { x: p.x, z: p.z, y: p.y, yaw: Math.atan2(-p.tz, p.tx) }; }
+  // (level with the raceway where it leaves it, and with the rally road where it meets it)
+  const yc = canyon[nearIx(canyon, sky[N - 1].x, sky[N - 1].z)].y;
+  for (let i = N - 40; i < N; i++) sky[i].y += (yc - sky[i].y) * smooth(N - 40, N - 1, i);
+}
+export const skyRoads = [sky, skyJump, skySecret, skyRing];
 export const roads = [road, track, exitLane, link, drift, summit, cave, desert, canyon, bypass, desertUp];
 
 // Road sample index at a fraction t (0..1) of the stretch of a road inside a tile
@@ -1039,7 +1205,7 @@ export function roadAt(tileIx, t, r = road) {
 // Distance from a point to the nearest road edge (as if every road were ROAD_W wide).
 // Road samples go in a coarse grid so lookups only check nearby cells.
 const CELL = 2;
-const grid = new Map(), tgrid = new Map(), dgrid = new Map(), cgrid = new Map();
+const grid = new Map(), tgrid = new Map(), dgrid = new Map(), cgrid = new Map(), sgrid = new Map();
 const key = (gx, gz) => gx * 100003 + gz;
 const put = (g, r, i) => {
   const p = r[i], k = key(Math.floor(p.x / CELL), Math.floor(p.z / CELL));
@@ -1051,6 +1217,14 @@ roads.forEach((r) => r.forEach((p, i) => {
   put(grid, r, i);
   if (p.deck) put(dgrid, r, i);
   else if (!p.gap) put(tgrid, r, i); // the ground under a bridge, a ramp or the jump's gap is just ground
+}));
+// The Sky Fair's roads shape the ground and have their decks like the rest, but they aren't in the
+// main lookup (which the other areas' scenery checks to keep off the roads), so nothing already
+// there moves; anything in their way is cleared off afterwards (sky.js). nearestRoadAll finds them.
+skyRoads.forEach((r) => r.forEach((p, i) => {
+  put(sgrid, r, i);
+  if (p.deck) put(dgrid, r, i);
+  else if (!p.gap) put(tgrid, r, i);
 }));
 const REACH = 3; // cells searched in each direction (6 units)
 export function nearestRoad(x, z, g = grid) {
@@ -1070,6 +1244,15 @@ export function nearestRoad(x, z, g = grid) {
   if (best === Infinity) best = 99; // far from every road
   return { d: Math.max(0, best), i: bi, p: bp, road: br };
 }
+
+// the nearest of every road, the Sky Fair's too
+export function nearestRoadAll(x, z) {
+  const a = nearestRoad(x, z);
+  if (x < 73) return a;
+  const b = nearestRoad(x, z, sgrid);
+  return b.d < a.d ? b : a;
+}
+export const nearestSkyRoad = (x, z) => nearestRoad(x, z, sgrid);
 
 // The cave road inside the range, if a spot is in it: its nearest sample, how far from the road's
 // middle, and whether it's on the floor (between the two mouths, not out past either one)
@@ -1108,6 +1291,7 @@ export function heightAt(x, z) {
     }
   }
   let t = smooth(ROAD_W / 2 + 0.3, ROAD_W / 2 + 2.4, d);
+  if (p.sky && x > SKY.x0 + 0.05) t = Math.max(t, smooth(0.93, 0.99, skyIsle(x, z).q)); // (the ground stops at an island's rim: past it is cloud, under the bridges too)
   if (r === cave && ((i >= CAVE.iE - 1 && i <= CAVE.iE) || (i >= CAVE.iH && i <= CAVE.iH + 1))) {
     // the cave's mouths: a sheer face of rock right at each one, not a notch running on into it
     const lon = (x - p.x) * p.tx + (z - p.z) * p.tz;
@@ -1124,6 +1308,7 @@ export function heightAt(x, z) {
     if (z > -37.6) t = Math.max(t, smooth(-37.4, -36.25, z)); // (and the tile in front isn't touched)
   }
   let h = surface(p, p.hw ?? r.width / 2, x, z) * (1 - t) + raw * t;
+  if (x > SKY.x0 - 0.6) { const dk = deckAt(x, z, 0.35); if (dk && dk.sky && h > dk.y - 0.12) h = dk.y - 0.12; } // (the island's rim never pokes up through a sky bridge)
   if (x < 0 && z < -15) for (const f of FLATS) {
     const { u, v } = flatLocal(f, x, z);
     if (v < -0.5 || v > f.d1 + 0.3 || Math.abs(u) > f.hl + 0.3) continue;
@@ -1191,8 +1376,18 @@ export function ridgeEdge(x, z) {
   return Math.max(0, d - (ROAD_W / 2 - 0.12));
 }
 
+// Drive mode in the Sky Fair: over the islands the road is fenced in (the fair's plaza is open, and
+// so is the air over the jump's gap); over the cloud the decks' sides are a drop the car can't drive
+// off anyway
+const inSkyJumpGap = (x, z) => { const s = (x - SJUMP.ox) * SJUMP.ux + (z - SJUMP.oz) * SJUMP.uz, t = -(x - SJUMP.ox) * SJUMP.uz + (z - SJUMP.oz) * SJUMP.ux; return s > -0.3 && s < SJUMP.land + 0.3 && Math.abs(t) < 2.6; };
+export function skyEdge(x, z) {
+  if (x < SKY.x0 + 0.05 || Math.hypot(x - SKY_PLAZA.x, z - SKY_PLAZA.z) < SKY_PLAZA.r || inSkyJumpGap(x, z)) return 0;
+  return Math.max(0, nearestSkyRoad(x, z).d - (ROAD_W / 2 - 0.12));
+}
+export const skyBlocks = (x, z) => skyEdge(x, z) > 0;
+
 // The raised bits of the track (the bridge and the jump's ramps): the deck under a point, if any
-export function deckAt(x, z) {
+export function deckAt(x, z, more = 0) {
   const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
   let best = Infinity, bp = null;
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
@@ -1204,7 +1399,7 @@ export function deckAt(x, z) {
   }
   if (!bp) return null;
   const lat = (x - bp.x) * bp.nx + (z - bp.z) * bp.nz, lon = (x - bp.x) * bp.tx + (z - bp.z) * bp.tz;
-  if (Math.abs(lat) > (bp.dw || track.width / 2) || Math.abs(lon) > 0.12) return null;
+  if (Math.abs(lat) > (bp.dw || track.width / 2) + more || Math.abs(lon) > 0.12) return null;
   return bp;
 }
 
@@ -1379,7 +1574,29 @@ function groundColor(x, y, z, c, f = 0, ny = 1) {
   const k = volcSpill(x, z);
   return k > 0 ? scorch(x, y, z, c, f, ny, k) : c;
 }
+const skyCols = {
+  cloud: new THREE.Color('#fbfaff'), lilac: new THREE.Color('#e9e4fa'), blush: new THREE.Color('#fbe6f0'), shade: new THREE.Color('#d9d6f0'),
+  grass: new THREE.Color('#9fdc78'), grassLight: new THREE.Color('#bdeb8c'), mint: new THREE.Color('#8fd6a0'),
+  rock: [new THREE.Color('#e3cfb6'), new THREE.Color('#d2b597'), new THREE.Color('#c59f86'), new THREE.Color('#ead9c4')],
+  strata: P.strata.map((h) => new THREE.Color(h)),
+};
+// The Sky Fair's ground: the cloud sea white with soft lilac and blush patches (shadowy in its
+// hollows), the islands' tops a fresh bright green, their sides bands of warm cream and peach rock;
+// and where the land ends at the column's edge, its cliff shows layers of soil
+function skyColor(x, y, z, c, f, ny) {
+  const C = skyCols, h = hash(f), pt = patch(x * 0.8, z * 0.8);
+  if (x < SKY.x0 + 1.3 && y > SKY.cloud + 0.5 && ny < 0.75) return c.copy(C.strata[Math.floor(y / 0.7 + 10) % C.strata.length]).offsetHSL(0, 0, (h - 0.5) * 0.04);
+  const { q } = skyIsle(x, z);
+  if (y < SKY.cloud + 0.45 && q > 1.0) {
+    c.copy(pt < 0.3 ? C.lilac : pt > 0.72 ? C.blush : C.cloud);
+    return y < cloudTop(x, z) - 0.12 ? c.lerp(C.shade, 0.5) : c.offsetHSL(0, 0, (h - 0.5) * 0.02);
+  }
+  if (ny < 0.6 || q > 1.0) return c.copy(C.rock[Math.floor(y / 0.55 + 20 + 0.4 * Math.sin(x * 0.5 + z * 0.4)) % 4]).offsetHSL(0, 0, (h - 0.5) * 0.04);
+  if (nearestRoad(x, z, tgrid).d < ROAD_W / 2 + 0.5) return c.copy(colors.shoulder);
+  return c.copy(pt < 0.3 ? C.mint : pt > 0.68 ? C.grassLight : C.grass).offsetHSL(0, 0, (h - 0.5) * 0.035);
+}
 function groundColor0(x, y, z, c, f = 0, ny = 1) {
+  if (x > SKY.x0) return skyColor(x, y, z, c, f, ny);
   if (inIsland(x, z)) return islandColor(x, y, z, c, f, ny);
   if (inCanyon(x, z)) return canyonColor(x, y, z, c, f, ny);
   if (z < BACK_Z - 0.6 && x < 12) {
@@ -1563,6 +1780,19 @@ function buildSkirt(tile) {
           if (ta > na + 0.001 || tb > nb + 0.001) quad(a, b, ta, na, tb, nb, strata[Math.round(lv / 0.8 + 1) % strata.length]);
           ta = na; tb = nb;
         }
+      }
+      if (tile.name === 'Sky Fair' && mx > SKY.x0 + 1) {
+        // the Sky Fair's side: layers of cloud, all the way down (soft white, lilac and blue)
+        const bands = [skyCols.cloud, skyCols.lilac, skyCols.cloud, skyCols.blush, skyCols.shade];
+        let y0a = ta, y0b = tb;
+        for (let k = 0; y0a > BASE_Y + 0.01 || y0b > BASE_Y + 0.01; k++) {
+          const wob = 0.12 * Math.sin(mx * 0.9 + mz * 0.7 + k * 2.1);
+          const na = Math.max(BASE_Y, Math.min(y0a, SKY.cloud - 0.15 - k * 0.42 + wob)), nb = Math.max(BASE_Y, Math.min(y0b, SKY.cloud - 0.15 - k * 0.42 + wob));
+          quad(a, b, y0a, na, y0b, nb, bands[k % bands.length]);
+          y0a = na; y0b = nb;
+          if (k > 12) break;
+        }
+        continue;
       }
       quad(a, b, ta, BASE_Y + 0.55, tb, BASE_Y + 0.55, cSoil);
       quad(a, b, BASE_Y + 0.55, BASE_Y, BASE_Y + 0.55, BASE_Y, cDark);

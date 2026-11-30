@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, desert, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, desert, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SKY, skyBlocks, skyEdge } from './terrain.js';
 import { mountainBlocks } from './mountain.js';
 
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
@@ -15,6 +15,7 @@ const MAX = 11, REVERSE = 4.5, ACCEL = 9, BRAKE = 18, DRAG = 2.2, STEER = 2.3, C
 const JUMPS = [
   { ox: JUMP.lip, oz: JUMP.z, ux: 1, uz: 0, up0: JUMP.up0 - JUMP.lip, land: JUMP.land - JUMP.lip, down1: JUMP.down1 - JUMP.lip, boost: JUMP.boost, get y() { return JUMP.y; }, get yaw() { return JUMP.yaw; } },
   CJUMP,
+  SJUMP,
 ];
 const jl = (j, x, z) => { const dx = x - j.ox, dz = z - j.oz; return [dx * j.ux + dz * j.uz, -dx * j.uz + dz * j.ux]; };
 
@@ -64,6 +65,7 @@ export function boardWorld(footprints) {
       if (mountainBlocks(x, z, CAR_R * 0.6)) return true;
       if (ridgeBlocks(x, z)) return true; // Lantern Ridge's rails and walls, and its forest
       if (canyonBlocks(x, z)) return true; // the desert canyon's mesas
+      if (skyBlocks(x, z)) return true; // the Sky Fair's fences
       for (const [tx, tz, tr] of footprints) {
         const dx = x - tx, dz = z - tz, r = tr * 0.8 + CAR_R * 0.7;
         if (dx * dx + dz * dz < r * r) return true;
@@ -77,10 +79,12 @@ export function boardWorld(footprints) {
       if (c) return c.d > c.p.hw + 0.5 && c.d >= (inCave(ox, oz)?.d ?? 0);
       if (!onLand(x, z) || ridgeBlocks(x, z, true) || canyonHard(x, z, ox, oz)) return true;
       const e = ridgeEdge(x, z);
-      return e > 0 && e >= ridgeEdge(ox, oz);
+      if (e > 0 && e >= ridgeEdge(ox, oz)) return true;
+      const k = skyEdge(x, z);
+      return k > 0 && k >= skyEdge(ox, oz);
     },
-    offRoad: (x, z) => !inCave(x, z) && nearestRoad(x, z).d > 1.3,
-    slippery: (x, z) => { if (inCanyon(x, z)) { const r = nearestRoad(x, z).road; return r === canyon || r === bypass; } if ((x > 12 && !inIsland(x, z)) || z > 6) return false; if (inCave(x, z)) return true; const r = nearestRoad(x, z).road; return r === drift || r === summit || r === cave || r === desert || r === desertUp; },
+    offRoad: (x, z) => !inCave(x, z) && nearestRoadAll(x, z).d > 1.3,
+    slippery: (x, z) => { if (x > SKY.x0 - 0.5 && nearestRoadAll(x, z).road.name?.startsWith('sky')) return true; if (inCanyon(x, z)) { const r = nearestRoad(x, z).road; return r === canyon || r === bypass; } if ((x > 12 && !inIsland(x, z)) || z > 6) return false; if (inCave(x, z)) return true; const r = nearestRoad(x, z).road; return r === drift || r === summit || r === cave || r === desert || r === desertUp; },
     // the desert canyon's sand and dirt: dust flies up off the tyres
     dusty: (x, z) => inCanyon(x, z) && x > 36.4,
     // the snow road is icy: the car slides wide of where it's pointing
@@ -94,10 +98,15 @@ export function boardWorld(footprints) {
     // the boost strips up the jumps' ramps (and over the canyon's gap, so the car isn't slowed to its
     // top speed in the air and always makes the landing)
     boost: (x, z) => { for (const j of JUMPS) { const [s, t] = jl(j, x, z); if (s > j.up0 - 1.5 && s < (j.gapBoost ? j.land : 0) && Math.abs(t) < 2 && ref > j.y - 2.5) return j.boost; } return 0; },
+    // the Sky Fair's cloud sea is bouncy: a car that falls into it springs back out, and is put back
+    // on the jump's run-up (the only place it can leave the road)
+    // (anywhere in the column well below the road: the cloud, or an island's rocky side)
+    cloud: (x, z) => x > SKY.x0 + 0.6 && heightAt(x, z) < nearestSkyRoad(x, z).p.y - 0.7,
+    rescue: () => SJUMP.back,
     nearest(x, z) {
       const c = inCave(x, z);
       if (c) return { x: c.p.x, z: c.p.z, y: c.p.y, yaw: Math.atan2(-c.p.tz, c.p.tx) };
-      let { p, road: r, i } = nearestRoad(x, z);
+      let { p, road: r, i } = nearestRoadAll(x, z);
       if (p.gap || p.deck === 'ramp') { while (i > 0 && (r[i].gap || r[i].deck)) i--; p = r[i]; } // (never back over a jump's gap: before its ramp)
       return { x: p.x, z: p.z, y: p.y, yaw: Math.atan2(-p.tz, p.tx) };
     },
@@ -107,7 +116,7 @@ export function boardWorld(footprints) {
 export function createDrive({ car, camera, controls, world: startWorld, track = null, trackFrom = null, trackTo = null }) {
   const keys = new Set();
   const touch = { left: false, right: false, gas: false, brake: false };
-  const state = { on: false, speed: 0, yaw: car.rotation.y, dir: car.rotation.y, ice: false, steer: 0, world: startWorld, rail: null, vy: 0, air: false, airTime: 0, maxAir: 0, hold: false, skid: 0, landings: 0, slip: 0, hits: 0 };
+  const state = { on: false, speed: 0, yaw: car.rotation.y, dir: car.rotation.y, ice: false, steer: 0, world: startWorld, rail: null, vy: 0, air: false, airTime: 0, maxAir: 0, hold: false, skid: 0, landings: 0, slip: 0, hits: 0, bounces: 0, rescue: 0 };
   const basis = new THREE.Matrix4();
   const fwd = new THREE.Vector3();
   const look = new THREE.Vector3();
@@ -178,6 +187,8 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       const d = w.ground(x + dx, z + dz) - here;
       // the one drop you may drive off: over the jump's lip, at speed
       if (d < -0.45 && state.speed > 5 && w.launch?.(car.position.x, car.position.z, x + dx, z + dz)) continue;
+      // (and over the edge into the Sky Fair's bouncy cloud: it falls, springs back and is put back)
+      if (d < -0.45 && w.cloud?.(x + dx, z + dz)) continue;
       if (Math.abs(d) > 0.45) return true;
     }
     return false;
@@ -189,12 +200,21 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   function fly(dt) {
     const { x, z } = car.position;
     const w = state.world;
+    // (after a bounce out of the Sky Fair's cloud, it's put back on the jump's run-up)
+    if (state.rescue > 0 && (state.rescue -= dt) <= 0) { putAt(w.rescue(x, z)); return; }
     const ground = w.ground(x, z);
     const was = car.position.y - 0.04;
     if (state.air) {
       state.vy -= GRAV * dt;
       const y = was + state.vy * dt;
       state.airTime += dt;
+      if (y <= ground && w.cloud?.(x, z)) {
+        // (into the cloud: it springs back up out of it, and is put back a moment later)
+        state.vy = 9;
+        if (!state.rescue) { state.rescue = 0.75; state.bounces++; state.speed *= 0.35; }
+        car.position.y = ground + 0.04;
+        return;
+      }
       if (y <= ground) {
         state.air = false;
         state.maxAir = Math.max(state.maxAir, state.airTime);
@@ -212,6 +232,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       car.rotation.y = state.yaw + state.slip;
       return;
     }
+    if (was - ground > 0.45 && w.cloud?.(x, z)) { state.air = true; state.airTime = 0; state.vy = Math.min(0, state.vy); return; }
     const vy = dt > 0 ? (ground - was) / dt : 0;
     const ballistic = was + state.vy * dt - 0.5 * GRAV * dt * dt;
     if (w.air?.(x, z) && state.vy > 1.2 && ballistic > ground + 0.015 && Math.abs(state.speed) > 5) {
@@ -251,8 +272,9 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     place();
   }
 
-  function reset() {
-    const p = state.world.nearest(car.position.x, car.position.z);
+  function reset() { putAt(state.world.nearest(car.position.x, car.position.z)); }
+  function putAt(p) {
+    state.rescue = 0;
     state.world.setRef?.(p.y ?? 0);
     car.position.set(p.x, p.y ?? 0, p.z);
     state.yaw = p.yaw;
@@ -277,6 +299,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     state.steer = 0;
     state.air = false;
     state.vy = 0;
+    state.rescue = 0;
     document.body.classList.toggle('driving', on);
     controls.enabled = !on || cam.mode === 'follow';
     cam.fresh = true;
@@ -500,5 +523,5 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     camera.position.add(delta);
   }
 
-  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { if (!state.on || state.rail) return 0; const d = state.yaw - state.dir; return state.slip + Math.atan2(Math.sin(d), Math.cos(d)); }, get ice() { return state.on && !state.rail && state.ice; }, get hits() { return state.hits; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { if (!state.on || state.rail) return 0; const d = state.yaw - state.dir; return state.slip + Math.atan2(Math.sin(d), Math.cos(d)); }, get ice() { return state.on && !state.rail && state.ice; }, get hits() { return state.hits; }, get bounces() { return state.bounces; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
 }

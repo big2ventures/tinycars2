@@ -81,6 +81,15 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - Fire barrels with flickering flames line the road and the bypass, so it's never too dark at dusk
 - Both roads meet before Lava Island's edge (a border of dark lava rocks; only the roads go through) and carry on as Lava Island's desert road (to the jungle) and the volcano climb (straight on up the volcano)
 
+**20 to 23. Sky Fair** (a column of four tiles down the whole east side, so the board stays one rectangle)
+- The land stops in a cliff of soil, and beyond it lies a soft sea of white, lilac and blush cloud far below, with floating islands standing up out of it (green tops, peach rock sides vanishing into billows of cloud). Waterfalls spill off a few of them into the cloud, cotton-candy trees grow on them, and two hot-air balloons bob on their tethers
+- The sky road runs over the islands, fenced with white posts and pink and mint rails, and it's two-way all along. From the raceway: where the jump straight turns north at its end, carry straight on east under the SKY FAIR arch, out along a harbor pier with round lanterns and a life ring, over island A, a sagging rope bridge, island B and a glass bridge, to the fair
+- The fair, on the biggest island: an arch strung with bulbs ("welcome, racers!", with confetti the first time you drive under it), an open plaza with a golden star where you can drive about, a carousel with ponies going up and down, a bandstand with a little band, a clock tower, two domed pavilions and bunches of balloons. Fireworks go up over it at dusk
+- From the plaza: straight on north up a striped boost ramp, over the gap past the airship and onto the north island (one way), or left over a glass bridge, a little island and a rope bridge (two-way)
+- The north island: a banked loop round a Ferris wheel, then down a rickety wooden trestle held up by bunches of balloons to the desert canyon's rally road (a signpost marks the way up)
+- The cloud sea is bouncy: a car that misses the jump springs back out of it and is put back on the run-up. The pink clouds under the jump wobble when they catch you
+- A secret: a flagstone path through a gap in island A's fence leads over a little rope bridge to the hidden trophy island
+
 **11 and 16. Back Country** (the rest of the two back rows)
 - Plain low-poly grass and rock with gentle hills and a few rock clusters, for now, so the board stays one clean rectangle
 
@@ -160,6 +169,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/drift.js` | The drift score on the drift road, the summit road and the snow road |
 | `src/lava.js` | Lava Island: the lava moat and rivers, crater pool, smoke and steam, the stone bridges, gate, lava lanterns, the summit plaza (podium, photo spot), the desert road's sign, and the ash, charred trees and cinders spilling over into the jungle and the desert |
 | `src/desert.js` | The Desert Canyon: the jump's ramps, rock arches and spires, cacti, tumbleweeds, the skull, the gas station, fire barrels, the CANYON RALLY banner, the rockfall and boulders |
+| `src/sky.js` | The Sky Fair: the cloud billows, the sky road's paving, its bridges (pier, rope, glass, trestle) and fences, the jump with its boost ramp, the airship and the bouncy clouds, the entry arches and signs, and the fair (carousel, Ferris wheel, bandstand, clock tower, pavilions, balloons, waterfalls, hot-air balloons, the hidden trophy, fireworks) |
 | `src/snow.js` | The Snowy Peaks tiles (chalet ledge, snowman and sled, frozen waterfall, snowy forest, snowfall) and the plain back-row tiles |
 | `src/cave.js` | The pirate smugglers' cave inside the range: its floor and rock walls, the lagoon and ship, treasure, camp, waterfall cave, plank bridge, the cave mouth and the monster head, and the see-through view |
 | `src/caveLife.js` | The cave's life: the chests that pop open, bats, glowing mushrooms, the ship's lookout, parrot and cannon, the octopus, crabs and treasure sparkles |
