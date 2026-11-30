@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { P } from './palette.js';
 import { glow } from './glow.js';
 import { TILES, HALF, ROAD_W, pond, nearestRoad, heightAt, beside, roadAt, road } from './terrain.js';
@@ -313,13 +314,17 @@ export function buildClouds() {
   spots.forEach(([x, y, z], idx) => {
     const c = new THREE.Group();
     const n = 3 + (idx % 2);
+    // (its puffs merged into one mesh: one draw instead of three or four, in the shadows too)
+    const puffs = [];
     for (let k = 0; k < n; k++) {
-      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7 + rand() * 0.5, 0), m);
-      puff.position.set(k * 0.85 - n * 0.4, rand() * 0.3, (rand() - 0.5) * 0.6);
-      puff.scale.y = 0.75;
-      puff.castShadow = true;
-      c.add(puff);
+      const g = new THREE.IcosahedronGeometry(0.7 + rand() * 0.5, 0);
+      g.scale(1, 0.75, 1);
+      g.translate(k * 0.85 - n * 0.4, rand() * 0.3, (rand() - 0.5) * 0.6);
+      puffs.push(g);
     }
+    const cloud = new THREE.Mesh(mergeGeometries(puffs, false), m);
+    cloud.castShadow = true;
+    c.add(cloud);
     c.position.set(x, y, z);
     c.userData.base = c.position.clone();
     c.userData.phase = idx * 1.7;

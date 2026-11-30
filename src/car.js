@@ -22,6 +22,7 @@ function prism(points, depth, bevel, material) {
 
 export function makeCar({ body = P.car, lights } = {}) {
   const car = new THREE.Group();
+  car.userData.drives = true; // (its shadow is redrawn every frame: see shadowCache.js)
   const bodyMat = mat(body, { roughness: 0.45 });
   const trimMat = mat(P.carTrim, { roughness: 0.8 });
 

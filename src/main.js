@@ -22,6 +22,7 @@ import { buildToyTrack } from './toytrack.js';
 import { buildRoom } from './room.js';
 import { createDrive, boardWorld } from './drive.js';
 import { P } from './palette.js';
+import { createShadowCache } from './shadowCache.js';
 import { bakeStatic } from './bake.js';
 import { createFx } from './fx.js';
 import { createRace } from './race.js';
@@ -476,8 +477,12 @@ function lightRoom(on) {
 // --- Loop ---------------------------------------------------------------------
 const clock = new THREE.Clock();
 const water = scene.getObjectByName('water');
+// the sun's shadows: the still things are drawn once and kept, only the moving ones every frame
+const shadowCache = createShadowCache(renderer, scene, camera, sun);
 function render() {
+  shadowCache.update();
   composer.render();
+  shadowCache.after();
 }
 let now = 0, paused = false;
 // one step of everything that moves (the frame loop calls it; tests can step it by hand)
@@ -538,4 +543,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
