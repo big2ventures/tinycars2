@@ -153,8 +153,9 @@ const room = buildRoom(toyTrack, { board, onHint: (text) => showToast(text, 3200
 desk.group.add(room.group);
 toyTrack.glance = room.glance; // the camera catches the glowing bed during the drop
 const drive = createDrive({ car, camera, controls, world: board, track: toyTrack, trackFrom: desk.world, trackTo: room.world });
-// inside the range's pirate cave the camera drops into the tunnel behind the car
-const caveView = createCaveView({ car, camera, drive, mouths: caveCtx.mouths, solids: caveCtx.solids, ceilAt: caveCtx.ceilAt });
+// inside the range's pirate cave the mountain turns see-through
+caveCtx.life.onFind = (n, of) => showToast(n < of ? `🏴‍☠️ Treasure! ${n} of ${of} chests found` : `🏴‍☠️ Arr! All ${of} treasure chests found!`, 2600);
+const caveView = createCaveView({ car, camera, drive, hide: [...snowPeaks.range, ...jungle.range], mouths: caveCtx.mouths, solids: caveCtx.solids });
 
 // the desk's 3D printer prints the car at the start of every test drive
 const printer = makePrinter();
@@ -202,11 +203,12 @@ let lastDim = 0;
 function applyTime(t) {
   const a = presets.day, b = presets.dusk;
   for (const k of Object.keys(tmp)) tmp[k].lerpColors(a[k], b[k], t);
-  // in the pirate cave the lights go down: the sky and the far-off board fade into the dark
+  // in the pirate cave the lights go down (the mountain turns see-through, and it's dark in there):
+  // the sky and the far-off board fade into the dark
   const cd = caveSee;
   if (cd > 0) { tmp.top.lerp(caveDark, cd); tmp.bottom.lerp(caveDark, cd); tmp.fog.lerp(caveDark, cd); }
-  scene.fog.near = lerp(140, 22, cd);
-  scene.fog.far = lerp(390, 58, cd);
+  scene.fog.near = lerp(140, 26, cd);
+  scene.fog.far = lerp(390, 66, cd);
   paintSky(tmp.top, tmp.bottom);
   scene.fog.color.copy(tmp.fog);
   hemi.color.copy(tmp.hemiSky);
@@ -244,9 +246,10 @@ function applyTime(t) {
     hemi.color.lerp(underBlue, 0.5 * d);
     hemi.groundColor.lerp(underNavy, 0.6 * d);
   }
-  // ...and inside it, only the torches, the lanterns and the car's own headlights light the way
+  // ...and inside it, only the torches, the lanterns, the glowing crystals and the car's own
+  // headlights light the way
   if (cd > 0) {
-    hemi.intensity *= 1 - 0.4 * cd;
+    hemi.intensity *= 1 - 0.45 * cd;
     sun.intensity *= 1 - 0.85 * cd;
     hemi.color.lerp(caveWarm, 0.55 * cd);
     hemi.groundColor.lerp(caveWarm, 0.35 * cd);
@@ -284,7 +287,7 @@ window.addEventListener('keydown', (e) => {
 });
 // while driving: switch between the follow camera, a chase camera and one from the side (V)
 const camBtn = document.getElementById('cam-toggle');
-const camNames = { follow: 'Follow', chase: 'Chase', side: 'Side', tunnel: 'Cave' };
+const camNames = { follow: 'Follow', chase: 'Chase', side: 'Side' };
 const camLabel = () => { camBtn.querySelector('.mode').textContent = camNames[drive.cam]; };
 let shownCam = drive.cam;
 const nextCam = () => { if (drive.on && !intro.playing) { drive.cycleCam(); camLabel(); } };
@@ -499,6 +502,7 @@ function simulate(dt) {
   race.tick(dt, t);
   driftScore.tick(dt);
   caveView.tick(dt);
+  caveCtx.life.tick(dt, car.position, drive.on && drive.world === board, t);
   if (drive.cam !== shownCam) { shownCam = drive.cam; camLabel(); } // (the toy track switches it to Follow and back)
   if (Math.abs(caveView.see - caveSee) > 0.001) { caveSee = caveView.see; lampAt = null; applyTime(timeNow); }
   tyreFx(dt);
@@ -534,4 +538,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, frameOnce: render, step: simulate, pause: (p) => (paused = p) };

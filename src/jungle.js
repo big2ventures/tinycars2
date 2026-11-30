@@ -12,7 +12,8 @@ import { streamDist } from './terrain.js';
 // cave road comes out of the monster head's mouth, and from where the two meet, one jungle road runs
 // on over a rope bridge across a little gorge to the edge of the next tile (Lava Island, later).
 // Big leaves, palms, trees hung with vines and the mossy ruins of an old temple along the way.
-// The trees on the range's tail are here too, merged into a group of their own.
+// The trees on the range's tail are here too, in a group of their own that's hidden while the car
+// is in the cave (so the mountain can turn see-through).
 
 const trunkM = mat(P.palmTrunk), trunkDark = mat(P.dirtDark);
 const palmM = P.palm.map((c) => mat(c, { side: THREE.DoubleSide }));
@@ -376,7 +377,7 @@ const near = (x, z, list) => list.some(([px, pz, r]) => Math.hypot(x - px, z - p
 export function buildJungle() {
   const ctx = makeContext(613);
   const { rand } = ctx;
-  // (the range's tail and its foot: merged into meshes of their own)
+  // the range's tail and its foot are hidden in the cave (they stand on see-through ground)
   const tail = new THREE.Group();
   ctx.group.add(tail);
   const onRange = (x, z) => z < -60 || x < -12;
@@ -520,5 +521,6 @@ export function buildJungle() {
   // fire poles along the jungle road, so it glows at dusk (last, so nothing else moves)
   firePoles(ctx);
   ctx.taken = ctx.taken.filter(([x, z, r]) => nearestRoad(x, z).d > 1.08 + r * 0.8 + 0.525);
+  ctx.range = [tail];
   return ctx;
 }

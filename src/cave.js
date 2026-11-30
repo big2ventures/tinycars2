@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { cave, CAVE, caveNear, heightAt } from './terrain.js';
+import { cave, CAVE, caveNear, heightAt, SEE, seeMats } from './terrain.js';
 import { mat, shadowy, makeContext } from './props.js';
 import { mergeGroup } from './bake.js';
 import { woodSign, canvasMat } from './ridge.js';
+import { buildCaveLife } from './caveLife.js';
 
 // The pirate smugglers' cave inside the snowy range. The cave road goes in at a rocky mouth at
 // the snowy mountain's north-east foot, runs the whole length of the range and comes out of the
@@ -12,9 +13,8 @@ import { woodSign, canvasMat } from './ridge.js';
 // bridge over an inlet, a grotto of treasure, the smugglers' camp with hammocks, and a waterfall
 // cave with glowing crystals. Cute and adventurous rather than scary.
 //
-// The cave is under the range's ground, closed in by rock walls and a rock ceiling, so it's hidden
-// until you drive in: then the camera drops into the tunnel behind the car (createCaveView, run
-// every frame from main.js).
+// The cave is under the range's ground, so it's hidden until you drive in: then the range turns
+// see-through (createCaveView, run every frame from main.js) and you can look down into it.
 
 const { iE, iH } = CAVE;
 const at = (i) => cave[Math.min(cave.length - 1, Math.max(0, i))];
@@ -32,7 +32,6 @@ const BLOBS = [
 ];
 const inBlob = (b, x, z, m = 0) => (b.box ? x > b.box[0] - m && x < b.box[1] + m && z > b.box[2] - m && z < b.box[3] + m : ((x - b.x) / (b.rx + m)) ** 2 + ((z - b.z) / (b.rz + m)) ** 2 < 1);
 const WATER_Y = 0.32, BED_Y = -0.55;
-const smooth01 = (t) => { const k = Math.min(1, Math.max(0, t)); return k * k * (3 - 2 * k); };
 const wet = (x, z) => BLOBS.some((b) => b.water && inBlob(b, x, z));
 // the cave's floor plan: the road with a strip either side, and the caverns
 function inCave(x, z) {
@@ -46,9 +45,6 @@ const floorAt = (x, z, c) => (wet(x, z) ? BED_Y : (c ? c.p.y : 1.0) - 0.03);
 // (no boulders just inside either mouth, where they'd stick out through the doorway)
 const nearDoor = (x, z) => [[cave[iE], 1], [cave[iH], -1]].some(([m, s]) =>
   Math.abs((x - m.x) * m.nx + (z - m.z) * m.nz) < 4 && s * ((x - m.x) * m.tx + (z - m.z) * m.tz) < 1.4);
-
-const inDoor = (x, z) => [[cave[iE], 1], [cave[iH], -1]].some(([m, s]) =>
-  Math.abs((x - m.x) * m.nx + (z - m.z) * m.nz) < 2.6 && s * ((x - m.x) * m.tx + (z - m.z) * m.tz) < 0.6);
 
 // --- the floor, its rocky walls and the water ------------------------------------------------
 function floorAndWalls(ctx) {
@@ -78,46 +74,13 @@ function floorAndWalls(ctx) {
       if (n.y < q.y - 0.2) quad([a[0], q.y, a[1]], [b[0], q.y, b[1]], [b[0], n.y, b[1]], [a[0], n.y, a[1]], cBank);
     }
   }
-  // the rock ceiling over it all, and walls of rock round its edges up to the ceiling, so from the
-  // tunnel camera it's a cave all round (a low vault over the road, higher over the caverns, and
-  // always inside the mountain: from outside you never see it)
-  const blobLift = (x, z) => Math.max(0, ...BLOBS.filter((b) => !b.box).map((b) => 1 - smooth01((((x - b.x) / (b.rx + 1.2)) ** 2 + ((z - b.z) / (b.rz + 1.2)) ** 2 - 0.35) / 0.65)));
-  const corners = new Map();
-  const ceilAt = (x, z) => {
-    const k = Math.round(x / S * 2) + ',' + Math.round(z / S * 2);
-    if (corners.has(k)) return corners.get(k);
-    const c = caveNear(x, z), road = c ? c.p.y : 1.0;
-    const want = road + 3.0 + 1.6 * blobLift(x, z) + 0.3 * Math.sin(x * 1.7 + z * 0.9) * Math.cos(z * 1.3 - x * 0.4);
-    const y = Math.max(road + 2.3, Math.min(heightAt(x, z) - 0.35, want));
-    corners.set(k, y);
-    return y;
-  };
-  const cpos = [], ccol = [];
-  const cquad = (a, b, c, d, color) => { cpos.push(...a, ...b, ...c, ...a, ...c, ...d); for (let j = 0; j < 6; j++) ccol.push(color.r, color.g, color.b); };
-  const cRoof = [new THREE.Color(P.caveRock[0]), new THREE.Color(P.caveRock[1]), new THREE.Color(P.caveRock[2])].map((c) => c.multiplyScalar(0.72));
-  const cWall = cRoof.map((c) => c.clone().multiplyScalar(0.9));
-  for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
-    const q = get(i, k);
-    if (!q) continue;
-    const x0 = q.x - S / 2, x1 = q.x + S / 2, z0 = q.z - S / 2, z1 = q.z + S / 2;
-    cquad([x0, ceilAt(x0, z0), z0], [x1, ceilAt(x1, z0), z0], [x1, ceilAt(x1, z1), z1], [x0, ceilAt(x0, z1), z1], cRoof[(i * 7 + k * 3) % 3]);
-  }
-  for (const [q, di, dk] of edges) {
-    if (inDoor(q.x + di * S / 2, q.z + dk * S / 2)) continue; // (open where the doorways are)
-    const x0 = q.x - S / 2, x1 = q.x + S / 2, z0 = q.z - S / 2, z1 = q.z + S / 2;
-    const [a, b] = di === 1 ? [[x1, z0], [x1, z1]] : di === -1 ? [[x0, z1], [x0, z0]] : dk === 1 ? [[x1, z1], [x0, z1]] : [[x0, z0], [x1, z0]];
-    const lo = q.y - 0.05;
-    cquad([a[0], lo, a[1]], [b[0], lo, b[1]], [b[0], ceilAt(b[0], b[1]), b[1]], [a[0], ceilAt(a[0], a[1]), a[1]], cWall[Math.floor(Math.abs(Math.sin(q.x * 3.7 + q.z * 5.3)) * 3)]);
-  }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos.concat(cpos), 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col.concat(ccol), 3));
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.computeVertexNormals();
   const floor = new THREE.Mesh(g, mat(0xffffff, { vertexColors: true, side: THREE.DoubleSide }));
   floor.receiveShadow = true;
-  floor.castShadow = true; // (the ceiling keeps the sun out: it's dark in there, lit by its torches)
   ctx.group.add(floor);
-  ctx.ceilAt = ceilAt;
 
   // boulders all round the edge, as high as there's room for under the ground above
   const rocks = P.caveRock.map((c) => mat(c));
@@ -127,7 +90,7 @@ function floorAndWalls(ctx) {
     const x = q.x + di * 0.35, z = q.z + dk * 0.35;
     if (placed.some(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 < 0.62)) continue;
     placed.push([x, z]);
-    const r = 0.55 + rand() * 0.35, room = ceilAt(x, z) - 0.15 - q.y; // (up to the ceiling)
+    const r = 0.55 + rand() * 0.35, room = heightAt(x, z) - 0.35 - q.y;
     if (room < 0.5 || nearDoor(x, z)) continue;
     const top = Math.min(room, 1.6 + rand() * 1.1);
     const b = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rocks[Math.floor(rand() * rocks.length)]);
@@ -181,6 +144,7 @@ function torches(ctx) {
     if (BLOBS.some((b) => inBlob(b, x, z, 0.6))) continue;
     if (heightAt(x, z) - p.y < 2.4) continue;
     ctx.place(torch(), { x, z, y: p.y - 0.05 });
+    (ctx.torchSpots ||= []).push([x, z]);
   }
 }
 
@@ -707,7 +671,6 @@ export function buildCave() {
   sh.position.set(B.lagoon.x - 0.6, WATER_Y - 0.35, B.lagoon.z - 0.2);
   sh.rotation.y = Math.PI + 0.12;
   ctx.group.add(sh);
-  mergeGroup(sh, 'pirate-ship'); // (it bobs, so it's kept out of the static batch: one mesh per colour)
   ctx.ticks.push((t) => { sh.rotation.z = Math.sin(t * 0.9) * 0.025; sh.position.y = WATER_Y - 0.35 + Math.sin(t * 1.3) * 0.03; });
   jetty(ctx, [-21.9, -56.4], [-25.0, -56.1]);
   stash(ctx, -22.6, -53.6, 0.97, 5);
@@ -716,57 +679,49 @@ export function buildCave() {
   falls(ctx, B.falls);
   stash(ctx, -15.5, -79.4, 0.97, 3);
   stash(ctx, -3.6, -80.0, 0.97, 3);
+  // the cave's life: chests that pop open, bats, glowing mushrooms, the lookout and the parrot on
+  // the ship, its cannon, an octopus, crabs and sparkles (caveLife.js)
+  ctx.life = buildCaveLife(ctx, { B, ship: sh, shipL: 5.2, wet, WATER_Y, torchSpots: ctx.torchSpots || [] });
+  mergeGroup(sh, 'pirate-ship'); // (it bobs, so it's kept out of the static batch: one mesh per colour)
   ctx.mouths = [caveMouth(ctx), monsterHead(ctx)];
   // (each mouth's dark doorway stays a mesh of its own, so it can be hidden; the rest of the arch
   // and the head are merged, and kept out of the static batch so they can be hidden too)
-  ctx.mouths.forEach((m, k) => { m.name = 'cave-mouth-' + k; m.visible = false; }); // (the doorways are open now: see terrain.js)
+  ctx.mouths.forEach((m, k) => (m.name = 'cave-mouth-' + k));
   ctx.solids.forEach((g, k) => mergeGroup(g, 'cave-solid-' + k));
   return ctx;
 }
 
-// In the cave the camera drops in low behind the car and follows it along the tunnel under the rock
-// ceiling (drive mode's 'tunnel' camera, rigged here), then hands back to whichever camera you had
-// once you're out. The cave's lit only by its torches and lanterns and the car's headlights
-// (main.js dims the rest by `dark`). The arch and the monster head hide while the camera's inside
-// them, and the mouths' dark doorways while the tunnel camera's on.
-export function createCaveView({ car, drive, camera, mouths = [], solids = [], ceilAt }) {
+// While the car is in the cave, the range turns see-through (its ground fades to a ghost, the
+// things on it are hidden) so you can see down into the cave, and back when it comes out.
+// (It also does while the camera, following the car through a mouth, is still inside the rock.)
+// The rock arch and the monster head are hidden while the camera is inside them.
+export function createCaveView({ car, camera, drive, hide = [], mouths = [], solids = [] }) {
   const boxes = solids.map((g) => { g.updateMatrixWorld(true); return { g, box: new THREE.Box3().setFromObject(g).expandByScalar(0.4) }; });
   // (along the road at each mouth: + is into the cave at the way in, + is out at the head)
   const m0 = cave[iE], m1 = cave[iH];
   const lon = (m, x, z) => (x - m.x) * m.tx + (z - m.z) * m.tz;
   const lat = (m, x, z) => Math.abs((x - m.x) * m.nx + (z - m.z) * m.nz);
-  const inTunnel = (x, z) => !!drive.world.inCave?.(x, z) ||
-    (lat(m0, x, z) < 4.5 && lon(m0, x, z) > -3.5 && lon(m0, x, z) < 1) || (lat(m1, x, z) < 4.5 && lon(m1, x, z) > -1 && lon(m1, x, z) < 5.5);
-  let dark = 0, ci = iE, dir = 1;
-  const clampI = (i) => Math.max(0, Math.min(cave.length - 1, i));
-  drive.tunnelRig = (want, look) => {
-    const { x, z, y } = car.position;
-    // (which sample of the cave road the car's at: searched near the last one)
-    let best = Infinity, bi = ci;
-    const scan = (a, b) => { for (let k = a; k < b; k++) { const q = cave[k], d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < best) { best = d; bi = k; } } };
-    scan(Math.max(0, ci - 60), Math.min(cave.length, ci + 60));
-    if (best > 16) scan(0, cave.length);
-    ci = bi;
-    const p = cave[ci];
-    // behind the car is back along the road the way it's facing
-    const fx = Math.cos(car.rotation.y), fz = -Math.sin(car.rotation.y), along = fx * p.tx + fz * p.tz;
-    if (along > 0.35) dir = 1; else if (along < -0.35) dir = -1;
-    const back = cave[clampI(ci - dir * 44)], ahead = cave[clampI(ci + dir * 22)];
-    want.set(back.x + (x - p.x) * 0.6, 0, back.z + (z - p.z) * 0.6);
-    want.y = Math.min(Math.max(y, back.y) + 1.75, ceilAt(want.x, want.z) - 0.45);
-    look.set((x + ahead.x) / 2, y + 0.55, (z + ahead.z) / 2);
+  // just outside a mouth (it fades as you drive in, and stays faded until the camera's out too)
+  const atMouth = (x, z, c) =>
+    (lat(m0, x, z) < 5 && lon(m0, x, z) > -5 && lon(m0, x, z) < 1) || (lat(m1, x, z) < 4 && lon(m1, x, z) > -1 && (lon(m1, x, z) < 2.5 || (lon(m1, x, z) < 9 && lon(m1, c.x, c.z) < 0.6)));
+  let see = 0;
+  const apply = () => {
+    SEE.value = see;
+    for (const m of seeMats) m.depthWrite = see < 0.02;
+    for (const g of hide) g.visible = see < 0.35;
+    for (const m of mouths) m.visible = see < 0.2;
   };
+  apply();
   return {
     tick(dt) {
       const { x, z } = car.position, c = camera.position;
-      const inside = drive.on && !drive.onTrack && inTunnel(x, z);
-      if (inside && drive.cam !== 'tunnel') drive.pushCam('tunnel');
-      else if (!inside && drive.cam === 'tunnel') drive.popCam();
-      const tunnel = drive.cam === 'tunnel';
-      void mouths;
-      for (const b of boxes) b.g.visible = !(drive.on && b.box.containsPoint(c));
-      dark = tunnel ? Math.min(1, dark + dt * 2.2) : Math.max(0, dark - dt * 2.2);
+      const inside = drive.on && (!!drive.world.inCave?.(x, z) || atMouth(x, z, c) || (Math.hypot(x - m0.x, z - m0.z) < 7 && c.y < heightAt(c.x, c.z) + 0.3));
+      for (const b of boxes) b.g.visible = see < 0.5 && !(drive.on && b.box.containsPoint(c));
+      const goal = inside ? 1 : 0;
+      if (goal === see) return;
+      see = goal > see ? Math.min(1, see + dt * 3.5) : Math.max(0, see - dt * 3.5);
+      apply();
     },
-    get see() { return dark; },
+    get see() { return see; },
   };
 }

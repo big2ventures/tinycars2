@@ -126,8 +126,6 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       // low enough to stay under the tunnel's ceiling, high enough to see over the car
       want3.copy(p).addScaledVector(f, -7); want3.y += 2.9;
       look.copy(p).addScaledVector(f, 3.5); look.y += 0.9;
-    } else if (cam.mode === 'tunnel') {
-      cam.tunnel(want3, look);
     } else {
       // stay on the side facing the room (towards +z), where nothing is in the way
       right.set(-f.z, 0, f.x);
@@ -136,41 +134,32 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       look.copy(p).addScaledVector(f, 1); look.y += 0.6;
     }
     if (cam.fresh) { cam.pos.copy(camera.position); cam.look.copy(controls.target); cam.fresh = false; }
-    const quick = cam.mode === 'tunnel' ? 1.8 : 1; // (tighter in the tunnel, so it keeps off the walls)
-    cam.pos.lerp(want3, Math.min(1, dt * 5 * quick)); cam.look.lerp(look, Math.min(1, dt * 6 * quick));
+    cam.pos.lerp(want3, Math.min(1, dt * 5)); cam.look.lerp(look, Math.min(1, dt * 6));
     camera.position.copy(cam.pos);
     camera.lookAt(cam.look);
     controls.target.copy(cam.look);
   }
-  // Some places switch the camera for you, and switch it back after: the toy track rides in Follow
-  // (it frames the drop, the loop and the spiral best), and the pirate cave uses a low tunnel
-  // camera (main.js gives it its rig). Whichever camera you had comes back afterwards.
-  const easeOff = new THREE.Vector3();
-  function setMode(m, off = null) {
+  // On the toy track the camera always switches to Follow (it frames the drop, the loop and the
+  // spiral best), and goes back to whichever camera you had once the car is off the landing ramp
+  function toFollow() {
+    cam.before = cam.mode;
+    if (cam.mode === 'follow') return;
+    cam.mode = 'follow';
+    cam.fresh = true;
+    controls.enabled = true;
+    controls.target.copy(car.position);
+    controls.target.y += 0.6;
+  }
+  function camBack() {
+    const m = cam.before;
+    cam.before = null;
+    if (!m || m === cam.mode) return;
     cam.mode = m;
     cam.fresh = true;
     controls.enabled = m === 'follow';
-    if (m === 'follow') {
-      const from = camera.position.clone();
-      controls.target.copy(car.position);
-      controls.target.y += 0.6;
-      // (back out to the follow camera's old distance and angle, smoothly)
-      cam.ease = off ? { from: from.sub(controls.target), to: off.clone(), t: 0 } : null;
-    }
+    if (m === 'follow') { controls.target.copy(car.position); controls.target.y += 0.6; }
   }
-  function pushCam(m) {
-    cam.before = cam.mode;
-    cam.beforeOff = cam.mode === 'follow' ? camera.position.clone().sub(controls.target) : null;
-    if (cam.mode !== m) setMode(m);
-  }
-  function popCam() {
-    const m = cam.before;
-    cam.before = null;
-    if (m && m !== cam.mode) setMode(m, cam.beforeOff);
-  }
-  const toFollow = () => pushCam('follow'), camBack = () => popCam();
   function cycleCam() {
-    if (cam.mode === 'tunnel') return; // (in the cave it stays on the tunnel camera)
     cam.mode = CAMS[(CAMS.indexOf(cam.mode) + 1) % CAMS.length];
     cam.fresh = true;
     controls.enabled = cam.mode === 'follow';
@@ -279,7 +268,6 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   function setOn(on, { world, keepCamera = false } = {}) {
     if (world) state.world = world;
     if (state.rail) { state.rail = null; car.rotation.set(0, state.yaw, 0); camBack(); }
-    if (!on && cam.mode === 'tunnel') popCam();
     state.on = on;
     state.hold = false;
     state.yaw = car.rotation.y - state.slip;
@@ -510,14 +498,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     const delta = look.sub(controls.target).multiplyScalar(Math.min(1, dt * 5));
     controls.target.add(delta);
     camera.position.add(delta);
-    if (cam.ease) {
-      const e = cam.ease;
-      e.t = Math.min(1, e.t + dt / 0.9);
-      const k = e.t * e.t * (3 - 2 * e.t);
-      camera.position.copy(controls.target).add(easeOff.lerpVectors(e.from, e.to, k));
-      if (e.t >= 1) cam.ease = null;
-    }
   }
 
-  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { if (!state.on || state.rail) return 0; const d = state.yaw - state.dir; return state.slip + Math.atan2(Math.sin(d), Math.cos(d)); }, get ice() { return state.on && !state.rail && state.ice; }, get hits() { return state.hits; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam, pushCam, popCam, set tunnelRig(f) { cam.tunnel = f; } };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { if (!state.on || state.rail) return 0; const d = state.yaw - state.dir; return state.slip + Math.atan2(Math.sin(d), Math.cos(d)); }, get ice() { return state.on && !state.rail && state.ice; }, get hits() { return state.hits; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
 }
