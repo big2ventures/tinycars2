@@ -1652,8 +1652,57 @@ function scorch(x, y, z, c, f, ny, k) {
   c.lerp(t, kk > 0.42 ? 1 : smooth(0.04, 0.42, kk) * 0.9);
   return c.offsetHSL(0, 0, (hash(f + 25) - 0.5) * 0.03);
 }
+// The seams between areas: wherever two different areas' tiles meet (not the Sky Fair's cliff), the
+// ground's colours are looked up a little to one side or the other, by a soft wobbly amount that dies
+// away a few metres from the line, so one area's colours reach into the next in patches and tongues
+// instead of stopping at a straight line (never on or right beside a road)
+// (Lava Island's shores and the raceway's sandy edge into the desert are blended already)
+const BLENDED = (a, b) => a === 'Lava Island' || b === 'Lava Island' || (a === 'Hilltop Raceway' && b === 'Desert Canyon') || (b === 'Hilltop Raceway' && a === 'Desert Canyon');
+export const SEAMS = (() => {
+  const out = [];
+  for (const t of TILES) for (const [dx, dz] of [[1, 0], [0, -1]]) {
+    const n = tileAt(t.cx + dx * SIZE, t.cz + dz * SIZE);
+    if (!n || n.name === t.name || n.name === 'Sky Fair' || t.name === 'Sky Fair' || BLENDED(t.name, n.name)) continue;
+    // (as a line from (x0, z0) to (x1, z1), with the way across it, and the areas either side)
+    if (dx) out.push({ x0: t.cx + HALF, z0: t.cz - HALF, x1: t.cx + HALF, z1: t.cz + HALF, nx: 1, nz: 0, a: t.name, b: n.name });
+    else out.push({ x0: t.cx - HALF, z0: t.cz - HALF, x1: t.cx + HALF, z1: t.cz - HALF, nx: 0, nz: 1, a: t.name, b: n.name });
+  }
+  return out;
+})();
+const SEAM_W = 4.4, SEAM_A = 2.3;
+export function seamNear(x, z) {
+  let best = Infinity;
+  for (const m of SEAMS) {
+    const cx = Math.max(Math.min(m.x0, m.x1), Math.min(Math.max(m.x0, m.x1), x)), cz = Math.max(Math.min(m.z0, m.z1), Math.min(Math.max(m.z0, m.z1), z));
+    best = Math.min(best, Math.hypot(x - cx, z - cz));
+  }
+  return best;
+}
+const warpOut = [0, 0];
+function seamWarp(x, z) {
+  warpOut[0] = x; warpOut[1] = z;
+  let any = false;
+  for (const m of SEAMS) {
+    const cx = Math.max(Math.min(m.x0, m.x1), Math.min(Math.max(m.x0, m.x1), x)), cz = Math.max(Math.min(m.z0, m.z1), Math.min(Math.max(m.z0, m.z1), z));
+    const d = Math.hypot(x - cx, z - cz);
+    if (d >= SEAM_W) continue;
+    if (!any) {
+      any = true;
+      const nr = nearestRoadAll(x, z);
+      var rf = smooth(ROAD_W / 2 + 0.6, ROAD_W / 2 + 2.4, nr.d);
+      if (rf <= 0) return warpOut;
+    }
+    // (along the line: a wobble of a few lengths, plus soft patches)
+    const s = m.nx ? z : x;
+    const n = 0.4 * Math.sin(s * 0.8 + m.x0 * 0.13 + m.z0 * 0.17) + 0.3 * Math.sin(s * 2.1 + 2.1 + m.x0 * 0.3) + 0.6 * (patch(x * 2.4 + 3, z * 2.4 - 5) - 0.5) * 2;
+    const k = SEAM_A * smooth(SEAM_W, 0.6, d) * rf * n;
+    warpOut[0] += m.nx * k; warpOut[1] += m.nz * k;
+  }
+  return warpOut;
+}
 function groundColor(x, y, z, c, f = 0, ny = 1) {
-  groundColor0(x, y, z, c, f, ny);
+  const [wx, wz] = seamWarp(x, z);
+  groundColor0(wx, y, wz, c, f, ny);
   const k = volcSpill(x, z);
   if (k > 0) scorch(x, y, z, c, f, ny, k);
   if (nearSpurs(x, z)) { const sh = spurHeight(x, z); if (sh > 0.005) spurColor(x, y, z, c, f, ny, sh); }
