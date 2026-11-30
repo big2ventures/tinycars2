@@ -195,6 +195,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/drive.js` | Drive mode: controls, arcade handling, drifts and the drift kick, the corner assist, collisions (sliding along walls, small steps), decks (driving over or under the bridge), the jumps, the follow, chase and side cameras (the toy track always rides in Follow, then goes back to your camera) |
 | `src/breakables.js` | The small things the car knocks over (little trees, bushes, cacti, flags, tyre stacks, umbrellas) and how they fall and spring back |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |
-| `src/bake.js` | Static batching: merges every mesh that never moves into a few big ones |
+| `src/bake.js` | Static batching: merges every mesh that never moves into a few big ones (plain one-colour materials are merged across colours, with the colour moved into the vertices) |
 | `src/shadowCache.js` | Cached sun shadows: the still things are drawn into the shadow map once, and only the moving things whose shadow can reach the screen are drawn each frame (looks exactly the same, far fewer draws) |
+| `src/lampGlow.js` | The painted glow round each lamp's foot at dusk, for every lamp that hasn't got one of the few real lights (main.js's pool) just now; one mesh for all of them |
 | `src/main.js` | Renderer, camera, lighting, the street-lamp light pool, bloom, day/dusk switch, animation loop |

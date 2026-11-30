@@ -120,8 +120,7 @@ const PASTEL = ['#f4c3a3', '#a9d7e6', '#f5e3a0', '#cdb8ea', '#a3dcbc', '#f3aab0'
 const roofMat = mat('#6f6a80'), trimMat = mat('#fdf6ec'), darkMat = mat('#3c3a4a');
 const wallMats = PASTEL.map((c) => mat(c));
 // the city's windows: the same warm glow as the cottages', a little softer (there's a lot of them)
-const cityWin = glow.window.clone();
-cityWin.userData.live = true;
+const cityWin = glow.window.clone(); // (its glow is set with the time of day; the batching sees that)
 
 // a building: a block with bands of windows round it, a cap, and things on the roof
 function building(ctx, { x, z, w, d, h, col, roof = 'ac', yaw = 0 }) {

@@ -200,6 +200,7 @@ function ceilingLamps(g, lights) {
   [0.25, 0.75].forEach((t) => {
     const l = new THREE.PointLight(P.lampGlow, 5, 9, 1.4);
     l.position.set(0.3, CEIL - 0.9, LEN2 * t);
+    l.userData.day = true; // (lit in the day too; main.js's pool of lights picks these up)
     g.add(l);
     lights.push(l);
   });
@@ -252,7 +253,7 @@ export function buildMountain() {
   const fa = portalFrame();
   fa.position.z = -0.05;
   frame.add(fa, rockArch(ctx.rand), frontWall());
-  ceilingLamps(frame, []);
+  ceilingLamps(frame, ctx.lights);
   ctx.group.add(frame);
 
   // the mountain's footprint, so trees keep off it (kept inside the tunnel's length, so it doesn't

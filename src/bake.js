@@ -34,6 +34,12 @@ const ok = (o) =>
   !(o.material.clippingPlanes && o.material.clippingPlanes.length) && !o.geometry.morphAttributes.position &&
   o.onBeforeRender === THREE.Object3D.prototype.onBeforeRender && o.children.length === 0;
 
+// plain one-colour materials (their colour can go into the vertices instead)
+const tintable = (m) => !m.map && !m.vertexColors && !m.emissiveMap && !(m.emissive && m.emissive.getHex()) && m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial);
+const noColor = (k) => 'tint|' + k.split('|').filter((p) => !p.startsWith('color:')).join('|');
+const tintGeo = (g, c) => { const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); };
+const tintMat = (m) => { const t = m.clone(); t.color.set(0xffffff); t.vertexColors = true; return t; };
+
 const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
 
 export function bakeStatic(scene, { roots, probe, skip = [] }) {
@@ -66,28 +72,46 @@ export function bakeStatic(scene, { roots, probe, skip = [] }) {
   // shadow flags and cell
   const groups = new Map(), sharedMat = new Map();
   const sphere = new THREE.Sphere();
+  // plain one-colour materials that differ only in colour are put together too: the colour goes into
+  // the vertices instead (it multiplies the same way, so it looks the same), one draw for all of them
+  const tintKey = (m) => noColor(mats.get(m));
   for (const o of meshes) {
     if (moving.has(o) || !before.get(o).v) continue;
     const m = o.material, live = changedMat.has(m);
-    const mk = live ? 'live:' + m.uuid : mats.get(m);
+    const mk = live ? 'live:' + m.uuid : tintable(m) ? tintKey(m) : mats.get(m);
     if (!sharedMat.has(mk)) sharedMat.set(mk, m);
     o.geometry.computeBoundingSphere();
     sphere.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
     const key = [mk, o.castShadow, o.receiveShadow, !!m.map, Math.floor(sphere.center.x / CELL), Math.floor(sphere.center.z / CELL)].join('#');
-    if (!groups.has(key)) groups.set(key, { mat: sharedMat.get(mk), cast: o.castShadow, recv: o.receiveShadow, uv: !!m.map, list: [] });
+    if (!groups.has(key)) groups.set(key, { mat: sharedMat.get(mk), cast: o.castShadow, recv: o.receiveShadow, uv: !!m.map, tint: !live && tintable(m), list: [] });
     groups.get(key).list.push(o);
   }
 
+  // the ones left alone in their cell are put together board-wide instead (one draw for all of them;
+  // a merged mesh that spans the board can't be culled, but a lone small mesh hardly ever is anyway)
+  const lone = new Map();
+  for (const [key, gr] of groups) {
+    if (gr.list.length > 1) continue;
+    groups.delete(key);
+    const k = key.split('#').slice(0, 4).join('#');
+    if (!lone.has(k)) lone.set(k, { ...gr, list: [] });
+    lone.get(k).list.push(gr.list[0]);
+  }
+  for (const [k, gr] of lone) groups.set('lone:' + k, gr);
+
   let merged = 0, removed = 0;
+  const tintMats = new Map();
   const batch = new THREE.Group();
   batch.name = 'static-batch';
   for (const gr of groups.values()) {
     if (gr.list.length < 2) continue;
     const geos = [];
+    const tinted = gr.tint && gr.list.some((o) => !o.material.color.equals(gr.list[0].material.color));
     for (const o of gr.list) {
       let g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       const vc = gr.mat.vertexColors;
       for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && !(gr.uv && name === 'uv') && !(vc && name === 'color')) g.deleteAttribute(name);
+      if (tinted) tintGeo(g, o.material.color);
       if (!g.attributes.normal) g.computeVertexNormals();
       if ((gr.uv && !g.attributes.uv) || (vc && !g.attributes.color)) { g.dispose(); g = null; break; }
       g.clearGroups();
@@ -99,7 +123,13 @@ export function bakeStatic(scene, { roots, probe, skip = [] }) {
     const geo = mergeGeometries(geos, false);
     geos.forEach((g) => g.dispose());
     if (!geo) continue;
-    const mesh = new THREE.Mesh(geo, gr.mat);
+    let mat = gr.tint ? gr.list[0].material : gr.mat; // (a colour group whose meshes all share one colour keeps that colour's own material)
+    if (tinted) {
+      const k = mats.get(gr.mat);
+      if (!tintMats.has(k)) tintMats.set(k, tintMat(gr.mat));
+      mat = tintMats.get(k);
+    }
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.castShadow = gr.cast;
     mesh.receiveShadow = gr.recv;
     mesh.matrixAutoUpdate = false;
@@ -130,26 +160,30 @@ function flip(g) {
 // Merge a group's plain meshes into a few named meshes of its own, one per material look (bakeStatic
 // leaves named meshes alone). For things that are shown and hidden as one, like the mountain's trees
 // and buildings, which are hidden while the car is in the cave: they'd stay separate otherwise.
+const mgTint = new Map();
 export function mergeGroup(group, name) {
   group.updateMatrixWorld(true);
   const inv = group.matrixWorld.clone().invert(), m4 = new THREE.Matrix4();
   const groups = new Map(), byKey = new Map();
   group.traverse((o) => {
     if (!ok(o) || !shown(o)) return;
-    const m = o.material, glowing = Object.values(glow).includes(m);
-    let k = glowing ? 'g:' + m.uuid : matKey(m);
+    const m = o.material, glowing = Object.values(glow).includes(m) || m.userData.neon;
+    const tint = !glowing && tintable(m);
+    let k = glowing ? 'g:' + m.uuid : tint ? noColor(matKey(m)) : matKey(m);
     if (!byKey.has(k)) byKey.set(k, m);
     k = [k, o.castShadow, o.receiveShadow, !!m.map].join('#');
-    if (!groups.has(k)) groups.set(k, { mat: byKey.get(k.split('#')[0]), cast: o.castShadow, recv: o.receiveShadow, list: [] });
+    if (!groups.has(k)) groups.set(k, { mat: byKey.get(k.split('#')[0]), cast: o.castShadow, recv: o.receiveShadow, tint, list: [] });
     groups.get(k).list.push(o);
   });
   let n = 0;
   for (const gr of groups.values()) {
     const geos = [];
     const uv = !!gr.mat.map, vc = gr.mat.vertexColors;
+    const tinted = gr.tint && gr.list.some((o) => !o.material.color.equals(gr.list[0].material.color));
     for (const o of gr.list) {
       const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
       for (const a of Object.keys(g.attributes)) if (a !== 'position' && a !== 'normal' && !(uv && a === 'uv') && !(vc && a === 'color')) g.deleteAttribute(a);
+      if (tinted) tintGeo(g, o.material.color);
       if (!g.attributes.normal) g.computeVertexNormals();
       g.clearGroups();
       m4.multiplyMatrices(inv, o.matrixWorld);
@@ -161,7 +195,7 @@ export function mergeGroup(group, name) {
     const geo = mergeGeometries(geos, false);
     geos.forEach((g) => g.dispose());
     if (!geo) continue;
-    const mesh = new THREE.Mesh(geo, gr.mat);
+    const mesh = new THREE.Mesh(geo, tinted ? (mgTint.get(gr.mat) || mgTint.set(gr.mat, tintMat(gr.mat)).get(gr.mat)) : gr.tint ? gr.list[0].material : gr.mat);
     mesh.name = name + '-' + n++;
     mesh.castShadow = gr.cast;
     mesh.receiveShadow = gr.recv;

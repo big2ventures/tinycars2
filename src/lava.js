@@ -723,7 +723,7 @@ export function buildLavaIsland() {
     emberM.emissiveIntensity = 1.8 + 1.0 * t;
     hotM.emissiveIntensity = 2.0 + 1.0 * t;
     ctx.craterLight.intensity = 16 * t;
-    ctx.craterLight.visible = t > 0.02;
+    ctx.craterLight.visible = t > 0.002; // (with the lamps: see main.js's litMode)
   };
   ctx.plaza = P0;
   return ctx;

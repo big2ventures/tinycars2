@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { buildTerrain, road, roads, skyRoads, deckAt, CENTER_X, CENTER_Z, PLAZA, crackX } from './terrain.js';
+import { buildTerrain, heightAt, road, roads, skyRoads, deckAt, CENTER_X, CENTER_Z, PLAZA, crackX } from './terrain.js';
 import { makeCar } from './car.js';
 import { buildMeadow, buildClouds, glow } from './props.js';
 import { buildCove } from './cove.js';
@@ -31,6 +31,7 @@ import { createShadowCache } from './shadowCache.js';
 import { buildHarbor } from './harbor.js';
 import { setNeonTime } from './neon.js';
 import { bakeStatic } from './bake.js';
+import { createLampGlows } from './lampGlow.js';
 import { setBreakHooks, tickBreakables, breakables } from './breakables.js';
 import { createFx } from './fx.js';
 import { createRace } from './race.js';
@@ -39,7 +40,7 @@ import { createDriftScore } from './drift.js';
 // --- Renderer, scene, camera ------------------------------------------------
 const app = document.getElementById('app');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // (sharper than that is too fine to see, and costs a lot)
 renderer.setSize(app.clientWidth, app.clientHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -115,38 +116,49 @@ tiles.push(seamBits); // (rocks and plants straddling the seams between areas)
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 // Every street lamp has its own light, but a light costs every pixel on screen something, even
-// far away. So the lamps' lights are taken out and a pool of LAMP_POOL lights is moved each moment
-// to the lamps nearest to where the camera is looking. The far lamps still glow; they just don't
-// light the ground round them.
-const LAMP_POOL = 10;
+// far away. So the lamps' lights are taken out and a small pool of lights is moved to the lamps
+// nearest to where the camera is looking; every other lamp lights the ground round it with a soft
+// painted glow instead (lampGlow.js), which costs next to nothing. The pool always has the same
+// number of lights switched on (2 in the day, for the tunnel's lamps, and LAMP_POOL at dusk and in
+// the cave), so the shaders never have to be rebuilt as you drive about.
+const LAMP_POOL = 6, DAY_POOL = 2;
 scene.updateMatrixWorld(true);
 const lampSpots = lampLights.map((l) => {
-  const spot = { light: l, pos: new THREE.Vector3().setFromMatrixPosition(l.matrixWorld), d: 0, cave: caveCtx.lights.includes(l) };
+  const spot = { light: l, pos: new THREE.Vector3().setFromMatrixPosition(l.matrixWorld), d: 0, cave: caveCtx.lights.includes(l), day: !!l.userData.day };
   l.parent.remove(l);
   return spot;
 });
-const lampPool = Array.from({ length: Math.min(LAMP_POOL, lampSpots.length) }, () => {
+const lampPool = Array.from({ length: LAMP_POOL }, () => {
   const l = new THREE.PointLight(0xffffff, 0, 7, 1.6);
   l.visible = false;
   scene.add(l);
   return l;
 });
-let lampAt = null, caveSee = 0;
+const lampGlow = createLampGlows(lampSpots.filter((s) => !s.cave && !s.day), heightAt);
+scene.add(lampGlow.mesh);
+let lampAt = null, caveSee = 0, litMode = false;
 function placeLamps(target) {
   if (lampAt && lampAt.distanceToSquared(target) < 1) return;
   lampAt = (lampAt || new THREE.Vector3()).copy(target);
-  lampSpots.forEach((s) => (s.d = s.pos.distanceToSquared(target)));
-  const near = [...lampSpots].sort((a, b) => a.d - b.d);
+  const n = roomLit ? 0 : litMode ? LAMP_POOL : DAY_POOL; // (off in the bedroom: its own lights light it)
+  const pick = litMode ? lampSpots : lampSpots.filter((s) => s.day);
+  pick.forEach((s) => (s.d = s.pos.distanceToSquared(target)));
+  const near = [...pick].sort((a, b) => a.d - b.d);
+  const lit = new Set();
   lampPool.forEach((l, i) => {
-    const src = near[i].light;
-    l.position.copy(near[i].pos);
+    l.visible = i < n;
+    const s = near[i];
+    if (!l.visible || !s) { l.intensity = 0; return; }
+    const src = s.light;
+    l.position.copy(s.pos);
     l.color.copy(src.color);
     l.distance = src.distance;
     l.decay = src.decay;
     // (the cave's torches and lanterns light up in the day too, while you're in there)
-    l.intensity = near[i].cave ? Math.max(src.intensity, caveSee * 2.4) : src.intensity;
-    l.visible = l.intensity > 0.01 && !roomLit; // off in the day and in the bedroom, so the shaders skip them
+    l.intensity = s.cave ? Math.max(src.intensity, caveSee * 2.4) : src.intensity;
+    lit.add(s);
   });
+  lampGlow.update(lit); // (the lamps with a real light don't paint a glow as well)
 }
 const ticks = tiles.flatMap((t) => t.ticks);
 const FAR = { x: 1e4, z: 1e4 };
@@ -252,8 +264,9 @@ function applyTime(t) {
   glow.beam.opacity = lerp(0, 0.22, t);
   glow.beam.visible = t > 0.02;
   carBeam.intensity = lerp(a.beam, b.beam, t);
-  carBeam.visible = carBeam.intensity > 0.01;
-  lampLights.forEach((l) => (l.intensity = lerp(a.lampLight, b.lampLight, t)));
+  lampLights.forEach((l) => { if (!l.userData.day) l.intensity = lerp(a.lampLight, b.lampLight, t); });
+  lampGlow.setTime(t);
+  litMode = t > 0.002 || cd > 0.002; // (the lamps and the car's headlight beam come on together)
   if (lampAt) { lampAt = null; placeLamps(controls.target); }
   desk.setTime(t);
   room.setTime(t);
@@ -280,10 +293,10 @@ function applyTime(t) {
     hemi.color.lerp(caveWarm, 0.55 * cd);
     hemi.groundColor.lerp(caveWarm, 0.35 * cd);
     carBeam.intensity = Math.max(carBeam.intensity, 16 * cd);
-    carBeam.visible = carBeam.intensity > 0.01;
     glow.head.emissiveIntensity = Math.max(glow.head.emissiveIntensity, 2.5 * cd);
     glow.tail.emissiveIntensity = Math.max(glow.tail.emissiveIntensity, 2.0 * cd);
   }
+  carBeam.visible = litMode;
   bloom.strength = lerp(lerp(a.bloom, b.bloom, t), 0.7, cd);
   bloom.enabled = t > 0.01 || cd > 0.01; // the day's bloom is too faint to see, so it only runs from dusk (and in the cave)
   renderer.toneMappingExposure = lerp(a.exposure, b.exposure, t);
@@ -494,12 +507,20 @@ function lightRoom(on) {
   lampAt = null; // the street lamps take over from the bedroom's lights on the board, and back
 }
 {
-  for (const dusk of [false, true]) for (const lit of [true, false]) {
-    lampPool.forEach((l) => (l.visible = dusk && !lit));
+  // (compiled for the frame's own target: it's drawn into the bloom's buffer, not straight to the
+  // screen, and the shaders for the two differ)
+  renderer.setRenderTarget(target);
+  ceiling.group.visible = true; // (and the cave's ceiling, though it's hidden till you're in the cave)
+  // (the day; the cave in the day; dusk, with the volcano's crater glowing)
+  for (const [dusk, crater] of [[false, false], [true, false], [true, true]]) for (const lit of [true, false]) {
+    lampPool.forEach((l, i) => (l.visible = !lit && i < (dusk ? LAMP_POOL : DAY_POOL)));
     carBeam.visible = dusk;
+    if (lava.craterLight) lava.craterLight.visible = crater;
     roomLights.forEach((l) => (l.visible = lit));
     renderer.compile(scene, camera);
   }
+  renderer.setRenderTarget(null);
+  ceiling.group.visible = false;
   roomLights.forEach((l) => (l.visible = true));
   applyTime(0);
 }
@@ -559,11 +580,19 @@ function simulate(dt) {
   flyStep(Math.max(dt, 1 / 60));
   if (controls.enabled) controls.update(); // (off while the chase or side camera is on)
 }
-function frame() {
-  const dt = Math.min(clock.getDelta(), 0.05);
-  if (!paused) simulate(dt);
-  render();
+// Steady pacing: at most 60 frames a second (a 120 Hz laptop screen would otherwise draw every
+// frame twice as often for no gain), and the step is eased so a frame that comes a little early or
+// late doesn't make the car jump.
+let lastFrame = -1, stepDt = 1 / 60;
+function frame(ms) {
   requestAnimationFrame(frame);
+  if (lastFrame >= 0 && ms - lastFrame < 1000 / 60 - 3) return;
+  const raw = lastFrame < 0 ? 1 / 60 : Math.min((ms - lastFrame) / 1000, 0.05);
+  lastFrame = ms;
+  clock.getDelta();
+  stepDt = Math.abs(raw - stepDt) > 0.012 ? raw : stepDt + (raw - stepDt) * 0.3;
+  if (!paused) simulate(stepDt);
+  render();
 }
 requestAnimationFrame(frame);
 
@@ -581,4 +610,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };

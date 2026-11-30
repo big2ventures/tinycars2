@@ -25,7 +25,8 @@ export function createShadowCache(renderer, scene, camera, sun) {
   renderer.clear = function (...a) { if (!keep || this.getRenderTarget() !== shadow.map) return clear0.apply(this, a); };
 
   const info = new WeakMap();
-  let frame = 0, full = true, copy = null, statics = [], rects = [], movers = [];
+  let frame = 0, full = true, copy = null, statics = [], rects = [], movers = [], marks = new Uint8Array(0);
+  const TILE = 64; // (texels: the grid the patches are put back on)
   const sunWas = new Float32Array(9);
   // (why the still things were last redrawn, for checking)
   const log = [];
@@ -165,8 +166,23 @@ export function createShadowCache(renderer, scene, camera, sun) {
       toSun.subVectors(sun.position, sun.target.position).normalize();
       const now = [], drawn = [];
       for (const o of moving) { const r = rectOf(o); if (r && shadowInView()) { now.push(r); drawn.push(o); } }
-      for (const r of rects) blit(copy, shadow.map, r);
-      for (const r of now) blit(copy, shadow.map, r);
+      // (the patches are gathered onto a coarse grid and put back a row of cells at a time: a few
+      // big copies instead of one or two for every moving thing)
+      const W = shadow.mapSize.x, H = shadow.mapSize.y, cw = Math.ceil(W / TILE), ch = Math.ceil(H / TILE);
+      if (marks.length !== cw * ch) marks = new Uint8Array(cw * ch); else marks.fill(0);
+      for (const r of [...rects, ...now]) {
+        for (let ty = Math.floor(r[1] / TILE); ty <= Math.floor((r[3] - 1) / TILE); ty++)
+          for (let tx = Math.floor(r[0] / TILE); tx <= Math.floor((r[2] - 1) / TILE); tx++) marks[ty * cw + tx] = 1;
+      }
+      for (let ty = 0; ty < ch; ty++) {
+        for (let tx = 0; tx < cw; tx++) {
+          if (!marks[ty * cw + tx]) continue;
+          let te = tx;
+          while (te + 1 < cw && marks[ty * cw + te + 1]) te++;
+          blit(copy, shadow.map, [tx * TILE, ty * TILE, Math.min(W, (te + 1) * TILE), Math.min(H, (ty + 1) * TILE)]);
+          tx = te;
+        }
+      }
       rects = now; shown = drawn.length;
       only(casters, drawn);
       keep = true;
