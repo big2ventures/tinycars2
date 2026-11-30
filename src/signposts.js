@@ -142,6 +142,8 @@ const SIGNS = [
   { at: ['summit', 10.6, -45.3, 9], style: 'lava', boards: [['VOLCANO TOP', 'summit', 10.6, -45.3, 16], ['JUNGLE', 'summit', 10.6, -45.3, 2]] },
   { at: ['canyon', 40.2, -66.8], style: 'desert', boards: [['VOLCANO', 'desertUp', 37.9, -65.75, 7], ['NEON HARBOR', 'canyon', 40.2, -66.8, -10]] },
   { at: ['canyon', 65.6, -69.4], style: 'desert', boards: [['BIG JUMP', 'canyon', 65.6, -69.4, -8], ['BYPASS', 'bypass', 66.4, -69.5, 8]] },
+  { at: ['dunes', 61.42, -42.96, 3.2], style: 'desert', boards: [['OASIS', 'dunes', 61.42, -42.96, 10], ['CANYON RALLY', 'canyon', 61.42, -42.96, 8]] },
+  { at: ['dunes', 41.335, -59.412, -5], style: 'desert', boards: [['OASIS', 'dunes', 41.335, -59.412, -14], ['VOLCANO', 'bypass', 41.335, -59.412, 6]] },
   { at: ['canyon', 60.0, -38.8], style: 'desert', boards: [['DESERT CANYON', 'canyon', 60.0, -38.8, 9], ['GRAND PRIX', 'canyon', 60.0, -38.8, -6]] },
   { at: ['canyon', 76.1, -55.0], style: 'sky', boards: [['SKY FAIR', 'sky', 75.7, -51.1, -6], ['LAVA ISLAND', 'canyon', 76.1, -55.0, 9]] },
   { at: ['exit', 55.2, -29.7], style: 'neon', boards: [['DESERT CANYON', 'exit', 55.2, -29.7, 6], ['GRAND PRIX', 'track', 55.2, -28.8, 9]] },

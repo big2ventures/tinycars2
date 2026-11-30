@@ -157,6 +157,7 @@ export const P = {
   sand: '#f3cd8e', sandLight: '#f8dcaa', sandDark: '#e6b676', sandDeep: '#d89f63',
   canyonRock: ['#c9573c', '#e07a45', '#efa064', '#b2472f'], canyonTop: '#de9058',
   rallyDirt: '#d9a066', rallyRut: '#bf844f', rallyShoulder: '#e9bb80',
+  duneTrack: '#ecc086', duneRut: '#d9a96f', duneCrest: '#fbe3b4', duneRipple: '#e2b273', // (the dunes road: a paler, sandier track)
   lavaRoad: '#dcc6a6',
   lavaRoadEdge: '#b49a80',
   lavaRoadLine: '#ffb14a',

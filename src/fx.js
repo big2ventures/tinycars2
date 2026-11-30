@@ -26,6 +26,7 @@ function skidMarks(scene) {
   const age = new Float32Array(MAX).fill(LIFE), str = new Float32Array(MAX), tint = new Uint8Array(MAX);
   let next = 0, live = 0;
   // a strip from a to b (each [x, y, z]); strength 0..1
+  // (tint: 0 rubber, 1 grooves in the ice, 2 tracks in the dunes' sand)
   function add(a, b, s, snow = false) {
     const dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz);
     if (l < 0.02 || l > 1.2) return;
@@ -35,7 +36,7 @@ function skidMarks(scene) {
     pos.set(v, k * 12);
     age[k] = 0;
     str[k] = s;
-    tint[k] = snow ? 1 : 0;
+    tint[k] = snow === 'sand' ? 2 : snow ? 1 : 0;
     live = Math.min(MAX, live + 1);
     mesh.visible = true;
     geo.attributes.position.needsUpdate = true;
@@ -48,8 +49,9 @@ function skidMarks(scene) {
       age[k] += dt;
       const f = age[k] >= LIFE ? 0 : str[k] * 0.8 * Math.min(1, (LIFE - age[k]) / 2.5);
       // (grooves scraped in the ice are a deeper blue than the black rubber marks)
-      const [r, g, b] = tint[k] ? [0.25, 0.42, 0.58] : [0.04, 0.035, 0.045];
-      for (let v = 0; v < 4; v++) { const o = (k * 4 + v) * 4; col[o] = r; col[o + 1] = g; col[o + 2] = b; col[o + 3] = tint[k] ? f * 0.7 : f; }
+      // (and tracks pressed into the sand a soft darker tan)
+      const [r, g, b] = tint[k] === 2 ? [0.66, 0.46, 0.27] : tint[k] ? [0.25, 0.42, 0.58] : [0.04, 0.035, 0.045];
+      for (let v = 0; v < 4; v++) { const o = (k * 4 + v) * 4; col[o] = r; col[o + 1] = g; col[o + 2] = b; col[o + 3] = tint[k] === 2 ? f * 0.62 : tint[k] ? f * 0.7 : f; }
       if (f > 0) any++;
     }
     live = any;
@@ -157,6 +159,7 @@ export function createFx(scene) {
   const spray = puffs(scene, { max: 120, color: 0xffffff, opacity: 0.85, size: 0.1 }); // snow thrown up by the tyres
   const drops = puffs(scene, { max: 140, color: 0xbfeeff, opacity: 0.8, size: 0.07 }); // water thrown up crossing a stream
   const dust = puffs(scene, { max: 140, color: 0xe8c08a, opacity: 0.62, size: 0.26 }); // dust off the canyon's dirt and sand
+  const sandSpray = puffs(scene, { max: 120, color: 0xf2d29a, opacity: 0.9, size: 0.09 }); // sand thrown out of a slide in the dunes
   const confetti = bits(scene, {
     max: 320, gravity: 5, drag: 2.2, spin: 7,
     geometry: new THREE.PlaneGeometry(0.16, 0.1),
@@ -171,7 +174,7 @@ export function createFx(scene) {
 
   // tyres: called every frame with the car's rear wheel spots on the ground and how hard it skids
   const last = [null, null];
-  let smokeAcc = 0;
+  let smokeAcc = 0, sprayAcc = 0;
   // (snow: on the icy snow road, where the tyres throw up a spray of snow instead of smoke; side:
   // which way the car is sliding, so the spray flies out from the outside of the slide)
   // (dusty: in the desert canyon, a cloud of dust trails off the tyres whenever the car's moving,
@@ -187,8 +190,27 @@ export function createFx(scene) {
         0.9 + Math.random() * 0.8, 0.8 + skid * 0.9 + Math.random() * 0.4);
     }
   }
-  function tyres(dt, wheels, skid, moving, snow = false, side = [0, 0], dusty = false, drifting = false) {
+  // (sand: in the dunes, where the tyres always leave tracks in the sand while the car's rolling, and
+  // a slide throws sand out sideways)
+  const lastS = [null, null];
+  function tyres(dt, wheels, skid, moving, snow = false, side = [0, 0], dusty = false, drifting = false, sand = false) {
     wheels.forEach((w, k) => {
+      if (!sand || !moving) { lastS[k] = null; return; }
+      if (!lastS[k]) { lastS[k] = w; return; }
+      const l = Math.hypot(w[0] - lastS[k][0], w[2] - lastS[k][2]);
+      if (l > 0.34) { skids.add(lastS[k], w, 0.55 + 0.45 * Math.min(1, skid), 'sand'); lastS[k] = w; }
+    });
+    if (sand && skid > 0.05 && moving) {
+      sprayAcc += dt * 55 * skid;
+      while (sprayAcc > 1) {
+        sprayAcc -= 1;
+        const w = wheels[Math.floor(Math.random() * wheels.length)];
+        sandSpray.emit(w[0] + (Math.random() - 0.5) * 0.2, w[1] + 0.06, w[2] + (Math.random() - 0.5) * 0.2,
+          side[0] * (1.3 + Math.random() * 1.8) + (Math.random() - 0.5) * 1.1, 1.2 + Math.random() * 1.4, side[1] * (1.3 + Math.random() * 1.8) + (Math.random() - 0.5) * 1.1, 0.4 + Math.random() * 0.3, 0.6 + Math.random() * 0.6);
+      }
+    }
+    wheels.forEach((w, k) => {
+      if (sand) { last[k] = null; return; } // (in the sand the tracks are the marks)
       if (skid > 0.05 && moving) {
         if (last[k]) skids.add(last[k], w, Math.min(1, 0.4 + skid), snow);
         last[k] = w;
@@ -279,6 +301,7 @@ export function createFx(scene) {
     spray.tick(dt);
     drops.tick(dt);
     dust.tick(dt);
+    sandSpray.tick(dt);
     confetti.tick(dt);
     sparks.tick(dt);
   }

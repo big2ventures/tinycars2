@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SKY, skyBlocks, skyEdge, KICK, kickAt, spurBlocks, spurHard, JRUN } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SKY, skyBlocks, skyEdge, KICK, kickAt, DHOP, dunes, spurBlocks, spurHard, JRUN } from './terrain.js';
 import { mountainBlocks, toTunnel, LEN2 } from './mountain.js';
 import { smash as knock, MIN_SPEED } from './breakables.js';
 
@@ -19,6 +19,7 @@ const JUMPS = [
   CJUMP,
   SJUMP,
   KICK, // (the snow road's little ski jump)
+  DHOP, // (the hop over the first dune crest on the dunes road)
 ];
 const jl = (j, x, z) => { const dx = x - j.ox, dz = z - j.oz; return [dx * j.ux + dz * j.uz, -dx * j.uz + dz * j.ux]; };
 
@@ -135,9 +136,12 @@ export function boardWorld(footprints) {
       return k > 0 && k >= skyEdge(ox, oz);
     },
     offRoad: (x, z) => !inCave(x, z) && nearestRoadAll(x, z).d > 1.3,
-    slippery: (x, z) => { if (x > SKY.x0 - 0.5 && nearestRoadAll(x, z).road.name?.startsWith('sky')) return true; if (inCanyon(x, z)) { const r = nearestRoad(x, z).road; return r === canyon || r === bypass; } if ((x > 12 && !inIsland(x, z)) || z > 6) return false; if (inCave(x, z)) return true; const r = nearestRoad(x, z).road; return r === drift || r === summit || r === cave || r === desertUp; },
+    slippery: (x, z) => { if (x > SKY.x0 - 0.5 && nearestRoadAll(x, z).road.name?.startsWith('sky')) return true; if (inCanyon(x, z)) { const r = nearestRoad(x, z).road; return r === canyon || r === bypass || r === dunes; } if ((x > 12 && !inIsland(x, z)) || z > 6) return false; if (inCave(x, z)) return true; const r = nearestRoad(x, z).road; return r === drift || r === summit || r === cave || r === desertUp; },
     // the desert canyon's sand and dirt: dust flies up off the tyres
     dusty: (x, z) => inCanyon(x, z) && x > 36.4,
+    // the dunes' loose sand (the dunes road and the sand round it): the tyres leave tracks in it and
+    // throw it up in a slide
+    sandy: (x, z) => x > 37.2 && x < 60.5 && z < -42.6 && z > -60 && (() => { const n = nearestRoad(x, z); return n.road === dunes || (n.d > 1.3 && n.road !== canyon && n.road !== bypass); })(),
     // the snow road is icy: the car slides wide of where it's pointing
     icy: (x, z) => { if (x > -3 || z > BACK_Z || inCave(x, z)) return false; const n = nearestRoad(x, z); return n.road === summit && !!n.p.snow; },
     // the two jumps (the raceway's over the creek and the canyon's over the gap) are the only places
@@ -145,7 +149,8 @@ export function boardWorld(footprints) {
     air: (x, z) => JUMPS.some((j) => { const [s, t] = jl(j, x, z); return s > -0.5 && s < j.land && Math.abs(t) < 2.4; }),
     // driving off a lip: from the ramp, forwards over the gap (not off its sides, not backwards)
     launch: (fromX, fromZ, x, z) => JUMPS.some((j) => { const [s, t] = jl(j, x, z); return jl(j, fromX, fromZ)[0] < 0.05 && s > 0 && s < j.land && Math.abs(t) < 2.4; }),
-    airYaw: (x, z) => { for (const j of JUMPS) { const [s, t] = jl(j, x, z); if (s > -0.5 && s < j.down1 && Math.abs(t) < 3.5) return j.yaw; } return undefined; },
+    // (a jump you can take either way only straightens up a car flying the way it faces)
+    airYaw: (x, z, yaw) => { for (const j of JUMPS) { const [s, t] = jl(j, x, z); if (s > -0.5 && s < j.down1 && Math.abs(t) < 3.5 && !(j.both && Math.cos(yaw - j.yaw) < 0.3)) return j.yaw; } return undefined; },
     // the boost strips up the jumps' ramps (and over the canyon's gap, so the car isn't slowed to its
     // top speed in the air and always makes the landing)
     boost: (x, z) => { for (const j of JUMPS) { const [s, t] = jl(j, x, z); if (s > j.up0 - 1.5 && s < (j.gapBoost ? j.land : 0) && Math.abs(t) < 2 && ref > j.y - 2.5) return j.boost; } return 0; },
@@ -282,13 +287,14 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     // (the ground where the car is: worked out once for each spot it's at)
     if (car.position.x !== hereAt.x || car.position.z !== hereAt.z || w !== hereAt.w) { hereAt.x = car.position.x; hereAt.z = car.position.z; hereAt.w = w; hereAt.y = w.ground(hereAt.x, hereAt.z); }
     const here = hereAt.y;
+    const step = w.sandy?.(x, z) ? 0.72 : 0.45; // (the dunes' soft sand slopes: it can drive up and over their banks)
     for (const [dx, dz] of [[0, 0], [0.55, 0], [-0.55, 0], [0, 0.55], [0, -0.55]]) {
       const d = w.ground(x + dx, z + dz) - here;
       // the one drop you may drive off: over the jump's lip, at speed
       if (d < -0.45 && state.speed > 5 && w.launch?.(car.position.x, car.position.z, x + dx, z + dz)) continue;
       // (and over the edge into the Sky Fair's bouncy cloud: it falls, springs back and is put back)
       if (d < -0.45 && w.cloud?.(x + dx, z + dz)) continue;
-      if (Math.abs(d) > 0.45) return true;
+      if (Math.abs(d) > step) return true;
     }
     return false;
   };
@@ -324,7 +330,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       }
       car.position.y = y + 0.04;
       // off the jump, the car straightens up in the air towards the landing (an arcade nudge)
-      const aim = w.airYaw?.(x, z);
+      const aim = w.airYaw?.(x, z, state.yaw);
       if (aim !== undefined) { const d = Math.atan2(Math.sin(aim - state.yaw), Math.cos(aim - state.yaw)); state.yaw += d * Math.min(1, dt * 3); }
       // ease the nose down a little while flying
       car.rotation.z += (Math.max(-0.35, Math.atan2(state.vy, Math.max(4, Math.abs(state.speed))) * 0.5) - car.rotation.z) * Math.min(1, dt * 3);

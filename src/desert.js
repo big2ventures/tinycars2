@@ -7,6 +7,7 @@ import { mat, shadowy, makeContext } from './props.js';
 import { woodSign, canvasMat } from './ridge.js';
 import { mergeGroup } from './bake.js';
 import { breakable } from './breakables.js';
+import { buildDunes, duneClear } from './dunes.js';
 
 // The desert canyon: a rally stage from the raceway's exit, round the butte, under a rock arch and
 // over the canyon gap on a big jump, to Lava Island. Cacti, tumbleweeds rolling across the sand, a
@@ -240,7 +241,7 @@ function cacti(ctx) {
   let n = 0;
   for (let k = 0; k < 900 && n < 64; k++) {
     const x = 37 + rand() * 46.4, z = -83.4 + rand() * 45;
-    if (!onSand(x, z, 0.3) || roadsD(x, z) < 1.9 || !ctx.free(x, z, 0.5)) continue;
+    if (!onSand(x, z, 0.3) || roadsD(x, z) < 1.9 || !ctx.free(x, z, 0.5) || duneClear(x, z)) continue;
     const kind = rand();
     const c = kind < 0.45 ? saguaro(rand) : kind < 0.75 ? barrelCactus(rand) : pricklyPear(rand);
     c.position.set(x, heightAt(x, z) - 0.04, z);
@@ -254,7 +255,7 @@ function cacti(ctx) {
   for (let k = 0, m = 0; k < 300 && m < 8; k++) {
     const M = MESAS[Math.floor(rand() * MESAS.length)];
     const x = M.x + (rand() - 0.5) * M.rx, z = M.z + (rand() - 0.5) * M.rz;
-    if (mesaQ(M, x, z) > 0.75 || x > 83.2 || z < -83.2) continue;
+    if (M.gone || mesaQ(M, x, z) > 0.75 || x > 83.2 || z < -83.2) continue;
     const c = rand() < 0.6 ? saguaro(rand) : barrelCactus(rand);
     c.position.set(x, heightAt(x, z) - 0.04, z);
     ctx.group.add(shadowy(c));
@@ -521,7 +522,7 @@ function boulders(ctx) {
     const M = MESAS[Math.floor(rand() * MESAS.length)];
     const a = rand() * 6.28, q = 1.15 + rand() * 0.35;
     const x = M.x + Math.cos(a) * M.rx * q, z = M.z + Math.sin(a) * M.rz * q;
-    if (!inCanyon(x, z) || x > 83.4 || z < -83.4 || x < 37 || z > -38.5 || roadsD(x, z) < 1.4 || Math.abs(x - crackX(z)) < CRACK.top + 0.6 || !ctx.free(x, z, 0.4)) continue;
+    if (M.gone || duneClear(x, z) || !inCanyon(x, z) || x > 83.4 || z < -83.4 || x < 37 || z > -38.5 || roadsD(x, z) < 1.4 || Math.abs(x - crackX(z)) < CRACK.top + 0.6 || !ctx.free(x, z, 0.4)) continue;
     const r = 0.22 + rand() * 0.45, ri = Math.floor(rand() * 4);
     // (dark volcanic rock near Lava Island, where its gravel has spilled over into the sand)
     const b = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), volcSpill(x, z) > 0.3 ? volcRockM[ri % 3] : rockM[ri]);
@@ -577,15 +578,16 @@ export function buildDesert() {
     const i = nearIx(canyon, 76.1, -56.4), p = canyon[i];
     arch(ctx, p.x, p.z, yawOf(p) + Math.PI / 2, 2 * p.hw + 2.6, 4.8, 0.95);
   }
-  arch(ctx, 47.6, -45.4, 0.35, 4.6, 3.8, 0.85);
+  // (the rock arch that stood at the front is now the dunes' ruins: see dunes.js)
   gasStation(ctx, 55.0, -41.6, Math.PI / 2 + 0.05);
   skull(ctx, 54.8, -64.4, 2.4);
   {
     const { rand } = ctx;
     for (const [x, z, h] of [[50.8, -49.6, 2.6], [52.4, -51.2, 1.8], [70.2, -40.8, 2.2], [44.6, -53.2, 2.0], [71.6, -75.2, 2.4], [62.6, -77.4, 1.9], [38.8, -58.6, 1.6]]) {
-      if (roadsD(x, z) > 1.6) hoodoo(ctx, x, z, h, rand);
+      if (roadsD(x, z) > 1.6 && !duneClear(x, z)) hoodoo(ctx, x, z, h, rand);
     }
   }
+  const dunes = buildDunes(ctx); // (the dunes road's oasis and ruins)
   fireBarrels(ctx);
   islandBorder(ctx);
   boulders(ctx);
@@ -595,6 +597,7 @@ export function buildDesert() {
   mergeGroup(ctx.group, 'desert-canyon');
   // the gas station's sign glows a little by day, warmly at dusk
   ctx.setTime = (t) => {
+    dunes.setTime(t);
     gasSignMat.emissiveIntensity = 0.25 + 1.1 * t;
     signGlow.emissiveIntensity = 0.6 + 1.8 * t;
   };

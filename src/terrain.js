@@ -412,7 +412,7 @@ export const MESAS = [
   { x: 65.4, z: -56.6, rx: 4.5, rz: 4.1, a: 0.35, h: 5.6 }, // the butte in the middle of the loop
   { x: 40.0, z: -79.4, rx: 4.5, rz: 4.9, a: -0.2, h: 6.4 }, // west of the canyon gap
   { x: 57.4, z: -81.2, rx: 5.4, rz: 3.6, a: 0.12, h: 5.8 }, // east of the gap, at the back
-  { x: 41.8, z: -45.2, rx: 3.3, rz: 2.7, a: 0.45, h: 2.9 }, // a little one at the front
+  { x: 41.8, z: -45.2, rx: 3.3, rz: 2.7, a: 0.45, h: 2.9, gone: true }, // (a little one at the front: worn down into the dunes' ruins, see dunes.js)
   { x: 82.6, z: -43.0, rx: 3.0, rz: 3.4, a: 0.0, h: 3.6 },
 ];
 export const CRACK = { x: 49, z0: -82.5, z1: -58.5, top: 3.0, deep: -2.2 };
@@ -429,6 +429,7 @@ const sandBase = (x, z) => 0.72 + 0.16 * Math.sin(x * 0.31 + z * 0.17) + 0.12 * 
 export function mesaHeight(x, z) {
   let top = 0;
   for (const m of MESAS) {
+    if (m.gone) continue;
     const q = mesaQ(m, x, z);
     if (q > 1.45) continue;
     // a talus skirt, then stepped faces: ledges and tall flat cliffs, so the faces are big and calm
@@ -438,6 +439,64 @@ export function mesaHeight(x, z) {
     top = Math.max(top, STEP * (k + smooth(0.5, 0.92, t - k)));
   }
   return top;
+}
+// --- The dunes: a second, compact road through the sand in the canyon's front-left corner -----------
+// It leaves the rally road just past the start banner, goes over three dune crests (the first a
+// proper hop off a sharp lip, with a long flat landing in the dip beyond), past an oasis in that dip,
+// through a sand-filled archway in the ruins where the little front mesa was, and sweeps down the
+// last crest to meet the bypass on its way to Lava Island. The crests are part of the ground here;
+// dunes.js dresses them (ripples, palms, the ruins).
+export const DUNE_PTS = [
+  [61.42, -42.96], [60.5, -45.0], [59.0, -46.4], [57.2, -46.95], [55.2, -47.1], [51.5, -47.25], [48.2, -47.3], [45.2, -47.35],
+  [42.9, -47.95], [41.95, -49.35], [41.6, -51.4], [41.6, -53.7], [41.6, -56.0], [41.45, -58.2], [41.335, -59.412],
+];
+// each crest: a ridge across the road at `at`, h high, rising over w1 (the windward side, the way you
+// come from the canyon) and falling over w2; full height out to `full` either side of the road
+// (left, right), then easing away over `fall`. The hop's lip is sharp (a slip face beyond it).
+export const DUNES = {
+  crests: [
+    { at: [55.4, -47.1], h: 1.4, w1: 4.0, w2: 5.0, hop: true, L: [2.4, 3.6], R: [1.6, 3.0] },
+    { at: [44.6, -47.4], h: 1.2, w1: 3.4, w2: 3.0, L: [2.0, 3.2], R: [2.0, 3.2] }, // (in the archway: the sand drifted through it)
+    { at: [41.75, -50.6], h: 1.4, w1: 3.0, w2: 4.2, L: [1.2, 2.8], R: [2.0, 3.4] },
+  ],
+  pool: { x: 50.4, z: -43.3, r: 1.3 },
+  mounds: [[41.2, -44.3, 0.45, 1.6]], // (the sand heaped round the sphinx's head)
+};
+{
+  const curve = new THREE.CatmullRomCurve3(DUNE_PTS.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
+  const pts = curve.getSpacedPoints(600);
+  for (const c of DUNES.crests) {
+    let b = 0, bd = Infinity;
+    pts.forEach((p, i) => { const d = (p.x - c.at[0]) ** 2 + (p.z - c.at[1]) ** 2; if (d < bd) { bd = d; b = i; } });
+    const t = curve.getTangentAt(b / 600);
+    const l = Math.hypot(t.x, t.z);
+    Object.assign(c, { x: pts[b].x, z: pts[b].z, ux: t.x / l, uz: t.z / l, nx: -t.z / l, nz: t.x / l });
+  }
+}
+// a crest's height at s along the road from its top (and t across), and its shape
+export const duneProfile = (c, s) => {
+  if (s < -c.w1 || s > c.w2) return 0;
+  if (c.hop) return s < 0 ? Math.pow((s + c.w1) / c.w1, 1.25) : (1 - s / c.w2) ** 2;
+  return 0.5 * (1 + Math.cos((Math.PI * s) / (s < 0 ? c.w1 : c.w2)));
+};
+const inDunes = (x, z) => x > 36.5 && x < 62.5 && z < -40.5 && z > -57;
+export function duneHeight(x, z) {
+  if (!inDunes(x, z)) return 0;
+  let h = 0;
+  for (const c of DUNES.crests) {
+    const dx = x - c.x, dz = z - c.z, t = dx * c.nx + dz * c.nz;
+    const [full, fall] = t > 0 ? c.L : c.R, at = Math.abs(t);
+    if (at > full + fall) continue;
+    const s = dx * c.ux + dz * c.uz - 0.035 * t * t; // (a crescent: its horns trail away downwind)
+    h = Math.max(h, c.h * duneProfile(c, s) * smooth(full + fall, full, at));
+  }
+  for (const [mx, mz, mh, mr] of DUNES.mounds) h += mh * Math.exp(-((x - mx) ** 2 + (z - mz) ** 2) / (mr * mr));
+  return h * smooth(36.2, 40.4, x); // (easing down to Lava Island's rocky border in the west)
+}
+// the oasis pool: a hollow in the sand (dunes.js puts its water in)
+export function poolDip(x, z) {
+  const P0 = DUNES.pool, d = Math.hypot(x - P0.x, z - P0.z);
+  return d > P0.r + 1.4 ? 0 : 0.85 * smooth(P0.r + 1.4, P0.r - 0.6, d);
 }
 // --- The foothills east of Mountain Pass's mountain -------------------------------------------------
 // The mountain no longer stops in a sheer end with flat grass beyond it: a chain of foothills and
@@ -488,7 +547,7 @@ export const spurBlocks = (x, z) => spurIn(x, z) < SPUR_SOLID;
 export const spurHard = (x, z, ox, oz) => { const q = spurIn(x, z); return q < SPUR_SOLID && q <= spurIn(ox, oz); };
 let noCrack = false; // (while the canyon's roads take their heights: they ride over the gap)
 function canyonHeight(x, z, outside) {
-  let h = sandBase(x, z) + mesaHeight(x, z);
+  let h = sandBase(x, z) + mesaHeight(x, z) + duneHeight(x, z) - poolDip(x, z);
   // the canyon gap: sheer walls down to a sandy floor, which comes up to the sand at its mouth
   const w = crackW(z);
   if (w > 0 && z < CRACK.z1 + 0.5 && !noCrack) {
@@ -1103,6 +1162,40 @@ for (const p of desertUp) {
   if (p.lava && (low(0) || (low(1) && low(-1)))) { p.span = true; p.cutL = p.cutR = true; }
 }
 dropShortSpans(desertUp);
+// The dunes road (see DUNES above): sandy dirt like the rally road's, over the crests. Its ends are
+// level with the rally road and the bypass where it meets them; over the first crest its height is the
+// hop's own shape (smoothing the road's heights would round off the lip)
+export const DHOP = { ox: 0, oz: 0, ux: -1, uz: 0, up0: 0, land: 1.2, down1: 9, h: 0, boost: 0, y: 0, yaw: 0, both: true };
+export const dunes = makeRoad(DUNE_PTS, { width: 2.9, name: 'dunes' });
+{
+  const N = dunes.length, at = (i) => dunes[Math.min(N - 1, Math.max(0, i))];
+  const kap = dunes.map((p, i) => { const a = at(i - 12), b = at(i + 12); const d = Math.atan2(b.tz, b.tx) - Math.atan2(a.tz, a.tx); return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) / (24 * 0.104); });
+  dunes.forEach((p, i) => {
+    let k = 0;
+    for (let j = -10; j <= 10; j++) k += kap[Math.min(N - 1, Math.max(0, i + j))] / 21;
+    p.kap = k; p.pin = k > 0.2; p.dirt = true; p.dune = true;
+    p.hw = 1.45 + 0.3 * smooth(0.06, 0.18, k); // (a little wider through the bends)
+  });
+  const [ax, az] = DUNE_PTS[0], [bx, bz] = DUNE_PTS[DUNE_PTS.length - 1];
+  const y0 = canyon[nearIx(canyon, ax, az)].y, y1 = bypass[nearIx(bypass, bx, bz)].y;
+  for (let i = 0; i < 30; i++) dunes[i].y += (y0 - dunes[i].y) * smooth(30, 0, i);
+  for (let i = N - 30; i < N; i++) dunes[i].y += (y1 - dunes[i].y) * smooth(N - 30, N - 1, i);
+  for (let i = 0; i < 14; i++) dunes[i].hw += (canyon[nearIx(canyon, ax, az)].hw - dunes[i].hw) * smooth(14, 0, i);
+  // the hop: over the first crest the road is the crest's own shape, on a base eased from the road's
+  // height before it to its height after it
+  const c = DUNES.crests[0], sOf = (p) => (p.x - c.x) * c.ux + (p.z - c.z) * c.uz;
+  const s0 = -c.w1 - 0.6, s1 = c.w2 + 0.6;
+  const win = []; dunes.forEach((p, i) => { const s = sOf(p); if (s >= s0 && s <= s1 && Math.abs((p.x - c.x) * c.nx + (p.z - c.z) * c.nz) < 2) win.push(i); });
+  const ia = win[0] - 1, ib = win[win.length - 1] + 1, ya = dunes[ia].y, yb = dunes[ib].y, sa = sOf(dunes[ia]), sb = sOf(dunes[ib]);
+  let lipY = 0, best = Infinity;
+  for (const i of win) {
+    const p = dunes[i], s = sOf(p);
+    p.y = ya + (yb - ya) * (s - sa) / (sb - sa) + c.h * duneProfile(c, s);
+    p.kap = 0; p.pin = false; p.hw = 1.45;
+    if (Math.abs(s) < best) { best = Math.abs(s); lipY = p.y; }
+  }
+  Object.assign(DHOP, { ox: c.x, oz: c.z, ux: c.ux, uz: c.uz, up0: -c.w1, h: c.h, y: lipY, yaw: Math.atan2(-c.uz, c.ux) });
+}
 // The cave road: the drift road's downhill run carries on round into a cave mouth at the snowy
 // mountain's north-east foot (CAVE_IN), runs inside the whole range (the pirate smugglers' cave:
 // see cave.js) and comes out through the monster head's mouth (HEAD), then meets the snow road at
@@ -1263,7 +1356,7 @@ export const SKY_ROAD = { runs: [], loop: [0, 0] };
   for (let i = N - 40; i < N; i++) sky[i].y += (yc - sky[i].y) * smooth(N - 40, N - 1, i);
 }
 export const skyRoads = [sky, skyJump, skySecret, skyRing];
-export const roads = [road, track, exitLane, link, drift, summit, cave, canyon, bypass, desertUp];
+export const roads = [road, track, exitLane, link, drift, summit, cave, canyon, bypass, desertUp, dunes];
 
 // Road sample index at a fraction t (0..1) of the stretch of a road inside a tile
 export function roadAt(tileIx, t, r = road) {
@@ -1342,8 +1435,42 @@ export function caveNear(x, z) {
 // the road surface's height across a sample (the banked turn tilts it)
 const surface = (p, hw, x, z) => p.y + (p.bk ? Math.max(-hw, Math.min(hw, (x - p.x) * p.nx + (z - p.z) * p.nz)) * p.bk : 0);
 
+// Near the dunes road, where it runs close to the rally road or the bypass (or meets them), the ground
+// eases between the two roads' heights instead of stepping where one road stops being the nearest
+function duneGround(x, z, raw) {
+  const gx = Math.floor(x / CELL), gz = Math.floor(z / CELL);
+  let bO = Infinity, pO = null, rO = null;
+  const near = [];
+  for (let a = -REACH; a <= REACH; a++) for (let b = -REACH; b <= REACH; b++) {
+    const list = tgrid.get(key(gx + a, gz + b));
+    if (list) for (const [r, i] of list) {
+      const p = r[i], d = Math.hypot(p.x - x, p.z - z) - (p.hw ? p.hw - ROAD_W / 2 : (r.width - ROAD_W) / 2);
+      if (r === dunes) { if (d < 6) near.push([i, d]); } else if (d < bO) { bO = d; pO = p; rO = r; }
+    }
+  }
+  if (!near.length) return null;
+  // (where the road passes by twice, say round a bend, the ground eases between the two stretches'
+  // heights: the nearest sample of each stretch, weighted by how near it is)
+  // (each stretch: a sample nearer than its neighbours along the road)
+  const dOf = new Map(near);
+  const runs = [];
+  for (const [i, d] of near) {
+    let min = true;
+    for (let k = -14; k <= 14 && min; k++) { const e = dOf.get(i + k); if (k && e !== undefined && (e < d || (e === d && k < 0))) min = false; }
+    if (min) runs.push({ i, d });
+  }
+  const bD = Math.min(...runs.map((r) => r.d));
+  if (pO && bO < bD - 1.5) return null; // (the other road's ground, as it always was)
+  const at = (p, d) => { const t = smooth(ROAD_W / 2 + 0.3, ROAD_W / 2 + 2.4, Math.max(0, d)); return p.y * (1 - t) + raw * t; };
+  let hD = 0, wD = 0;
+  for (const r of runs) { const w = Math.exp(-2.2 * (r.d - bD)); hD += at(dunes[r.i], r.d) * w; wD += w; }
+  hD /= wD;
+  if (!pO || bO > bD + 1.5 || rO.name === 'main') return hD;
+  return at(pO, bO) + (hD - at(pO, bO)) * smooth(-1.5, 1.5, bO - bD);
+}
 export function heightAt(x, z) {
   const raw = rawHeight(x, z);
+  if (x > 37 && x < 62.5 && z < -41 && z > -61.5) { const h = duneGround(x, z, raw); if (h !== null) return h; }
   let { d, p, road: r, i } = nearestRoad(x, z, tgrid);
   if (r === summit) {
     // (the summit road's flared mouth reaches a long way forward: its height comes from the
@@ -1419,14 +1546,14 @@ export function canyonBlocks(x, z) {
   // (along Lava Island's edge a border of rocks: only the road goes through, onto the island)
   if (z < CANYON.z1 && x > CANYON.x0 - 3 && x < CANYON.x0 + 0.9) return nearestRoad(x, z).d > ROAD_W / 2 - 0.12;
   if (!inCanyon(x, z)) return false;
-  for (const m of MESAS) if (mesaQ(m, x, z) < MESA_SOLID) return true; // (the faces, and the steep skirt below them)
+  for (const m of MESAS) if (!m.gone && mesaQ(m, x, z) < MESA_SOLID) return true; // (the faces, and the steep skirt below them)
   // a rockfall closes off the canyon gap's narrow far end (so a car down there never drives into a dead end)
   if (z < ROCKFALL_Z && Math.abs(x - crackX(z)) < crackW(z)) return true;
   return false;
 }
 const MESA_SOLID = 1.42;
 export const ROCKFALL_Z = -72.8;
-const mesaIn = (x, z) => MESAS.reduce((q, m) => Math.min(q, mesaQ(m, x, z)), 9);
+const mesaIn = (x, z) => MESAS.reduce((q, m) => (m.gone ? q : Math.min(q, mesaQ(m, x, z))), 9);
 // never to be crossed, even by a car that's got stuck inside something (only back out): deeper into a
 // mesa, or along Lava Island's border away from the road
 export function canyonHard(x, z, ox, oz) {
@@ -1579,7 +1706,7 @@ function islandColor(x, y, z, c, f, ny) {
 }
 const canyonCols = {
   sand: new THREE.Color(P.sand), light: new THREE.Color(P.sandLight), dark: new THREE.Color(P.sandDark), deep: new THREE.Color(P.sandDeep),
-  rock: P.canyonRock.map((h) => new THREE.Color(h)), top: new THREE.Color(P.canyonTop), shoulder: new THREE.Color(P.rallyShoulder),
+  rock: P.canyonRock.map((h) => new THREE.Color(h)), top: new THREE.Color(P.canyonTop), shoulder: new THREE.Color(P.rallyShoulder), crest: new THREE.Color(P.duneCrest),
   scrub: new THREE.Color('#b9b25e'),
 };
 // The desert canyon's ground: warm sand with soft lighter and darker patches, the mesas' faces in
@@ -1595,7 +1722,13 @@ function canyonColor(x, y, z, c, f, ny) {
   if (y < 0.1) return c.copy(C.deep).offsetHSL(0, 0, (h - 0.5) * 0.04);
   if (mesaHeight(x, z) > 1.6) return c.copy(C.top).lerp(C.rock[1], pt > 0.62 ? 0.35 : 0).offsetHSL(0, 0, (h - 0.5) * 0.05);
   const nr = nearestRoad(x, z, tgrid);
-  if ((nr.road === canyon || nr.road === bypass) && nr.d < ROAD_W / 2 + 0.5 && ny > 0.75) return c.copy(C.shoulder).offsetHSL(0, 0, (h - 0.5) * 0.04);
+  if ((nr.road === canyon || nr.road === bypass || nr.road === dunes) && nr.d < ROAD_W / 2 + 0.5 && ny > 0.75) return c.copy(C.shoulder).offsetHSL(0, 0, (h - 0.5) * 0.04);
+  // the dunes: paler sand on their crests
+  const dh = duneHeight(x, z);
+  if (dh > 0.05) {
+    c.copy(pt < 0.32 ? C.sand : C.light).lerp(C.crest, clamp01((dh - 0.25) / 1.1) * 0.8).offsetHSL(0, 0, (h - 0.5) * 0.03);
+    return c;
+  }
   c.copy(pt < 0.32 ? C.dark : pt > 0.7 ? C.light : C.sand).offsetHSL(0, 0, (h - 0.5) * 0.035);
   if (hash(f + 9) < 0.03 && y > 0.4) c.copy(C.scrub);
   // the raceway's grass fades out into the sand over a few metres, in a ragged line
@@ -2285,6 +2418,20 @@ function buildRoad() {
       // (where the raceway's exit lane runs into the desert: sand blows across its last few metres,
       // and broken bits of its asphalt lie in the dirt a little way on)
       dust.push(...driftOver(exitLane, exitLane.length - 56, exitLane.length - 1, 0.07, 23));
+      // the dunes road: a paler, sandier track with soft ruts; where it leaves the rally road and where
+      // it meets the bypass its sand drifts out over their dirt in a ragged tongue, so neither one stops
+      // in a line
+      {
+        const N = dunes.length;
+        const a0 = dunes.findIndex((p) => Math.hypot(p.x - canyon[nearIx(canyon, p.x, p.z)].x, p.z - canyon[nearIx(canyon, p.x, p.z)].z) > canyon[nearIx(canyon, p.x, p.z)].hw);
+        const b0 = dunes.findLastIndex((p) => Math.hypot(p.x - bypass[nearIx(bypass, p.x, p.z)].x, p.z - bypass[nearIx(bypass, p.x, p.z)].z) > bypass[nearIx(bypass, p.x, p.z)].hw);
+        const sand = [...bandBy(dunes, (p) => -p.hw, (p) => p.hw, 0.044, a0, b0)];
+        sand.push(...driftOver(dunes, 0, a0 + 26, 0.068, 41, { centre: true }), ...driftOver(dunes, N - 1, b0 - 26, 0.068, 43, { centre: true }));
+        const rut = [];
+        for (const sd of [-1, 1]) rut.push(...bandBy(dunes, (p) => sd * 0.6 - 0.13, (p) => sd * 0.6 + 0.13, 0.072, a0 + 18, b0 - 18));
+        group.add(stripMesh(sand, P.duneTrack, { roughness: 0.95 }));
+        group.add(stripMesh(rut, P.duneRut, { roughness: 0.95 }));
+      }
       group.add(stripMesh(driftOver(canyon, 44, 0, 0.047, 29, { edges: false }), P.track, { roughness: 0.85 }));
       group.add(stripMesh(dust, P.rallyDirt, { roughness: 0.95 }));
       group.add(stripMesh(ruts2, P.rallyRut, { roughness: 0.95 }));
