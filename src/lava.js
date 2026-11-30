@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
 import {
-  summit, desert, SNOW_ROAD, DESERT, PLAZA, VOLC, LAVA, LAVA_RIVERS, ISLAND, ROAD_W,
-  volcRho, coneH, riverDist, heightAt, nearestRoad,
+  summit, desert, desertUp, DESERT_UP, SNOW_ROAD, DESERT, PLAZA, VOLC, LAVA, LAVA_RIVERS, ISLAND, ROAD_W,
+  volcRho, coneH, riverDist, heightAt, nearestRoad, volcSpill, streamDist, ravineDist, mesaHeight, inIsland,
 } from './terrain.js';
 import { mat, shadowy, makeContext, rock } from './props.js';
 import { woodSign, canvasMat } from './ridge.js';
@@ -127,7 +127,7 @@ function lavaSeaAndRivers(ctx) {
   pool.name = 'lava-pool';
   ctx.group.add(pool);
   const bubbles = [];
-  const spots = [[VOLC.x + 0.4, cy, VOLC.z - 0.5], [VOLC.x - 0.6, cy, VOLC.z + 0.8], [15.0, LAVA.y, -52], [14.6, LAVA.y, -64], [33.6, LAVA.y, -72], [22, LAVA.y, -81.6], [30.5, LAVA.y, -40.4], [17, LAVA.y, -40.2]];
+  const spots = [[VOLC.x + 0.4, cy, VOLC.z - 0.5], [VOLC.x - 0.6, cy, VOLC.z + 0.8], [15.0, LAVA.y, -52], [14.6, LAVA.y, -64], [33.6, LAVA.y, -72], [22, LAVA.y, -81.6], [33.2, LAVA.y, -42.6], [14.4, LAVA.y, -41.6]];
   spots.forEach(([x, y, z], k) => {
     const b = new THREE.Mesh(new THREE.SphereGeometry(0.22, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), hotM);
     b.position.set(x, y, z);
@@ -169,7 +169,7 @@ function smoke(ctx) {
   light.visible = false;
   ctx.group.add(light);
   ctx.craterLight = light;
-  for (const [x, z, d] of [[14.8, -50, 9], [14.2, -61, 9], [14.8, -73, 9], [23.5, -81.6, 9], [33.6, -76, 9], [33.8, -58, 9], [29, -40.6, 9], [18.5, -40.6, 9]]) {
+  for (const [x, z, d] of [[14.8, -50, 9], [14.2, -61, 9], [14.8, -73, 9], [23.5, -81.6, 9], [33.6, -76, 9], [33.8, -58, 9], [33, -42.4, 9], [15.5, -41.2, 9]]) {
     const l = new THREE.PointLight('#ff8a3a', 0, d, 1.4);
     l.position.set(x, LAVA.y + 0.9, z);
     ctx.group.add(l);
@@ -284,7 +284,7 @@ function roadLanterns(ctx) {
   let side = 1, last = -1e9;
   for (let i = iL + 40; i < summit.length - 70; i++) {
     const p = summit[i];
-    if (i - last < 64 || p.span || p.river || Math.abs(i - DESERT.iF) < 40) continue;
+    if (i - last < 64 || p.span || p.river || Math.abs(i - DESERT.iF) < 40 || Math.abs(i - DESERT_UP.iM) < 70) continue;
     // on the low wall on the side where the ground falls away (or the other side if both are cut)
     let sd = side;
     if (sd > 0 ? p.cutL : p.cutR) sd = -sd;
@@ -587,17 +587,125 @@ function scenery(ctx) {
   }));
 }
 
+// --- Over the edges: the volcano's ash and rock spilling into the jungle and the desert beside the
+// island (charred trees and ash where the jungle gives out, black cinders and boulders in the sand,
+// glowing cracks and a few steam vents), so the island fades into its neighbours ----------------------
+const charM = mat('#3b3340'), charLight = mat('#564b55');
+function charredTree(rand, s) {
+  const g = new THREE.Group();
+  const h = (1.2 + rand() * 0.9) * s;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * s, 0.13 * s, h, 5), rand() < 0.5 ? charM : charLight);
+  trunk.position.y = h / 2;
+  g.add(trunk);
+  for (let k = 0, n = 2 + Math.floor(rand() * 2); k < n; k++) {
+    const l = (0.32 + rand() * 0.3) * s, y = h * (0.45 + rand() * 0.4), a = rand() * 6.28, t = 0.7 + rand() * 0.4;
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.025 * s, 0.045 * s, l, 4), charM);
+    b.position.set(Math.cos(a) * l * 0.38, y + l * 0.36, Math.sin(a) * l * 0.38);
+    b.rotation.set(Math.sin(a) * t, 0, -Math.cos(a) * t);
+    g.add(b);
+  }
+  // (the broken top still glows a little)
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.055 * s, 0.1 * s, 5), emberM);
+  tip.position.y = h + 0.02;
+  g.add(tip);
+  g.rotation.z = (rand() - 0.5) * 0.18;
+  return shadowy(g);
+}
+function crackAt(cracks, rand, x, z) {
+  let a = rand() * 6.28, px = x, pz = z;
+  for (let j = 0; j < 4; j++) {
+    const len = 0.3 + rand() * 0.4, qx = px + Math.cos(a) * len, qz = pz + Math.sin(a) * len;
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(len, 0.04, 0.07), emberM);
+    seg.position.set((px + qx) / 2, Math.max(heightAt(px, pz), heightAt(qx, qz)) + 0.01, (pz + qz) / 2);
+    seg.rotation.y = -a;
+    cracks.add(seg);
+    px = qx; pz = qz; a += (rand() - 0.5) * 1.4;
+  }
+}
+function ventAt(ctx, vents, x, z, k) {
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.1, 6), emberM);
+  ring.position.set(x, heightAt(x, z) + 0.02, z);
+  ctx.group.add(ring);
+  for (let j = 0; j < 2; j++) {
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 0), new THREE.MeshStandardMaterial({ color: '#f4eef0', flatShading: true, transparent: true, opacity: 0.6, depthWrite: false }));
+    m.name = 'steam';
+    fadeNearCamera(m);
+    ctx.group.add(m);
+    vents.push({ m, x, y: heightAt(x, z), z, k: k * 0.31 + j * 0.5 });
+  }
+}
+function overTheEdges(ctx) {
+  const { rand } = ctx;
+  const cracks = new THREE.Group(), vents = [];
+  const boulderM = [basaltM[0], basaltM[2], basaltLight];
+  for (const side of ['jungle', 'desert']) {
+    const J = side === 'jungle';
+    const pick = (k0) => {
+      for (let k = 0; k < 400; k++) {
+        const x = J ? ISLAND.x0 - 0.3 - rand() * 6 : ISLAND.x1 + 0.4 + rand() * 7.5, z = ISLAND.z0 + 1 + rand() * (ISLAND.z1 - ISLAND.z0 - 2);
+        const v = volcSpill(x, z);
+        if (v < k0 || inIsland(x, z) || nearestRoad(x, z).d < ROAD_W / 2 + 1.1 || !ctx.free(x, z, 0.5)) continue;
+        if (J && (streamDist(x, z) < 1.2 || ravineDist(x, z) < 3.0)) continue;
+        // (in the desert, where you can drive off the road: clear of the island's rocky border and of
+        // each other, so nothing makes a pocket a car could get stuck in)
+        if (!J && (x < ISLAND.x1 + 2.9 || !ctx.free(x, z, 1.9) || [[0, 0], [2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]].some(([a, c]) => mesaHeight(x + a, z + c) > 0.05))) continue;
+        const y = heightAt(x, z), slope = Math.hypot(heightAt(x + 0.4, z) - y, heightAt(x, z + 0.4) - y) / 0.4;
+        if (slope > 0.8) continue;
+        return [x, z];
+      }
+      return null;
+    };
+    // charred trees where the jungle gives out (and a couple of dead ones out in the sand)
+    for (let n = 0; n < (J ? 11 : 3); n++) {
+      const at = pick(J ? 0.4 : 0.35);
+      if (!at) continue;
+      const t = charredTree(rand, 0.8 + rand() * 0.45);
+      t.position.set(at[0], heightAt(at[0], at[1]) - 0.05, at[1]);
+      t.rotation.y = rand() * 6.28;
+      ctx.group.add(t);
+      ctx.taken.push([at[0], at[1], 0.35]);
+    }
+    // black boulders and heaps of ash
+    for (let n = 0; n < (J ? 8 : 12); n++) {
+      const at = pick(0.3);
+      if (!at) continue;
+      if (rand() < (J ? 0.5 : 0.3)) {
+        const heap = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42 + rand() * 0.3, 0), rand() < 0.5 ? ashM : ashLight);
+        heap.scale.y = 0.38;
+        heap.position.set(at[0], heightAt(at[0], at[1]) - 0.04, at[1]);
+        heap.rotation.y = rand() * 6;
+        ctx.group.add(shadowy(heap));
+      } else {
+        const r = 0.24 + rand() * 0.3;
+        rock(ctx, at[0], at[1], r, boulderM[n % 3]);
+        ctx.taken.push([at[0], at[1], r + 0.1]);
+      }
+    }
+    // glowing cracks, and a couple of steam vents
+    for (let n = 0; n < 7; n++) { const at = pick(0.55); if (at) crackAt(cracks, rand, at[0], at[1]); }
+    for (let n = 0; n < 2; n++) { const at = pick(0.5); if (at) ventAt(ctx, vents, at[0], at[1], n + (J ? 0 : 2)); }
+  }
+  ctx.group.add(cracks);
+  ctx.ticks.push((t) => vents.forEach((v) => {
+    const u = (t * 0.32 + v.k) % 1;
+    v.m.position.set(v.x + u * 0.3, v.y + 0.2 + u * 1.6, v.z);
+    v.m.scale.setScalar(0.5 + u * 1.4);
+    v.m.userData.a = 0.6 * Math.min(1, u * 6) * (1 - u);
+  }));
+}
+
 export function buildLavaIsland() {
   const ctx = makeContext(907);
   const sea = lavaSeaAndRivers(ctx);
   smoke(ctx);
-  for (const r of [summit, desert]) for (const [a, b] of spanRuns(r)) if (r !== summit || a >= SNOW_ROAD.iL - 2) stoneBridge(ctx, r, a, b);
+  for (const r of [summit, desert, desertUp]) for (const [a, b] of spanRuns(r)) if (r !== summit || a >= SNOW_ROAD.iL - 2) stoneBridge(ctx, r, a, b);
   riverBridges(ctx);
   gate(ctx);
   const P0 = plaza(ctx);
   desertSign(ctx);
   roadLanterns(ctx);
   scenery(ctx);
+  overTheEdges(ctx);
   mergeGroup(ctx.group, 'lava-island');
   // (nothing solid right beside the roads: the road's own walls keep the car on it)
   ctx.taken = ctx.taken.filter(([x, z, r]) => nearestRoad(x, z).d > 1.08 + r * 0.8 + 0.525);

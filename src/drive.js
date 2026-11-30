@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, desert, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, desert, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp } from './terrain.js';
 import { mountainBlocks } from './mountain.js';
 
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
@@ -80,7 +80,7 @@ export function boardWorld(footprints) {
       return e > 0 && e >= ridgeEdge(ox, oz);
     },
     offRoad: (x, z) => !inCave(x, z) && nearestRoad(x, z).d > 1.3,
-    slippery: (x, z) => { if (inCanyon(x, z)) { const r = nearestRoad(x, z).road; return r === canyon || r === bypass; } if ((x > 12 && !inIsland(x, z)) || z > 6) return false; if (inCave(x, z)) return true; const r = nearestRoad(x, z).road; return r === drift || r === summit || r === cave || r === desert; },
+    slippery: (x, z) => { if (inCanyon(x, z)) { const r = nearestRoad(x, z).road; return r === canyon || r === bypass; } if ((x > 12 && !inIsland(x, z)) || z > 6) return false; if (inCave(x, z)) return true; const r = nearestRoad(x, z).road; return r === drift || r === summit || r === cave || r === desert || r === desertUp; },
     // the desert canyon's sand and dirt: dust flies up off the tyres
     dusty: (x, z) => inCanyon(x, z) && x > 36.4,
     // the snow road is icy: the car slides wide of where it's pointing

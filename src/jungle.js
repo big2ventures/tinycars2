@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { ROAD_W, HEAD, JOIN, RAVINE, ravineDist, summit, SNOW_ROAD, heightAt, nearestRoad, snowLine, jungleness } from './terrain.js';
+import { ROAD_W, HEAD, JOIN, RAVINE, ravineDist, summit, SNOW_ROAD, heightAt, nearestRoad, snowLine, jungleness, volcSpill } from './terrain.js';
 import { mat, shadowy, makeContext, rock } from './props.js';
 import { cedar, pine, snowy } from './ridge.js';
 import { mergeGroup } from './bake.js';
@@ -422,7 +422,7 @@ export function buildJungle() {
   for (let tries = 0; tries < 9000 && planted < 330; tries++) {
     const x = -12 + rand() * 23.6, z = -83.6 + rand() * 47.3;
     const jf = jungleness(x, z);
-    if (jf < 0.05) continue;
+    if (jf < 0.05 || volcSpill(x, z) > 0.42) continue; // (not where the volcano's ash has spilled over: lava.js)
     const y = heightAt(x, z);
     const nr = nearestRoad(x, z);
     if (nr.d < ROAD_W / 2 + 0.75 || ravineDist(x, z) < 2.7 || near(x, z, keepOut) || streamDist(x, z) < 0.55) continue;
@@ -458,7 +458,7 @@ export function buildJungle() {
   const thick = [[palm, 1.1, 0.5], [palm, 1.25, 0.5], [jungleTree, 1.0, 0.75], [bigLeaf, 1.45, 0.45], [bigLeaf, 1.1, 0.4], [fern, 1.15, 0.35], [fern, 0.9, 0.3]];
   for (let tries = 0, n = 0; tries < 12000 && n < 300; tries++) {
     const x = -5 + rand() * 16.85, z = -66 + rand() * 29.5;
-    if (jungleness(x, z) < 0.5) continue;
+    if (jungleness(x, z) < 0.5 || volcSpill(x, z) > 0.42) continue;
     const y = heightAt(x, z);
     if (y > 2.6 || onRange(x, z)) continue;
     const nr = nearestRoad(x, z);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
 import {
-  canyon, bypass, CJUMP, CRACK, crackX, ROCKFALL_Z, MESAS, mesaQ, mesaHeight, inCanyon, heightAt, nearestRoad, stripMesh, ROAD_W,
+  canyon, bypass, CJUMP, CRACK, crackX, ROCKFALL_Z, MESAS, mesaQ, mesaHeight, inCanyon, heightAt, nearestRoad, stripMesh, ROAD_W, volcSpill,
 } from './terrain.js';
 import { mat, shadowy, makeContext } from './props.js';
 import { woodSign, canvasMat } from './ridge.js';
@@ -151,9 +151,10 @@ function hoodoo(ctx, x, z, h, rand) {
   const g = new THREE.Group();
   let y = 0;
   const n = Math.max(2, Math.round(h / 0.7));
+  const volc = volcSpill(x, z) > 0.3; // (dark lava rock, where Lava Island's gravel has spilled over)
   for (let k = 0; k < n; k++) {
-    const r = 0.55 - k * 0.04 + rand() * 0.08;
-    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockM[(k + Math.floor(rand() * 3)) % 4]);
+    const r = 0.55 - k * 0.04 + rand() * 0.08, ri = (k + Math.floor(rand() * 3)) % 4;
+    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), volc ? volcRockM[ri % 3] : rockM[ri]);
     b.position.set((rand() - 0.5) * 0.12, y + r * 0.7, (rand() - 0.5) * 0.12);
     b.scale.set(1, 0.8, 1);
     b.rotation.y = rand() * 6;
@@ -519,8 +520,9 @@ function boulders(ctx) {
     const a = rand() * 6.28, q = 1.15 + rand() * 0.35;
     const x = M.x + Math.cos(a) * M.rx * q, z = M.z + Math.sin(a) * M.rz * q;
     if (!inCanyon(x, z) || x > 83.4 || z < -83.4 || x < 37 || z > -38.5 || roadsD(x, z) < 1.4 || Math.abs(x - crackX(z)) < CRACK.top + 0.6 || !ctx.free(x, z, 0.4)) continue;
-    const r = 0.22 + rand() * 0.45;
-    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockM[Math.floor(rand() * 4)]);
+    const r = 0.22 + rand() * 0.45, ri = Math.floor(rand() * 4);
+    // (dark volcanic rock near Lava Island, where its gravel has spilled over into the sand)
+    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), volcSpill(x, z) > 0.3 ? volcRockM[ri % 3] : rockM[ri]);
     b.position.set(x, heightAt(x, z) + r * 0.25, z);
     b.scale.set(1, 0.7 + rand() * 0.3, 1);
     b.rotation.set(rand(), rand() * 6, rand());
@@ -548,13 +550,15 @@ function rockfall(ctx) {
 }
 
 // a border of red rocks along Lava Island's edge (only the road runs through it)
+// (dark volcanic rock mostly, the island's own, in a wavy line, with the odd red one from the desert)
+const volcRockM = P.basalt.map((c) => mat(c));
 function islandBorder(ctx) {
   const { rand } = ctx;
   for (let z = -37.6; z > -83.6; z -= 0.9 + rand() * 0.4) {
-    const x = 36.55 + (rand() - 0.5) * 0.3;
+    const x = 36.5 + 0.28 * Math.sin(z * 0.61) + (rand() - 0.5) * 0.24;
     if (roadsD(x, z) < 1.2 || mesaHeight(x, z) > 0.6) continue;
-    const r = 0.38 + rand() * 0.22;
-    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rockM[Math.floor(rand() * 4)]);
+    const r = 0.32 + rand() * 0.3;
+    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), rand() < 0.8 ? volcRockM[Math.floor(rand() * 3)] : rockM[Math.floor(rand() * 4)]);
     b.position.set(x, heightAt(x, z) + r * 0.2, z);
     b.scale.set(1, 0.75 + rand() * 0.25, 1.15);
     b.rotation.set(rand(), rand() * 6, rand());

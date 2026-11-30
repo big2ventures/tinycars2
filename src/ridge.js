@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { TILES, HALF, ROAD_W, drift, summit, cave, desert, DESERT, PLAZA, CAVE, SNOW_ROAD, JRUN, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask, seeThrough, onRange } from './terrain.js';
+import { TILES, HALF, ROAD_W, drift, summit, cave, desert, desertUp, DESERT, DESERT_UP, PLAZA, CAVE, SNOW_ROAD, JRUN, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask, seeThrough, onRange } from './terrain.js';
 import { mat, glow, shadowy, makeContext, streetLamp, rock } from './props.js';
 
 // Tiles 8-10: Lantern Ridge. A cedar-forest mountain with a narrow drift road over it: three
@@ -121,10 +121,13 @@ function wallsAndRails(ctx) {
     inFlatRange(LOOKOUT, p, side) || inFlatRange(SHRINE, p, side, 0) || (side < 0 && i + 3 > M.a && i < M.b)); // (open where the summit road turns off)
   // (open where the cave road joins, the old temple's walls instead of rails, Lava Island's bridges
   // have their own parapets (lava.js), open where the desert road forks off and into the plaza)
+  // (the volcano climb and the spiral: no wall where one runs into the other, only along the gore between them)
+  const over = (r, a, b, p, side) => { const [x, z] = off(p, side, p.hw + 0.3); for (let k = a; k < b; k++) { const q = r[k]; if ((q.x - x) ** 2 + (q.z - z) ** 2 < (q.hw + 0.35) ** 2) return true; } return false; };
   const nearPlaza = (p, side) => { const [x, z] = off(p, side, p.hw + 0.3); return Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r + 0.25; };
   roadSides(walls, rails, summit, M.i0, (p, side, i) => (side < 0 && i > SNOW_ROAD.iJoin - 45 && i < SNOW_ROAD.iJoin + 4) || Math.abs(i - JRUN.temple) < 24 ||
-    p.span || (side > 0 && i > DESERT.iF - 6 && i < DESERT.iF + 40) || (i > summit.length - 80 && nearPlaza(p, side)));
+    p.span || (side > 0 && i > DESERT.iF - 6 && i < DESERT.iF + 40) || (side > 0 && i > DESERT_UP.iM - 90 && i < DESERT_UP.iM + 40 && over(desertUp, 0, desertUp.length, p, side)) || (i > summit.length - 80 && nearPlaza(p, side)));
   roadSides(walls, rails, desert, 0, (p, side, i) => p.span || i < (side > 0 ? 8 : 36));
+  roadSides(walls, rails, desertUp, 0, (p, side, i) => p.span || !p.lava || i < 4 || i > desertUp.length - 6 || over(summit, DESERT.iF, DESERT_UP.iM + 40, p, side));
   // the cave road outside the range: up to the cave mouth, and out of the monster head (not where
   // it runs alongside the jungle road at the meeting point)
   roadSides(walls, rails, cave, 0, (p, side, i) => (i > CAVE.iE - 2 && i < CAVE.iH + 2) || (i > cave.length - 40 && side > 0));
