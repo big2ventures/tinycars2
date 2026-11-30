@@ -19,6 +19,7 @@ import { buildDesert } from './desert.js';
 import { buildSky, clearSkyWay } from './sky.js';
 import { buildWinter } from './winter.js';
 import { buildFoothills, clearSpurs } from './foothills.js';
+import { buildSignposts } from './signposts.js';
 import { buildDesk, DESK, PRINTER, PAPER } from './desk.js';
 import { makePrinter, createIntro } from './printer.js';
 import { buildToyTrack } from './toytrack.js';
@@ -106,6 +107,8 @@ const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, harbor, bui
 clearSkyWay(tiles.filter((t) => t !== skyFair && t.group && t.taken)); // (the Sky Fair's road runs out over the harbor's corner and through the desert)
 clearSpurs(tiles.filter((t) => t.group && t.taken)); // (the foothills east of Mountain Pass's mountain stand where trees were)
 tiles.push(buildFoothills());
+const signposts = buildSignposts(tiles.filter((t) => t.group && t.taken));
+tiles.push(signposts);
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 // Every street lamp has its own light, but a light costs every pixel on screen something, even
@@ -570,4 +573,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { breakables, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { breakables, signposts: signposts.spots, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
