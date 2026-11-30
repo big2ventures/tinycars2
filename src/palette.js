@@ -153,6 +153,10 @@ export const P = {
   ash: '#9b8b8f',
   ashLight: '#b8a7a6',
   cinder: '#7a4a48',
+  // the desert canyon: warm sand, red and orange rock in bands, a dusty rally road
+  sand: '#f3cd8e', sandLight: '#f8dcaa', sandDark: '#e6b676', sandDeep: '#d89f63',
+  canyonRock: ['#c9573c', '#e07a45', '#efa064', '#b2472f'], canyonTop: '#de9058',
+  rallyDirt: '#d9a066', rallyRut: '#bf844f', rallyShoulder: '#e9bb80',
   lavaRoad: '#dcc6a6',
   lavaRoadEdge: '#b49a80',
   lavaRoadLine: '#ffb14a',

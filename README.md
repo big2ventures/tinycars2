@@ -29,7 +29,7 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - The jump: yellow boost chevrons up a wooden ramp, a gap over a little creek, and a long landing ramp that flares out a bit. The boost means you always clear it, and the car straightens up in the air towards the landing
 - The creek starts at a small spring pool, runs under the jump and drops off the south edge as a little waterfall
 - Red-and-white curbs on the corners and down the start straight, white edge lines, tyre stacks round the outside of the corners with room to run wide
-- After a lap, take the exit lane: painted arrows bend off the start straight, an EXIT sign stands where it splits, and the curbs have a gap. It ends at the north edge, ready for the next area
+- After a lap, take the exit lane: painted arrows bend off the start straight, an EXIT sign stands where it splits, and the curbs have a gap. It runs on north into the Desert Canyon
 - Two grandstands overlooking the start straight, a pit garage in the infield, a golden trophy on the infield hill and two race cars (they bank through the turn and fly the jump too). The blue one waits on the grid; the purple one laps
 - **The race:** drive up to the grid and the blue car's waiting. The start lights on the arch count down 3, 2, 1 and go green, then it's one lap against the blue car with a lap timer and your place on screen. At the line: confetti, fireworks and a little podium with your time (your best is remembered in this browser), then the exit lane or another lap for a rematch. The blue car drives a good line, eases off a little if you fall far behind and pushes a little when you're ahead: a clean lap of about 17.4 seconds wins, about 17.9 loses. It's solid, so you can bump it, and it goes round you rather than through you. While you race, the purple car pulls over onto the grass. The blue car does a cool-down lap and stops on the grid again
 - Lighthouse Cove's bay reaches into the raceway's south-west tile, so the board stays one rectangle along the east side
@@ -59,10 +59,18 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - A dark rocky island of basalt and ash in a moat of glowing, slowly flowing lava, with a big cute low-poly volcano in the middle: lava rivers run down its sides, a lava pool bubbles in the crater and smoke puffs drift up from the top. At dusk the lava glows brighter and the crater lights the whole cone warm orange
 - The jungle road crosses a little arched stone bridge over the lava and goes under a LAVA ISLAND gate with fire bowls, across the island's flat north end and spirals up round the volcano, crossing the lava rivers on small bridges, with bumps and drifts on the way (the island road is a little slippery). Low basalt walls keep you on it, and glowing lava lanterns line it so the road is always easy to see, even at dusk
 - The summit plaza on the volcano's shoulder: a paved circle with a low wall, a 1-2-3 podium with a volcano flag, a camera on a tripod and the photo spot. Driving in sets off confetti and fireworks. Park on the photo spot for a camera flash and the "Print it for real" button (for now it only logs the click; the shop isn't built yet)
-- On the far side, low down, a second road forks off over the lava to the east edge, ending behind a barrier with a DESERT CANYON / coming soon sign, ready for the desert canyon
+- On the far side, low down, a second road forks off over the lava to the east edge and on into the Desert Canyon (a DESERT CANYON / rally stage sign points the way)
 - Basalt columns, boulders, glowing cracks, fire lilies and little steam vents
 
-**13–15 and 18–20. Back Country** (the rest of the two back rows)
+**13, 14, 18 and 19. Desert Canyon** (the back-right corner, behind the Hilltop Raceway)
+- The raceway's exit lane runs on past a CANYON RALLY banner, and the grass fades into warm sand dunes. Big flat-topped mesas of red and orange rock with tall, calm stepped faces stand around the edges, with a butte in the middle, two rock arches (the road runs under one), rock spires, boulders, saguaro, barrel and prickly-pear cacti, tumbleweeds rolling across the sand and a sun-bleached cow skull on a rock
+- A little abandoned gas station ("GAS ★ CACTUS JACK ★") with a pump, oil drums and a glowing sign that lights the forecourt at dusk
+- The rally stage: a dusty dirt road with ruts and fast, wide sweeping curves round the butte. The tyres kick up dust clouds, the dirt is a little slippery, and the drift score works here too
+- The canyon jump: a timber ramp with a boost strip launches the car over a deep crack in the rock onto a landing ramp on the far side. It always makes the landing, at any speed. A BYPASS road forks off before the ramp and goes round the crack's mouth, and a car that drops into the crack can drive out along its sandy floor (a rockfall closes off its far end, so there's no dead end)
+- Fire barrels with flickering flames line the road and the bypass, so it's never too dark at dusk
+- Both roads meet before Lava Island's edge (a border of red rocks; only the road goes through) and carry on as Lava Island's desert road, up to the volcano
+
+**11 and 16. Back Country** (the rest of the two back rows)
 - Plain low-poly grass and rock with gentle hills and a few rock clusters, for now, so the board stays one clean rectangle
 
 **The Desk** (its own area, off to the west, not joined to any tile)
@@ -137,7 +145,8 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/room.js` | The bedroom floor: boards, rug, cat, blocks, book, crayons, sock, brick house, bed, sunbeams, the hints, the passage under the bed, and driving on the floor and out onto the board |
 | `src/ridge.js` | The Lantern Ridge tiles: stone walls, guard rails, cedars and pines (snowy up high), chevron boards, lamps, the shrine, the summit lookout, signs, barriers, and the island roads' basalt walls |
 | `src/drift.js` | The drift score on the drift road, the summit road and the snow road |
-| `src/lava.js` | Lava Island: the lava moat and rivers, crater pool, smoke and steam, the stone bridges, gate, lava lanterns, the summit plaza (podium, photo spot) and the desert road's barrier sign |
+| `src/lava.js` | Lava Island: the lava moat and rivers, crater pool, smoke and steam, the stone bridges, gate, lava lanterns, the summit plaza (podium, photo spot) and the desert road's sign |
+| `src/desert.js` | The Desert Canyon: the jump's ramps, rock arches and spires, cacti, tumbleweeds, the skull, the gas station, fire barrels, the CANYON RALLY banner, the rockfall and boulders |
 | `src/snow.js` | The Snowy Peaks tiles (chalet ledge, snowman and sled, frozen waterfall, snowy forest, snowfall) and the plain back-row tiles |
 | `src/cave.js` | The pirate smugglers' cave inside the range: its floor and rock walls, the lagoon and ship, treasure, camp, waterfall cave, plank bridge, the cave mouth, the monster head, and the low tunnel camera |
 | `src/jungle.js` | The jungle at the range's foot: palms, ferns, big leaves, vine trees, temple ruins, the rope bridge and gorge stream, and the trees on the range's tail |

@@ -156,6 +156,7 @@ export function createFx(scene) {
   const smoke = puffs(scene, { max: 90, color: 0xf4f1ee, opacity: 0.6, size: 0.22 });
   const spray = puffs(scene, { max: 120, color: 0xffffff, opacity: 0.85, size: 0.1 }); // snow thrown up by the tyres
   const drops = puffs(scene, { max: 140, color: 0xbfeeff, opacity: 0.8, size: 0.07 }); // water thrown up crossing a stream
+  const dust = puffs(scene, { max: 140, color: 0xe8c08a, opacity: 0.62, size: 0.26 }); // dust off the canyon's dirt and sand
   const confetti = bits(scene, {
     max: 320, gravity: 5, drag: 2.2, spin: 7,
     geometry: new THREE.PlaneGeometry(0.16, 0.1),
@@ -173,7 +174,20 @@ export function createFx(scene) {
   let smokeAcc = 0;
   // (snow: on the icy snow road, where the tyres throw up a spray of snow instead of smoke; side:
   // which way the car is sliding, so the spray flies out from the outside of the slide)
-  function tyres(dt, wheels, skid, moving, snow = false, side = [0, 0]) {
+  // (dusty: in the desert canyon, a cloud of dust trails off the tyres whenever the car's moving,
+  // thicker the faster it goes and billowing when it slides; back: the way behind the car)
+  let dustAcc = 0;
+  function tyreDust(dt, wheels, speed, skid, back = [0, 0]) {
+    dustAcc += dt * (Math.max(0, Math.abs(speed) - 2) * 2.4 + 34 * skid);
+    while (dustAcc > 1) {
+      dustAcc -= 1;
+      const w = wheels[Math.floor(Math.random() * wheels.length)];
+      dust.emit(w[0] + (Math.random() - 0.5) * 0.3, w[1] + 0.1, w[2] + (Math.random() - 0.5) * 0.3,
+        back[0] * (0.6 + Math.random()) + (Math.random() - 0.5) * 1.1, 0.35 + Math.random() * 0.6, back[1] * (0.6 + Math.random()) + (Math.random() - 0.5) * 1.1,
+        0.9 + Math.random() * 0.8, 0.8 + skid * 0.9 + Math.random() * 0.4);
+    }
+  }
+  function tyres(dt, wheels, skid, moving, snow = false, side = [0, 0], dusty = false) {
     wheels.forEach((w, k) => {
       if (skid > 0.05 && moving) {
         if (last[k]) skids.add(last[k], w, Math.min(1, 0.4 + skid), snow);
@@ -188,7 +202,7 @@ export function createFx(scene) {
         spray.emit(w[0] + (Math.random() - 0.5) * 0.2, w[1] + 0.08, w[2] + (Math.random() - 0.5) * 0.2,
           side[0] * (1.5 + Math.random() * 2) + (Math.random() - 0.5) * 1.2, 1.4 + Math.random() * 1.6, side[1] * (1.5 + Math.random() * 2) + (Math.random() - 0.5) * 1.2, 0.45 + Math.random() * 0.35, 0.6 + Math.random() * 0.7);
       }
-    } else if (skid > 0.05 && moving) {
+    } else if (skid > 0.05 && moving && !dusty) {
       smokeAcc += dt * 26 * skid;
       while (smokeAcc > 1) {
         smokeAcc -= 1;
@@ -246,8 +260,9 @@ export function createFx(scene) {
     smoke.tick(dt);
     spray.tick(dt);
     drops.tick(dt);
+    dust.tick(dt);
     confetti.tick(dt);
     sparks.tick(dt);
   }
-  return { tyres, splash, burst, confettiBurst, firework, tick };
+  return { tyres, tyreDust, splash, burst, confettiBurst, firework, tick };
 }

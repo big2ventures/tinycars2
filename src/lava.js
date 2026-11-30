@@ -13,7 +13,7 @@ import { mergeGroup } from './bake.js';
 // podium, the photo spot and (in main.js) the Buy button and confetti. Lava all round in the moat,
 // lava rivers down the cone (the road crosses them on little bridges), smoke puffs from the crater,
 // and lava lanterns along the road so it's always easy to see, even at dusk. On the far side the
-// desert road forks off over the moat to the east edge, behind a barrier, for later.
+// desert road forks off over the moat to the east edge, where the desert canyon carries on.
 
 const basaltM = P.basalt.map((c) => mat(c)), basaltLight = mat(P.basaltLight), ashM = mat(P.ash), ashLight = mat(P.ashLight);
 const paveM = mat('#eadfcb', { roughness: 0.85 }), paveLine = mat('#ffffff', { roughness: 0.7 });
@@ -456,10 +456,10 @@ function plaza(ctx) {
   return { inA, spot: { x, z, yaw: fa } };
 }
 
-// --- The desert road's end: a sign by the barrier (ridge.js builds the barrier) ---------------------
+// --- The desert road's end: a sign where it runs on into the desert canyon --------------------------
 function desertSign(ctx) {
   const e = desert[desert.length - 6];
-  const s = woodSign(['DESERT CANYON', 'coming soon!']);
+  const s = woodSign(['DESERT CANYON', 'rally stage  →']);
   s.scale.setScalar(0.8);
   const x = e.x - e.tx * 0.6 + e.nx * (e.hw + 0.9), z = e.z - e.tz * 0.6 + e.nz * (e.hw + 0.9);
   s.position.set(x, heightAt(x, z) - 0.05, z);

@@ -1,6 +1,6 @@
-import { nearestRoad, drift, summit, cave } from './terrain.js';
+import { nearestRoad, drift, summit, cave, canyon, bypass } from './terrain.js';
 
-// The drift score on Lantern Ridge's drift road (and on the summit road and the icy snow road). Slide through a corner and a small score counts
+// The drift score on Lantern Ridge's drift road (and on the summit road, the icy snow road and the desert canyon's rally road). Slide through a corner and a small score counts
 // up while you're sideways; finish the slide without touching a rail or a wall and it pops up,
 // worth double in a hairpin. Touch one and the slide's score is lost.
 export function createDriftScore({ drive, car }) {
@@ -29,7 +29,7 @@ export function createDriftScore({ drive, car }) {
     if (S.hide > 0 && (S.hide -= dt) <= 0) { el.className = ''; el.hidden = true; }
     const inCave = drive.on && drive.world.inCave?.(car.position.x, car.position.z);
     const r = drive.on && !drive.onTrack ? (inCave ? cave : nearestRoad(car.position.x, car.position.z).road) : null;
-    const on = r === drift || r === summit || r === cave; // (Lantern Ridge's drift road, the snow road down to the jungle, and the cave road)
+    const on = r === drift || r === summit || r === cave || r === canyon || r === bypass; // (Lantern Ridge's drift road, the snow road down to the jungle, the cave road, and the desert canyon's rally road)
     if (!on) { if (S.active) { S.active = false; S.hide = 0.01; } return; }
     const slip = Math.abs(drive.slip), sp = Math.abs(drive.speed);
     if (slip > 0.15 && sp > 4.5 && !drive.air) {

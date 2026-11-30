@@ -25,17 +25,18 @@ export const TILES = [
   { ix: 8, cx: -24, cz: -24, name: 'Lantern Ridge' },
   { ix: 9, cx: -24, cz: 0, name: 'Lantern Ridge' },
   // two back rows, along the whole back edge: one big snowy mountain over the two tiles behind
-  // Lantern Ridge, Lava Island over the two east of the jungle, and for now plain grass and rock
+  // Lantern Ridge, Lava Island over the two east of the jungle, the desert canyon in the back-right
+  // corner, and for now plain grass and rock
   { ix: 10, cx: -24, cz: -48, name: 'Snowy Peaks' },
   { ix: 11, cx: 0, cz: -48, name: 'Back Country' },
   { ix: 12, cx: 24, cz: -48, name: 'Lava Island' },
-  { ix: 13, cx: 48, cz: -48, name: 'Back Country' },
-  { ix: 14, cx: 72, cz: -48, name: 'Back Country' },
+  { ix: 13, cx: 48, cz: -48, name: 'Desert Canyon' },
+  { ix: 14, cx: 72, cz: -48, name: 'Desert Canyon' },
   { ix: 15, cx: -24, cz: -72, name: 'Snowy Peaks' },
   { ix: 16, cx: 0, cz: -72, name: 'Back Country' },
   { ix: 17, cx: 24, cz: -72, name: 'Lava Island' },
-  { ix: 18, cx: 48, cz: -72, name: 'Back Country' },
-  { ix: 19, cx: 72, cz: -72, name: 'Back Country' },
+  { ix: 18, cx: 48, cz: -72, name: 'Desert Canyon' },
+  { ix: 19, cx: 72, cz: -72, name: 'Desert Canyon' },
 ];
 // where the back rows start (Lantern Ridge and the rest of the old board are south of them)
 export const BACK_Z = -36;
@@ -308,6 +309,62 @@ function islandHeight(x, z, outside) {
   const ts = smooth(2.3, 0.55, db);
   return h * (1 - ts) + (db < 0.55 ? outside : shore) * ts;
 }
+// --- The desert canyon (the back-right corner: tiles 13, 14, 18 and 19) ---------------------------
+// Warm sand with soft dunes, big flat-topped mesas of red rock with stepped faces, and a deep
+// crack (the canyon gap) running from near the back edge down to a mouth where its floor comes
+// up to the sand: the rally road jumps it, and the bypass goes round its mouth.
+export const CANYON = { x0: 36, x1: 84, z0: -84, z1: -36 };
+export const inCanyon = (x, z) => x >= CANYON.x0 && z < CANYON.z1;
+export const MESAS = [
+  { x: 78.6, z: -80.4, rx: 7.6, rz: 4.4, a: 0.12, h: 6.8 }, // the wall in the back-right corner
+  { x: 83.6, z: -64.5, rx: 3.6, rz: 8.2, a: 0.0, h: 5.4 }, // along the east edge (and on past it, so there's no gap)
+  { x: 65.4, z: -56.6, rx: 4.5, rz: 4.1, a: 0.35, h: 5.6 }, // the butte in the middle of the loop
+  { x: 40.0, z: -79.4, rx: 4.5, rz: 4.9, a: -0.2, h: 6.4 }, // west of the canyon gap
+  { x: 57.4, z: -81.2, rx: 5.4, rz: 3.6, a: 0.12, h: 5.8 }, // east of the gap, at the back
+  { x: 41.8, z: -45.2, rx: 3.3, rz: 2.7, a: 0.45, h: 2.9 }, // a little one at the front
+  { x: 82.6, z: -43.0, rx: 3.0, rz: 3.4, a: 0.0, h: 3.6 },
+];
+export const CRACK = { x: 49, z0: -82.5, z1: -58.5, top: 3.0, deep: -2.2 };
+export const crackX = (z) => CRACK.x + 0.7 * Math.sin((z + 67.2) * 0.3);
+const crackW = (z) => CRACK.top * smooth(-83.2, -80.4, z);
+// how far inside a mesa's footprint a point is (below 1: on top of it)
+export function mesaQ(m, x, z) {
+  const c = Math.cos(m.a), s = Math.sin(m.a), dx = x - m.x, dz = z - m.z;
+  const u = (dx * c - dz * s) / m.rx, v = (dx * s + dz * c) / m.rz;
+  const q = Math.pow(u ** 4 + v ** 4, 0.25);
+  return q * (1 + 0.045 * Math.sin(Math.atan2(v, u) * 5 + m.x));
+}
+const sandBase = (x, z) => 0.72 + 0.16 * Math.sin(x * 0.31 + z * 0.17) + 0.12 * Math.sin(z * 0.43 - x * 0.21);
+export function mesaHeight(x, z) {
+  let top = 0;
+  for (const m of MESAS) {
+    const q = mesaQ(m, x, z);
+    if (q > 1.45) continue;
+    // a talus skirt, then stepped faces: ledges and tall flat cliffs, so the faces are big and calm
+    const f = smooth(1.42, 0.98, q);
+    const hgt = m.h * f + (q < 1 ? 0.12 * Math.sin(x * 0.9 + z * 0.7) : 0);
+    const STEP = 1.45, t = hgt / STEP, k = Math.floor(t);
+    top = Math.max(top, STEP * (k + smooth(0.5, 0.92, t - k)));
+  }
+  return top;
+}
+let noCrack = false; // (while the canyon's roads take their heights: they ride over the gap)
+function canyonHeight(x, z, outside) {
+  let h = sandBase(x, z) + mesaHeight(x, z);
+  // the canyon gap: sheer walls down to a sandy floor, which comes up to the sand at its mouth
+  const w = crackW(z);
+  if (w > 0 && z < CRACK.z1 + 0.5 && !noCrack) {
+    const dx = Math.abs(x - crackX(z));
+    if (dx < w + 0.1) {
+      const fy = CRACK.deep + (sandBase(x, z) - CRACK.deep) * smooth(-66.5, -58.5, z);
+      if (fy < h) h += (fy - h) * smooth(w, w - 0.45, dx);
+    }
+  }
+  // meeting the tiles next door level: the raceway in front and Lava Island to the west
+  // (the sand rises gently from the raceway's grass)
+  const tb = Math.max(smooth(2.4, 0.2, x - CANYON.x0), smooth(6, 0.2, CANYON.z1 - z));
+  return h + (outside - h) * tb;
+}
 const RING_D = RING.map(([x, z]) => mtnD(x, z));
 // the nearest point on the snow road's line: how far, its height, and how far it is from the core
 function ringNear(x, z, L = RING) {
@@ -448,6 +505,7 @@ export function rawHeight(x, z, creek = true) {
   // rocky headland for the lighthouse, poking out into the water
   h += headland.h * Math.exp(-((x - headland.x) ** 2 + (z - headland.z) ** 2) / (headland.r * headland.r));
   if (inIsland(x, z)) return islandHeight(x, z, h);
+  if (inCanyon(x, z)) return canyonHeight(x, z, h);
   if (creek && x > 60 && z > -6) {
     // the spring's pool and the creek: a shallow channel with soft banks
     const dc = Math.min(creekDist(x, z), Math.hypot(x - SPRING.x, z - SPRING.z) - SPRING.r + 0.7);
@@ -752,9 +810,8 @@ function dropShortSpans(r) {
   }
 }
 dropShortSpans(summit);
-// The desert road (for later): it forks off the spiral's first bend at the volcano's foot, crosses
-// the moat on a stone bridge and stops at the east edge behind a barrier, ready for the desert
-// canyon to carry on towards the back-right corner
+// The desert road: it forks off the spiral's first bend at the volcano's foot, crosses the moat on a
+// stone bridge and runs to the east edge, where the desert canyon's rally road carries on
 export const DESERT = { iF: 0 };
 const DESERT_PTS = (() => {
   const s0 = summit.findIndex((p, i) => i > SNOW_ROAD.iL && p.z < -62.5); // (just round the first bend)
@@ -775,6 +832,81 @@ for (const p of desert) {
   if (low(0) || (low(1) && low(-1))) { p.span = true; p.cutL = p.cutR = true; }
 }
 dropShortSpans(desert);
+// The canyon rally road: from the raceway's exit lane, round the butte, between the walls and over
+// the canyon gap on a big jump, to the desert road on Lava Island. The bypass leaves it before the
+// jump's ramp and goes round the gap's mouth (where anyone who falls in can drive out), and meets
+// it again before the island.
+// the jump, in its own frame: s along the road from the lip (the run-up is negative), t across it
+export const CJUMP = { ox: 0, oz: -67.2, ux: -1, uz: 0, up0: -4.0, land: 0, down1: 0, h: 1.4, hl: 0.8, boost: 14, gapBoost: true, y: 0, yaw: Math.PI, hw: 2.3 };
+CJUMP.ox = crackX(CJUMP.oz) + CRACK.top + 0.6;
+CJUMP.land = 2 * CRACK.top + 1.2;
+CJUMP.down1 = CJUMP.land + 5;
+const CANYON_PTS = [
+  [59.8, -36], [59.9, -38.6], [60.6, -41.5], [62.6, -44.3], [66.3, -46.2], [70.8, -46.8], [74.4, -49], [76.2, -52.8], [76, -57],
+  [74.8, -61], [73.0, -64.8], [69.8, -68.2], [66.0, -69.6], [62.6, -68.6], [60, -67.4], [57, -67.2], // round the butte
+  [52, -67.2], [48, -67.2], [44, -67.2], [41.6, -67.1], [39.9, -66.6], [38.1, -65.9], [36, -65.1], // over the jump to the island
+];
+const BYPASS_PTS = [
+  [66.4, -69.5], [64.0, -68.4], [61.8, -66.3], [59.4, -63.9], [56.6, -61.5], [53.4, -58.6], [50.4, -56.4], [47.2, -55.5], [43.9, -56.4],
+  [41.6, -58.9], [40.6, -61.6], [39.4, -64.4], [37.9, -65.75],
+];
+noCrack = true;
+export const canyon = makeRoad(CANYON_PTS, { width: 3.0, name: 'canyon' });
+export const bypass = makeRoad(BYPASS_PTS, { width: 2.8, name: 'bypass' });
+noCrack = false;
+{
+  const N = canyon.length, at = (i) => canyon[Math.min(N - 1, Math.max(0, i))];
+  const kap = canyon.map((p, i) => { const a = at(i - 12), b = at(i + 12); const d = Math.atan2(b.tz, b.tx) - Math.atan2(a.tz, a.tx); return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) / (24 * 0.104); });
+  canyon.forEach((p, i) => {
+    let k = 0;
+    for (let j = -10; j <= 10; j++) k += kap[Math.min(N - 1, Math.max(0, i + j))] / 21;
+    p.kap = k; p.pin = k > 0.2; p.dirt = true;
+    p.hw = 1.5 + 0.45 * smooth(0.06, 0.18, k); // (wider through the bends, with room to slide)
+  });
+  // level with the exit lane where it starts and with the desert road where it ends
+  const y0 = exitLane[exitLane.length - 1].y, y1 = desert[desert.length - 1].y;
+  for (let i = 0; i < 30; i++) canyon[i].y += (y0 - canyon[i].y) * smooth(30, 0, i);
+  for (let i = N - 30; i < N; i++) canyon[i].y += (y1 - canyon[i].y) * smooth(N - 30, N - 1, i);
+  for (let i = 0; i < 16; i++) canyon[i].hw += (exitLane.width / 2 - canyon[i].hw) * smooth(16, 0, i);
+  for (let i = N - 16; i < N; i++) canyon[i].hw += (desert[desert.length - 1].hw - canyon[i].hw) * smooth(N - 16, N - 1, i);
+  // the jump: a ramp up to the lip, the gap over the canyon, and a long landing ramp, with a boost
+  // strip up the ramp so the car always clears it (in the gap the samples follow the flight)
+  const J = CJUMP, onJ = (p) => Math.abs(p.z - J.oz) < 1.5 && Math.abs(p.x - J.ox) < 18;
+  const sOf = (p) => (p.x - J.ox) * J.ux + (p.z - J.oz) * J.uz;
+  let lipY = 0, landY = 0, base0 = 0;
+  canyon.forEach((p) => { if (onJ(p) && Math.abs(sOf(p) - J.up0) < 0.06) base0 = p.y; });
+  canyon.forEach((p) => {
+    if (!onJ(p)) return;
+    const s = sOf(p);
+    const w = smooth(J.up0 - 4, J.up0 - 1, s) * smooth(J.down1 + 3, J.down1 + 0.5, s); // (level through the jump)
+    p.y += (base0 - p.y) * w;
+    if (w > 0.5) { p.hw = 1.6; p.kap = 0; p.pin = false; }
+    if (s >= J.up0 && s <= 0) { p.y += J.h * (s - J.up0) / -J.up0; p.deck = 'ramp'; p.dw = 1.75; lipY = p.y; }
+    else if (s > 0 && s < J.land) p.gap = true;
+    else if (s >= J.land && s <= J.down1) {
+      p.y += J.hl * (J.down1 - s) / (J.down1 - J.land);
+      p.deck = 'ramp';
+      p.dw = 1.75 + 0.7 * smooth(J.land + 3, J.land + 0.8, s); // (the landing flares out a bit)
+      if (!landY) landY = p.y;
+    }
+  });
+  canyon.forEach((p) => {
+    if (!p.gap) return;
+    const f = sOf(p) / J.land;
+    p.y = lipY + (landY - lipY) * f + 2.4 * f * (1 - f);
+  });
+  J.y = lipY;
+  J.base = base0;
+}
+{
+  bypass.forEach((p) => { p.hw = 1.4; p.kap = 0; p.pin = false; p.dirt = true; });
+  // (level with the rally road where it leaves it and where it meets it again)
+  const yA = canyon[nearIx(canyon, BYPASS_PTS[0][0], BYPASS_PTS[0][1])].y;
+  const yB = canyon[nearIx(canyon, BYPASS_PTS[BYPASS_PTS.length - 1][0], BYPASS_PTS[BYPASS_PTS.length - 1][1])].y;
+  const N = bypass.length;
+  for (let i = 0; i < 30; i++) bypass[i].y += (yA - bypass[i].y) * smooth(30, 0, i);
+  for (let i = N - 30; i < N; i++) bypass[i].y += (yB - bypass[i].y) * smooth(N - 30, N - 1, i);
+}
 // The cave road: the drift road's downhill run carries on round into a cave mouth at the snowy
 // mountain's north-east foot (CAVE_IN), runs inside the whole range (the pirate smugglers' cave:
 // see cave.js) and comes out through the monster head's mouth (HEAD), then meets the snow road at
@@ -823,7 +955,7 @@ export const SHRINE = flatBeside(nearIx(drift, -25.6, -22.35), -1, 2.3, 2.1);
 const FLATS = [LOOKOUT, SHRINE];
 export const flatLocal = (f, x, z) => ({ u: (x - f.cx) * f.ux + (z - f.cz) * f.uz, v: (x - f.cx) * f.vx + (z - f.cz) * f.vz });
 export const inFlat = (f, x, z, m = 0) => { const { u, v } = flatLocal(f, x, z); return Math.abs(u) < f.hl - m && v > 0 && v < f.d1 - m; };
-export const roads = [road, track, exitLane, link, drift, summit, cave, desert];
+export const roads = [road, track, exitLane, link, drift, summit, cave, desert, canyon, bypass];
 
 // Road sample index at a fraction t (0..1) of the stretch of a road inside a tile
 export function roadAt(tileIx, t, r = road) {
@@ -943,16 +1075,9 @@ export function ridgeBlocks(x, z, deep = false) {
   if (inIsland(x, z) && Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r - 0.35) return false;
   const { d, road: r, i } = nearestRoad(x, z);
   if (d > ROAD_W / 2 - 0.12 && ravineDist(x, z) < 2.7 && !deckAt(x, z)) return !deep; // (the gorge, off the rope bridge)
-  if (r === desert && i >= r.length - 14) {
-    // the barrier across the desert road's end is solid: nothing gets past it
-    // (its ends are cut back at an angle where they meet the road's edges, so a car that drives
-    // into the corner slides out of it instead of being wedged in)
-    const b = r[r.length - 4], past = (x - b.x) * b.tx + (z - b.z) * b.tz;
-    const side = Math.abs((x - b.x) * b.nx + (z - b.z) * b.nz);
-    if (past > -0.1 - Math.max(0, side - (b.hw - 1.1))) return !deep || past > 0.6;
-  }
   if (r === summit && i > r.length - 40 && d > ROAD_W / 2 - 0.12 && Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r + 0.2) return !deep; // (the plaza's wall)
-  if ((r === drift && i >= DRIFT_FENCE) || r === summit || r === cave || r === desert) {
+  // (the canyon's roads too, where they reach in over Lava Island's edge: the island's fence is unbroken)
+  if ((r === drift && i >= DRIFT_FENCE) || r === summit || r === cave || r === desert || ((r === canyon || r === bypass) && inIsland(x, z))) {
     // (d is the distance past the edge of a ROAD_W road, so the road's own edge is at ROAD_W / 2)
     if (d <= ROAD_W / 2 - 0.12) return false;
     if (d < ROAD_W / 2 + 1.3) return !deep;
@@ -961,13 +1086,36 @@ export function ridgeBlocks(x, z, deep = false) {
   return ridgeMask(x, z) > 0.2 && rawHeight(x, z) > 1.0;
 }
 
+// Drive mode in the desert canyon: the mesas' rock is solid (their faces, not the sandy skirts
+// round them); the sand, the canyon gap's floor and the roads are all open
+export function canyonBlocks(x, z) {
+  // (along Lava Island's edge a border of rocks: only the road goes through, onto the island)
+  if (z < CANYON.z1 && x > CANYON.x0 - 3 && x < CANYON.x0 + 0.9) return nearestRoad(x, z).d > ROAD_W / 2 - 0.12;
+  if (!inCanyon(x, z)) return false;
+  for (const m of MESAS) if (mesaQ(m, x, z) < MESA_SOLID) return true; // (the faces, and the steep skirt below them)
+  // a rockfall closes off the canyon gap's narrow far end (so a car down there never drives into a dead end)
+  if (z < ROCKFALL_Z && Math.abs(x - crackX(z)) < crackW(z)) return true;
+  return false;
+}
+const MESA_SOLID = 1.42;
+export const ROCKFALL_Z = -72.8;
+const mesaIn = (x, z) => MESAS.reduce((q, m) => Math.min(q, mesaQ(m, x, z)), 9);
+// never to be crossed, even by a car that's got stuck inside something (only back out): deeper into a
+// mesa, or along Lava Island's border away from the road
+export function canyonHard(x, z, ox, oz) {
+  if (z < CANYON.z1 && x > CANYON.x0 - 3 && x < CANYON.x0 + 0.9) { const d = nearestRoad(x, z).d; return d > ROAD_W / 2 - 0.12 && d >= nearestRoad(ox, oz).d; }
+  if (!inCanyon(x, z)) return false;
+  const q = mesaIn(x, z);
+  return q < MESA_SOLID && q <= mesaIn(ox, oz);
+}
+
 // How far into the strip along a mountain road's edge a point is (0 on the road, or off the
 // mountain roads), so a car caught in it is only let out towards the road
 export function ridgeEdge(x, z) {
   if ((x > 12 && !inIsland(x, z)) || z > 6 || inFlat(LOOKOUT, x, z, 0.6)) return 0;
   if (inIsland(x, z) && Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r - 0.35) return 0;
   const { d, road: r, i } = nearestRoad(x, z);
-  if (!((r === drift && i >= DRIFT_FENCE) || r === summit || r === cave || r === desert)) return 0;
+  if (!((r === drift && i >= DRIFT_FENCE) || r === summit || r === cave || r === desert || ((r === canyon || r === bypass) && inIsland(x, z)))) return 0;
   return Math.max(0, d - (ROAD_W / 2 - 0.12));
 }
 
@@ -1080,8 +1228,38 @@ function islandColor(x, y, z, c, f, ny) {
   if (pt > 0.7 && y > LAVA.plain - 0.2) return c.copy(C.moss).offsetHSL(0, 0, (h - 0.5) * 0.05);
   return c.copy(pt < 0.35 ? C.light : C.basalt[h < 0.5 ? 1 : 0]).offsetHSL(0, 0, (h - 0.5) * 0.04);
 }
+const canyonCols = {
+  sand: new THREE.Color(P.sand), light: new THREE.Color(P.sandLight), dark: new THREE.Color(P.sandDark), deep: new THREE.Color(P.sandDeep),
+  rock: P.canyonRock.map((h) => new THREE.Color(h)), top: new THREE.Color(P.canyonTop), shoulder: new THREE.Color(P.rallyShoulder),
+  scrub: new THREE.Color('#b9b25e'),
+};
+// The desert canyon's ground: warm sand with soft lighter and darker patches, the mesas' faces in
+// bands of red and orange rock, their tops a sunny terracotta, the gap's floor a deeper sand, and the
+// grass of the raceway fading into sand in front
+function canyonColor(x, y, z, c, f, ny) {
+  const C = canyonCols, h = hash(f), pt = patch(x * 0.9, z * 0.9);
+  if (ny < 0.62) {
+    // (strata: bands of colour by height, a little wavy)
+    const band = Math.floor(y / 0.72 + 0.35 * Math.sin(x * 0.4 + z * 0.3) + 10);
+    return c.copy(C.rock[[0, 1, 2, 1, 0, 3][band % 6]]).offsetHSL(0, 0, (h - 0.5) * 0.04);
+  }
+  if (y < 0.1) return c.copy(C.deep).offsetHSL(0, 0, (h - 0.5) * 0.04);
+  if (mesaHeight(x, z) > 1.6) return c.copy(C.top).lerp(C.rock[1], pt > 0.62 ? 0.35 : 0).offsetHSL(0, 0, (h - 0.5) * 0.05);
+  const nr = nearestRoad(x, z, tgrid);
+  if ((nr.road === canyon || nr.road === bypass) && nr.d < ROAD_W / 2 + 0.5 && ny > 0.75) return c.copy(C.shoulder).offsetHSL(0, 0, (h - 0.5) * 0.04);
+  c.copy(pt < 0.32 ? C.dark : pt > 0.7 ? C.light : C.sand).offsetHSL(0, 0, (h - 0.5) * 0.035);
+  if (hash(f + 9) < 0.03 && y > 0.4) c.copy(C.scrub);
+  // the raceway's grass fades out into the sand over a few metres, in a ragged line
+  const g = smooth(-41.5, -36.3, z + (pt - 0.5) * 3 + (hash(f + 4) - 0.5) * 1.2);
+  if (g > 0) {
+    const grass = new THREE.Color().copy(colors.low).lerp(colors.high, clamp01(y / 3.2));
+    c.lerp(grass, g);
+  }
+  return c;
+}
 function groundColor(x, y, z, c, f = 0, ny = 1) {
   if (inIsland(x, z)) return islandColor(x, y, z, c, f, ny);
+  if (inCanyon(x, z)) return canyonColor(x, y, z, c, f, ny);
   if (z < BACK_Z - 0.6 && x < 12) {
     // the road shoulders: packed snow up high, then earth
     const nr = nearestRoad(x, z, tgrid);
@@ -1192,7 +1370,7 @@ function cutDoorways(m) {
 
 // the mountain's cuts are sharp, so its tiles get a finer mesh
 // (and the two tiles with the cave's mouths in them, so the rock face round each doorway is clean)
-const segs = (tile) => (tile.name === 'Lantern Ridge' || tile.ix === 11 || tile.ix === 16 ? SEGMENTS * 2 : tile.name === 'Snowy Peaks' ? Math.round(SEGMENTS * 1.5) : SEGMENTS);
+const segs = (tile) => (tile.name === 'Lantern Ridge' || tile.ix === 11 || tile.ix === 16 ? SEGMENTS * 2 : tile.name === 'Snowy Peaks' || tile.name === 'Desert Canyon' ? Math.round(SEGMENTS * 1.5) : SEGMENTS);
 function buildTile(tile) {
   const group = new THREE.Group();
   const seg = segs(tile);
@@ -1426,6 +1604,18 @@ function buildRoad() {
       group.add(stripMesh(isle, P.lavaRoad, { roughness: 0.85 }));
       group.add(stripMesh(edge, P.lavaRoadEdge, { roughness: 0.9 }));
       group.add(stripMesh(dash, P.lavaRoadLine, { emissive: P.lavaRoadLine, emissiveIntensity: 0.35 }));
+    }
+    // the canyon's rally road and its bypass: dusty orange dirt with two darker ruts (none over the
+    // jump's gap)
+    {
+      const dust = [], ruts2 = [];
+      const runs = (r, fn) => { let k = 0; while (k < r.length) { while (k < r.length && r[k].gap) k++; let e = k; while (e < r.length && !r[e].gap) e++; if (e - k > 1) fn(k, e - 1); k = e; } };
+      for (const [r, up] of [[canyon, 0], [bypass, 0.008]]) runs(r, (a, b) => {
+        dust.push(...bandBy(r, (p) => -p.hw, (p) => p.hw, 0.045 + up, a, b));
+        for (const sd of [-1, 1]) ruts2.push(...bandBy(r, (p) => sd * 0.62 - 0.15, (p) => sd * 0.62 + 0.15, 0.05 + up, a, b));
+      });
+      group.add(stripMesh(dust, P.rallyDirt, { roughness: 0.95 }));
+      group.add(stripMesh(ruts2, P.rallyRut, { roughness: 0.95 }));
     }
     group.add(stripMesh(dirt, P.dirt, { roughness: 0.95 }));
     group.add(stripMesh(ruts, P.dirtDark, { roughness: 0.95 }));

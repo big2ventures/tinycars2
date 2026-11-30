@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, desert, inIsland } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, desert, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard } from './terrain.js';
 import { mountainBlocks } from './mountain.js';
 
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
@@ -11,6 +11,13 @@ const MAX = 11, REVERSE = 4.5, ACCEL = 9, BRAKE = 18, DRAG = 2.2, STEER = 2.3, C
 
 // A "world" tells drive mode where the ground is and what's in the way.
 // The board world is the diorama; the desk has its own (desk.js).
+// a jump's own frame: s along it from the lip (the ramp is before 0), t across it
+const JUMPS = [
+  { ox: JUMP.lip, oz: JUMP.z, ux: 1, uz: 0, up0: JUMP.up0 - JUMP.lip, land: JUMP.land - JUMP.lip, down1: JUMP.down1 - JUMP.lip, boost: JUMP.boost, get y() { return JUMP.y; }, get yaw() { return JUMP.yaw; } },
+  CJUMP,
+];
+const jl = (j, x, z) => { const dx = x - j.ox, dz = z - j.oz; return [dx * j.ux + dz * j.uz, -dx * j.uz + dz * j.ux]; };
+
 export function boardWorld(footprints) {
   // The raceway's bridge and the jump's ramps are decks above the ground. Which one the car is on
   // depends on how high it is: drive mode tells the world the car's height each step (setRef).
@@ -56,6 +63,7 @@ export function boardWorld(footprints) {
       if (seaDist(x, z) < sea.r + 3 && heightAt(x, z) < sea.level + 0.15) return true;
       if (mountainBlocks(x, z, CAR_R * 0.6)) return true;
       if (ridgeBlocks(x, z)) return true; // Lantern Ridge's rails and walls, and its forest
+      if (canyonBlocks(x, z)) return true; // the desert canyon's mesas
       for (const [tx, tz, tr] of footprints) {
         const dx = x - tx, dz = z - tz, r = tr * 0.8 + CAR_R * 0.7;
         if (dx * dx + dz * dz < r * r) return true;
@@ -67,26 +75,30 @@ export function boardWorld(footprints) {
     hard: (x, z, ox, oz) => {
       const c = inCave(x, z);
       if (c) return c.d > c.p.hw + 0.5 && c.d >= (inCave(ox, oz)?.d ?? 0);
-      if (!onLand(x, z) || ridgeBlocks(x, z, true)) return true;
+      if (!onLand(x, z) || ridgeBlocks(x, z, true) || canyonHard(x, z, ox, oz)) return true;
       const e = ridgeEdge(x, z);
       return e > 0 && e >= ridgeEdge(ox, oz);
     },
     offRoad: (x, z) => !inCave(x, z) && nearestRoad(x, z).d > 1.3,
-    slippery: (x, z) => { if ((x > 12 && !inIsland(x, z)) || z > 6) return false; if (inCave(x, z)) return true; const r = nearestRoad(x, z).road; return r === drift || r === summit || r === cave || r === desert; },
+    slippery: (x, z) => { if (inCanyon(x, z)) { const r = nearestRoad(x, z).road; return r === canyon || r === bypass; } if ((x > 12 && !inIsland(x, z)) || z > 6) return false; if (inCave(x, z)) return true; const r = nearestRoad(x, z).road; return r === drift || r === summit || r === cave || r === desert; },
+    // the desert canyon's sand and dirt: dust flies up off the tyres
+    dusty: (x, z) => inCanyon(x, z) && x > 36.4,
     // the snow road is icy: the car slides wide of where it's pointing
     icy: (x, z) => { if (x > -5 || z > BACK_Z || inCave(x, z)) return false; const n = nearestRoad(x, z); return n.road === summit && !!n.p.snow; },
-    // the raceway's jump is the one place the car leaves the ground; everywhere else it hugs the hills
-    air: (x, z) => x > JUMP.lip - 0.5 && x < JUMP.land && Math.abs(z - JUMP.z) < 2.4,
-    // driving off the lip: from the ramp, forwards over the gap (not off its sides, not backwards)
-    launch: (fromX, x, z) => fromX < JUMP.lip + 0.05 && x > JUMP.lip && x < JUMP.land && Math.abs(z - JUMP.z) < 2.4,
-    airYaw: (x, z) => (x > JUMP.lip - 0.5 && x < JUMP.down1 && Math.abs(z - JUMP.z) < 3.5 ? JUMP.yaw : undefined),
-    // the boost strip up the jump's ramp
-    boost: (x, z) => (x > JUMP.up0 - 1.5 && x < JUMP.lip && Math.abs(z - JUMP.z) < 2 && ref > JUMP.y - 2.5 ? JUMP.boost : 0),
+    // the two jumps (the raceway's over the creek and the canyon's over the gap) are the only places
+    // the car leaves the ground; everywhere else it hugs the hills
+    air: (x, z) => JUMPS.some((j) => { const [s, t] = jl(j, x, z); return s > -0.5 && s < j.land && Math.abs(t) < 2.4; }),
+    // driving off a lip: from the ramp, forwards over the gap (not off its sides, not backwards)
+    launch: (fromX, fromZ, x, z) => JUMPS.some((j) => { const [s, t] = jl(j, x, z); return jl(j, fromX, fromZ)[0] < 0.05 && s > 0 && s < j.land && Math.abs(t) < 2.4; }),
+    airYaw: (x, z) => { for (const j of JUMPS) { const [s, t] = jl(j, x, z); if (s > -0.5 && s < j.down1 && Math.abs(t) < 3.5) return j.yaw; } return undefined; },
+    // the boost strips up the jumps' ramps (and over the canyon's gap, so the car isn't slowed to its
+    // top speed in the air and always makes the landing)
+    boost: (x, z) => { for (const j of JUMPS) { const [s, t] = jl(j, x, z); if (s > j.up0 - 1.5 && s < (j.gapBoost ? j.land : 0) && Math.abs(t) < 2 && ref > j.y - 2.5) return j.boost; } return 0; },
     nearest(x, z) {
       const c = inCave(x, z);
       if (c) return { x: c.p.x, z: c.p.z, y: c.p.y, yaw: Math.atan2(-c.p.tz, c.p.tx) };
-      let { p } = nearestRoad(x, z);
-      if (p.gap) p = nearestRoad(x - 4, z).p; // never back over the jump's gap
+      let { p, road: r, i } = nearestRoad(x, z);
+      if (p.gap || p.deck === 'ramp') { while (i > 0 && (r[i].gap || r[i].deck)) i--; p = r[i]; } // (never back over a jump's gap: before its ramp)
       return { x: p.x, z: p.z, y: p.y, yaw: Math.atan2(-p.tz, p.tx) };
     },
   };
@@ -176,7 +188,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     for (const [dx, dz] of [[0, 0], [0.55, 0], [-0.55, 0], [0, 0.55], [0, -0.55]]) {
       const d = w.ground(x + dx, z + dz) - here;
       // the one drop you may drive off: over the jump's lip, at speed
-      if (d < -0.45 && state.speed > 5 && w.launch?.(car.position.x, x + dx, z + dz)) continue;
+      if (d < -0.45 && state.speed > 5 && w.launch?.(car.position.x, car.position.z, x + dx, z + dz)) continue;
       if (Math.abs(d) > 0.45) return true;
     }
     return false;

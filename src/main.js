@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import { buildTerrain, road, roads, deckAt, CENTER_X, CENTER_Z, PLAZA } from './terrain.js';
+import { buildTerrain, road, roads, deckAt, CENTER_X, CENTER_Z, PLAZA, crackX } from './terrain.js';
 import { makeCar } from './car.js';
 import { buildMeadow, buildClouds, glow } from './props.js';
 import { buildCove } from './cove.js';
@@ -15,6 +15,7 @@ import { buildSnowPeaks, buildBackCountry } from './snow.js';
 import { buildCave, createCaveView } from './cave.js';
 import { buildJungle } from './jungle.js';
 import { buildLavaIsland } from './lava.js';
+import { buildDesert } from './desert.js';
 import { buildDesk, DESK, PRINTER, PAPER } from './desk.js';
 import { makePrinter, createIntro } from './printer.js';
 import { buildToyTrack } from './toytrack.js';
@@ -90,8 +91,8 @@ scene.add(buildTerrain());
 // each tile adds its own props, lamp lights and little animations
 const desk = buildDesk(); // its own area off to the west, not joined to any tile
 const raceway = buildRaceway();
-const snowPeaks = buildSnowPeaks(), caveCtx = buildCave(), jungle = buildJungle(), lava = buildLavaIsland();
-const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, buildRidge(), snowPeaks, caveCtx, jungle, buildBackCountry(), lava, desk];
+const snowPeaks = buildSnowPeaks(), caveCtx = buildCave(), jungle = buildJungle(), lava = buildLavaIsland(), desertCanyon = buildDesert();
+const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, buildRidge(), snowPeaks, caveCtx, jungle, buildBackCountry(), lava, desertCanyon, desk];
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 // Every street lamp has its own light, but a light costs every pixel on screen something, even
@@ -234,6 +235,7 @@ function applyTime(t) {
   room.setTime(t);
   jungle.setTime(t);
   lava.setTime(t);
+  desertCanyon.setTime(t);
   // under the bed it's dim and blue: the room light drops away round the flashlight
   const d = room.dim;
   if (d > 0) {
@@ -431,7 +433,10 @@ function tyreFx(dt) {
   const spots = rearWheels.map((w) => { w.getWorldPosition(wheelPos); return [wheelPos.x, g(wheelPos.x, wheelPos.z) + 0.06, wheelPos.z]; });
   // on the snow road the spray flies out the way the car is sliding (sideways from its nose)
   const sd = Math.sign(drive.slip), yaw = car.rotation.y;
-  fx.tyres(dt, spots, drive.skid, Math.abs(drive.speed) > 1, drive.ice, [sd * Math.sin(yaw), sd * Math.cos(yaw)]);
+  const dusty = !!drive.world.dusty?.(car.position.x, car.position.z) && !drive.air;
+  fx.tyres(dt, spots, drive.skid, Math.abs(drive.speed) > 1, drive.ice, [sd * Math.sin(yaw), sd * Math.cos(yaw)], dusty);
+  // in the desert canyon a cloud of dust trails off behind the car
+  if (dusty) fx.tyreDust(dt, spots, drive.speed, drive.skid, [-Math.cos(yaw) * Math.sign(drive.speed), Math.sin(yaw) * Math.sign(drive.speed)]);
   if (drive.landings !== landings) { landings = drive.landings; fx.burst(car.position.x, car.position.y, car.position.z); }
   // splashing across the jungle stream, and setting the rope bridge rocking
   if (Math.abs(drive.speed) > 0.6 && jungle.wetAt(car.position.x, car.position.z)) {
@@ -529,4 +534,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, frameOnce: render, step: simulate, pause: (p) => (paused = p) };

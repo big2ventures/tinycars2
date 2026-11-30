@@ -317,11 +317,12 @@ export function buildBackCountry() {
   const ctx = makeContext(131);
   const { rand } = ctx;
   const stone = [mat(P.backRock[0]), mat(P.backRock[1])];
-  for (const t of TILES.filter((q) => q.name === 'Back Country' || q.name === 'Lava Island')) {
-    if (t.name === 'Lava Island') {
-      // (no rocks here, but the random numbers its rocks took before are skipped all the same, so
-      // the rocks on the tiles after it stay where they were)
-      for (let k = 0; k < (t.ix === 12 ? 53 : 32); k++) rand();
+  const BURN = { 12: 53, 13: 39, 14: 72, 17: 32 };
+  for (const t of TILES.filter((q) => q.name === 'Back Country' || q.name === 'Lava Island' || q.name === 'Desert Canyon')) {
+    if (t.name !== 'Back Country') {
+      // (no rocks on Lava Island or in the canyon, but the random numbers their rocks took before
+      // are skipped all the same, so the rocks on the tiles after them stay where they were)
+      for (let k = 0; k < (BURN[t.ix] || 0); k++) rand();
       continue;
     }
     for (let k = 0; k < 16; k++) {
