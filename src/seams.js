@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { SEAMS, heightAt, nearestRoadAll, ROAD_W, sea } from './terrain.js';
+import { SEAMS, heightAt, nearestRoadAll, ROAD_W, sea, summit, sky, SNOW_ROAD } from './terrain.js';
 import { makeContext, mat, shadowy, leafMats, pineTree } from './props.js';
 import { breakable } from './breakables.js';
 import { toTunnel, LEN2 } from './mountain.js';
@@ -117,6 +117,24 @@ export function buildSeams(others = []) {
       }
     }
   }
+  roadMarks(ctx);
   ctx.count = ctx.group.children.length;
   return ctx;
+}
+
+// Red-and-white snow poles where the drift mountain's road goes into the snow (no colliders: they
+// stand just off the road and are too thin to be in the way)
+function roadMarks(ctx) {
+  // the snow poles
+  const red = mat('#e8463a'), white = mat('#fbfbff'), refl = mat('#ffb83b', { emissive: '#ffb83b', emissiveIntensity: 0.5 });
+  const segG = new THREE.CylinderGeometry(0.045, 0.05, 0.24, 6);
+  for (const [k, sd] of [[SNOW_ROAD.iS - 8, 1], [SNOW_ROAD.iS - 2, -1], [SNOW_ROAD.iS + 34, 1], [SNOW_ROAD.iS + 40, -1]]) {
+    const p = summit[k], o = p.hw + 0.42, x = p.x + p.nx * o * sd, z = p.z + p.nz * o * sd;
+    const g = new THREE.Group();
+    for (let j = 0; j < 5; j++) { const m = new THREE.Mesh(segG, j % 2 ? white : red); m.position.y = 0.12 + j * 0.24; g.add(m); }
+    const r = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.07), refl); r.position.y = 1.0; g.add(r);
+    g.position.set(x, heightAt(x, z) - 0.05, z); g.rotation.z = (sd * 0.04);
+    shadowy(g); ctx.group.add(g);
+  }
+  // (the Sky Fair's road already has its big banner over it where it leaves the track)
 }

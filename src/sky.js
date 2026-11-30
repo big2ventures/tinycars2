@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { SKY, SKY_ISLES, skyIsle, cloudTop, sky, skyJump, skySecret, skyRing, skyRoads, SKY_PLAZA, SKY_SECRET, SJUMP, ROAD_W, bandBy, stripMesh, smoothStrip, skyEdge, nearestSkyRoad, heightAt } from './terrain.js';
+import { SKY, SKY_ISLES, skyIsle, cloudTop, sky, skyJump, skySecret, skyRing, skyRoads, SKY_PLAZA, SKY_SECRET, SJUMP, ROAD_W, bandBy, stripMesh, smoothStrip, skyEdge, nearestSkyRoad, heightAt, driftOver } from './terrain.js';
+import { P } from './palette.js';
 import { mat, makeContext, glow, shadowy } from './props.js';
 import { mergeGroup } from './bake.js';
 import { breakable } from './breakables.js';
@@ -109,12 +110,36 @@ function beam(list, ax, ay, az, bx, by, bz, t) {
 const meshOf = (list, m, cast = true) => { if (!list.length) return null; const o = new THREE.Mesh(mergeGeometries(list, false), m); o.castShadow = cast; o.receiveShadow = true; return o; };
 const sidePt = (p, sd, w) => [p.x + p.nx * sd * w, p.y + sd * w * (p.bk || 0), p.z + p.nz * sd * w];
 
+// the sky road's first metres, off the harbor track: a strip whose colour runs from the track's grey
+// into the sky road's lilac
+const FADE_N = 62;
+function fadeIn() {
+  const from = new THREE.Color(P.track), to = new THREE.Color(C.road), c = new THREE.Color();
+  const pos = [], col = [];
+  for (let i = 0; i < FADE_N; i++) {
+    const v = bandBy(sky, (p) => -p.hw, (p) => p.hw, 0.046, i, i + 1);
+    const t0 = i / FADE_N, t1 = (i + 1) / FADE_N, ease = (t) => t * t * (3 - 2 * t);
+    for (let k = 0; k < v.length; k += 3) {
+      // (each vertex by which end of the piece it's at: the first three of each triangle pair's points
+      // are p, p, q and q, ... as bandBy lays them; work it out from the distance instead)
+      const d0 = Math.hypot(v[k] - sky[i].x, v[k + 2] - sky[i].z), d1 = Math.hypot(v[k] - sky[i + 1].x, v[k + 2] - sky[i + 1].z);
+      c.copy(from).lerp(to, ease(d0 <= d1 ? t0 : t1));
+      pos.push(v[k], v[k + 1], v[k + 2]); col.push(c.r, c.g, c.b);
+    }
+  }
+  const m = smoothStrip(pos, '#ffffff', { roughness: 0.85, vertexColors: true });
+  m.geometry.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  return m;
+}
+
 function roadSurface(ctx) {
   const asphalt = [], lines = [], dashes = [];
   for (const r of [sky, skyJump]) {
     // (on the ground: the islands and the bits on land; the plaza has its own paving)
     for (const [a, b] of runsOf(r, (p) => !p.deck && !p.gap && !inPlaza(p, -0.6))) {
-      asphalt.push(...bandBy(r, (p) => -p.hw, (p) => p.hw, 0.046, a, b));
+      // (the sky road starts off the harbor track: its first few metres fade from the track's grey
+      // into its own lilac, see fadeIn below)
+      asphalt.push(...bandBy(r, (p) => -p.hw, (p) => p.hw, 0.046, r === sky && a === 0 ? Math.min(b, FADE_N) : a, b));
       const edge = (p) => !inPlaza(p, 0.3) && !(r === skyJump && r.indexOf(p) > r.length - 30);
       for (const [c, d] of runsOf(r, (p, i) => i >= a && i <= b && edge(p))) {
         lines.push(...bandBy(r, (p) => p.hw - 0.24, (p) => p.hw - 0.12, 0.062, c, d));
@@ -124,6 +149,9 @@ function roadSurface(ctx) {
     }
   }
   ctx.group.add(smoothStrip(asphalt, C.road, { roughness: 0.85 }), stripMesh(lines, C.line), stripMesh(dashes, C.dash, { emissive: C.dash, emissiveIntensity: 0.2 }));
+  ctx.group.add(fadeIn());
+  // (and where it comes down into the desert at the far end, sand drifts over its last few metres)
+  ctx.group.add(stripMesh(driftOver(sky, sky.length - 62, sky.length - 1, 0.07, 31), P.rallyDirt, { roughness: 0.95 }));
   // the secret path: pale flagstones in the grass, easy to miss
   const stones = [];
   for (const r of [skySecret, skyRing]) for (const [a, b] of runsOf(r, (p) => !p.deck && (r === skyRing || Math.hypot(p.x - SKY_SECRET.x, p.z - SKY_SECRET.z) > SKY_SECRET.r + 1))) {

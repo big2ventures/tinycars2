@@ -2129,6 +2129,41 @@ export function bandBy(r, fa, fb, lift0, from = 0, to = r.length - 1, ground = n
   return v;
 }
 
+// One road surface drifting over another, so they don't meet in a straight line: from sample a (none
+// of it) to sample b (all of it; a > b runs the other way), ragged tongues growing in from both edges
+// and loose patches in the middle (snow blowing on, sand drifting across, ash creeping in), or with
+// centre: true one tongue down the middle thinning out (a fan spilling out of a mouth)
+export function driftOver(r, a, b, lift, seed = 0, { centre = false, patches = true, edges = true, reach = 1 } = {}) {
+  const v = [], lo = Math.min(a, b), hi = Math.max(a, b);
+  const at = new Map(); for (let i = lo; i <= hi + 1 && i < r.length; i++) at.set(r[i], i);
+  const f = (i) => clamp01((i - a) / (b - a));
+  const wob = (i, s) => 0.38 * Math.sin(i * 0.17 + s * 2.1 + seed) + 0.2 * Math.sin(i * 0.47 + s * 4.3 + seed * 1.7) + 0.06 * Math.sin(i * 1.3 + s + seed * 3.1);
+  const hw = (p) => p.hw || r.width / 2;
+  if (centre) {
+    const c = (p) => { const i = at.get(p) ?? lo; return clamp01(f(i) * 1.3 - 0.1 + 0.25 * wob(i, 0)); };
+    v.push(...bandBy(r, (p) => -hw(p) * c(p), (p) => hw(p) * c(p), lift, lo, hi));
+  } else if (edges) {
+    for (const sd of [-1, 1]) {
+      const w = (p) => { const i = at.get(p) ?? lo; return hw(p) * 1.05 * reach * clamp01(f(i) * 1.35 - 0.12 + 0.3 * wob(i, sd)); };
+      if (sd < 0) v.push(...bandBy(r, (p) => -hw(p), (p) => -hw(p) + w(p), lift, lo, hi));
+      else v.push(...bandBy(r, (p) => hw(p) - w(p), (p) => hw(p), lift, lo, hi));
+    }
+  }
+  if (patches) {
+    // (loose patches, more of them the further in)
+    for (let i = lo + 2; i < hi - 8;) {
+      const len = 6 + Math.floor(hash(i + seed) * 12), to = Math.min(hi - 2, i + len);
+      if (hash(i * 1.3 + seed + 5) < 0.25 + 0.7 * f(i)) {
+        const o = (hash(i + seed + 1) - 0.5) * hw(r[i]) * 1.1, w = 0.18 + hash(i + seed + 2) * 0.32;
+        const wid = (p, k2) => { const k = at.get(p) ?? i, e = Math.min(k - i, to - k) / 4; return w * Math.min(1, Math.max(0.1, e)) * (0.75 + 0.25 * Math.sin(k * 0.5 + k2 + i)); };
+        v.push(...bandBy(r, (p) => o - wid(p, 1), (p) => o + wid(p, 2), lift + 0.001, i, to));
+      }
+      i = to + 2 + Math.floor(hash(i + seed + 4) * 6);
+    }
+  }
+  return v;
+}
+
 function buildRoad() {
   const group = new THREE.Group();
   // the link road and the drift road look like the meadow road; the drift road also gets white
@@ -2154,16 +2189,19 @@ function buildRoad() {
     // (then, in the snow, it's an icy road between snow banks)
     const iS = summit.findIndex((p) => p.snow);
     group.add(stripMesh(bandBy(summit, (p) => -p.hw, (p) => p.hw, 0.05, s0, iS, g), P.road, { roughness: 0.85 })); // (over the drift road's edge)
+    // (and on a little way under the snow, which blows onto it in tongues from the edges)
+    group.add(stripMesh(bandBy(summit, (p) => -p.hw, (p) => p.hw, 0.05, iS - 1, iS + 56), P.road, { roughness: 0.85 }));
+    group.add(smoothStrip(driftOver(summit, iS - 52, iS + 52, 0.066, 3), P.snowPacked, { roughness: 0.95 }));
     for (let i = SUMMIT_MOUTH.i0 + 14; i < iS - 6; i += 9) lines.push(...band(summit, -0.07, 0.07, 0.062, i, i + 4));
-    lines.push(...bandBy(summit, (p) => p.hw - 0.24, (p) => p.hw - 0.12, 0.062, SUMMIT_MOUTH.i0 + 12, iS, g));
-    lines.push(...bandBy(summit, (p) => -p.hw + 0.12, (p) => -p.hw + 0.24, 0.062, SUMMIT_MOUTH.i0 + 12, iS, g));
+    lines.push(...bandBy(summit, (p) => p.hw - 0.24, (p) => p.hw - 0.12, 0.062, SUMMIT_MOUTH.i0 + 12, iS, g), ...bandBy(summit, (p) => p.hw - 0.24, (p) => p.hw - 0.12, 0.062, iS - 1, iS + 30));
+    lines.push(...bandBy(summit, (p) => -p.hw + 0.12, (p) => -p.hw + 0.24, 0.062, SUMMIT_MOUTH.i0 + 12, iS, g), ...bandBy(summit, (p) => -p.hw + 0.12, (p) => -p.hw + 0.24, 0.062, iS - 1, iS + 30));
     // in the snow it's a road of packed white snow (no lines), with patches of blue ice on it;
     // lower down the snow thaws away in patches into a jungle road of red-brown earth with ruts
     const { iT, iJ } = SNOW_ROAD;
     const thawW = (p) => { const k = summit.indexOf(p); return p.thaw <= 0 ? 1 : Math.max(0, 1 - p.thaw * 1.25 + 0.18 * Math.sin(k * 0.37)); };
-    group.add(smoothStrip(bandBy(summit, (p) => -(p.hw + 0.05) * thawW(p), (p) => (p.hw + 0.05) * thawW(p), 0.055, iS - 1, iT + Math.round((iJ - iT) * 0.8)), P.snowPacked, { roughness: 0.95 }));
+    group.add(smoothStrip(bandBy(summit, (p) => -(p.hw + 0.05) * thawW(p), (p) => (p.hw + 0.05) * thawW(p), 0.055, iS + 48, iT + Math.round((iJ - iT) * 0.8)), P.snowPacked, { roughness: 0.95 }));
     const ice = [], gloss = [];
-    for (let i = iS + 10; i < iT - 14;) {
+    for (let i = iS + 64; i < iT - 14;) {
       const len = 10 + Math.floor(hash(i) * 22), o = (hash(i + 1) - 0.5) * summit[i].hw * 0.9, w = 0.45 + hash(i + 2) * summit[i].hw * 0.55;
       const to = Math.min(iT - 6, i + len);
       // (rounded off at each end)
@@ -2189,6 +2227,16 @@ function buildRoad() {
     lines.push(...bandBy(cave, (p) => p.hw - 0.24, (p) => p.hw - 0.12, 0.062, 0, iE));
     lines.push(...bandBy(cave, (p) => -p.hw + 0.12, (p) => -p.hw + 0.24, 0.062, 0, iE));
     group.add(stripMesh(bandBy(cave, (p) => -p.hw, (p) => p.hw, 0.04, iE + 1, iH), P.caveRoad, { roughness: 0.95 }));
+    // (sand blown out over the last of the asphalt at the mouth, and spilling out of the head's mouth
+    // in a fan over the earth, with a puddle or two)
+    group.add(stripMesh([...driftOver(cave, iE - 46, iE + 3, 0.066, 17), ...driftOver(cave, iH + 46, iH - 2, 0.049, 19, { centre: true })], P.caveRoad, { roughness: 0.95 }));
+    {
+      const pud = [];
+      for (const [k, o, w, len] of [[iH + 16, -0.75, 0.2, 11], [iH + 33, 0.7, 0.16, 9]]) {
+        pud.push(...bandBy(cave, (p) => { const e = Math.min(cave.indexOf(p) - k, k + len - cave.indexOf(p)) / 4; return o - w * Math.min(1, Math.max(0.15, e)); }, (p) => { const e = Math.min(cave.indexOf(p) - k, k + len - cave.indexOf(p)) / 4; return o + w * 0.9 * Math.min(1, Math.max(0.15, e)); }, 0.052, k, k + len));
+      }
+      group.add(smoothStrip(pud, '#86ab9f', { roughness: 0.12 })); // (muddy water)
+    }
     dirt.push(...bandBy(cave, (p) => -p.hw, (p) => p.hw, 0.043, iH - 1, cave.length - 1));
     for (const sd of [-1, 1]) ruts.push(...bandBy(cave, (p) => sd * 0.62 - 0.14, (p) => sd * 0.62 + 0.14, 0.048, iH, cave.length - 8));
     // on Lava Island: a road of pale warm stone with darker edges and glowing orange dashes, easy to
@@ -2204,11 +2252,16 @@ function buildRoad() {
         isle.push(...bandBy(r, (p) => -p.hw, (p) => p.hw, 0.05 + up, s0, b));
         edge.push(...bandBy(r, (p) => p.hw - 0.22, (p) => p.hw - 0.04, 0.056 + up, l0, l1));
         edge.push(...bandBy(r, (p) => -p.hw + 0.04, (p) => -p.hw + 0.22, 0.056 + up, l0, l1));
-        for (let i = l0 + 4; i < l1 - 10; i += 10) dash.push(...band(r, -0.08, 0.08, 0.059 + up, i, i + 5));
+        for (let i = l0 + (r === summit ? 50 : 4); i < l1 - 10; i += 10) dash.push(...band(r, -0.08, 0.08, 0.059 + up, i, i + 5)); // (on the summit road, once it's clear of the earth)
       }
       // where the desert's rally roads come in: the stone road runs on a little way under the dirt, and
       // the dirt thins out over it in ragged patches, so one turns into the other instead of meeting it in a line
       for (const r of [canyon, bypass]) { const k = r.findIndex((p) => p.x < DIRT_X1 && p.z < CANYON.z1); if (k >= 0) isle.push(...bandBy(r, (p) => -p.hw, (p) => p.hw, 0.05, k, r.length - 1)); }
+      // (where the jungle road comes onto the island: the pale stones start as loose slabs in the earth,
+      // the earth runs on over the stone in a thinning tongue, and grey ash creeps in along both edges)
+      isle.push(...driftOver(summit, iL - 56, iL, 0.047, 11, { edges: false }));
+      dirt.push(...driftOver(summit, iL + 46, iL - 2, 0.058, 7, { centre: true }));
+      group.add(stripMesh([...driftOver(summit, iL - 70, iL, 0.061, 13, { reach: 0.32, patches: false }), ...driftOver(summit, iL + 70, iL, 0.061, 13, { reach: 0.32, patches: false })], P.ash, { roughness: 0.95 }));
       group.add(stripMesh(isle, P.lavaRoad, { roughness: 0.85 }));
       group.add(stripMesh(edge, P.lavaRoadEdge, { roughness: 0.9 }));
       group.add(stripMesh(dash, P.lavaRoadLine, { emissive: P.lavaRoadLine, emissiveIntensity: 0.35 }));
@@ -2229,6 +2282,10 @@ function buildRoad() {
         const r = desertUp, b = r.findLastIndex((p) => p.x > DIRT_X0);
         if (b > 0) dust.push(...bandBy(r, (p) => -p.hw * fade(r, p), (p) => p.hw * fade(r, p), 0.082, 0, b));
       }
+      // (where the raceway's exit lane runs into the desert: sand blows across its last few metres,
+      // and broken bits of its asphalt lie in the dirt a little way on)
+      dust.push(...driftOver(exitLane, exitLane.length - 56, exitLane.length - 1, 0.07, 23));
+      group.add(stripMesh(driftOver(canyon, 44, 0, 0.047, 29, { edges: false }), P.track, { roughness: 0.85 }));
       group.add(stripMesh(dust, P.rallyDirt, { roughness: 0.95 }));
       group.add(stripMesh(ruts2, P.rallyRut, { roughness: 0.95 }));
     }
