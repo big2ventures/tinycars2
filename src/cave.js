@@ -34,9 +34,13 @@ const inBlob = (b, x, z, m = 0) => (b.box ? x > b.box[0] - m && x < b.box[1] + m
 const WATER_Y = 0.32, BED_Y = -0.55;
 const wet = (x, z) => BLOBS.some((b) => b.water && inBlob(b, x, z));
 // the cave's floor plan: the road with a strip either side, and the caverns
+// (between the road and the lagoon the floor runs right to the water, so no rocks hide the ship)
+const LAG = BLOBS[0];
+const shipSide = (x, z, c) => c.dd < c.p.hw + 4.5 && inBlob(LAG, x, z, 2.6) &&
+  ((x - c.p.x) * c.p.nx + (z - c.p.z) * c.p.nz) * ((LAG.x - c.p.x) * c.p.nx + (LAG.z - c.p.z) * c.p.nz) > 0;
 function inCave(x, z) {
   const c = caveNear(x, z);
-  if (c && c.i > iE + 1 && c.i < iH - 1 && c.dd < c.p.hw + 1.15) return c;
+  if (c && c.i > iE + 1 && c.i < iH - 1 && (c.dd < c.p.hw + 1.15 || shipSide(x, z, c))) return c;
   if (BLOBS.some((b) => inBlob(b, x, z))) return c || { p: { y: 1.0 } };
   return null;
 }
@@ -48,7 +52,7 @@ const nearDoor = (x, z) => [[cave[iE], 1], [cave[iH], -1]].some(([m, s]) =>
 
 // --- the floor, its rocky walls and the water ------------------------------------------------
 function floorAndWalls(ctx) {
-  const S = 0.35, X0 = -24.6, X1 = 4.6, Z0 = -84, Z1 = -41.4;
+  const S = 0.35, X0 = -31.15, X1 = 4.6, Z0 = -84, Z1 = -41.4;
   const nx = Math.round((X1 - X0) / S), nz = Math.round((Z1 - Z0) / S);
   const cell = new Array(nx * nz).fill(null);
   for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
@@ -723,5 +727,67 @@ export function createCaveView({ car, camera, drive, hide = [], mouths = [], sol
       apply();
     },
     get see() { return see; },
+  };
+}
+
+// While you're in the cave, the sky behind the see-through range becomes the cave's rock ceiling:
+// a dark faceted dome round the camera, dotted with softly glowing glowworms, that fades in as the
+// range turns see-through and out again on the way out. It's drawn first, over the sky and behind
+// everything else (blended by its opacity, so it fades rather than pops).
+export function caveCeiling(pixelRatio = 1) {
+  const g = new THREE.Group();
+  g.name = 'cave-ceiling';
+  g.userData.live = true;
+  const first = (m) => { m.renderOrder = -1e9; m.frustumCulled = false; m.userData.live = true; return m; };
+  const blend = { transparent: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthTest: false, depthWrite: false, fog: false };
+  // the rock: faceted, a little lighter overhead, darker down towards the horizon
+  const R = 120, geo = new THREE.IcosahedronGeometry(R, 3).toNonIndexed(), pos = geo.attributes.position;
+  const rock = P.caveRock.map((c) => new THREE.Color(c).lerp(new THREE.Color('#15100f'), 0.7));
+  const low = new THREE.Color('#0d0a12'), col = [], c = new THREE.Color();
+  for (let f = 0; f < pos.count; f += 3) {
+    const y = (pos.getY(f) + pos.getY(f + 1) + pos.getY(f + 2)) / (3 * R);
+    c.copy(rock[(f / 3 * 7 + Math.floor(f / 9)) % rock.length]).lerp(low, Math.min(0.8, Math.max(0, 0.1 - y) * 2.5));
+    for (let k = 0; k < 3; k++) col.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  const domeMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, opacity: 0, ...blend });
+  g.add(first(new THREE.Mesh(geo, domeMat)));
+  // the glowworms: little soft dots in clusters, overhead, in three sets that breathe out of step
+  const dot = document.createElement('canvas'); dot.width = dot.height = 32;
+  const dx = dot.getContext('2d'), rg = dx.createRadialGradient(16, 16, 0, 16, 16, 16);
+  rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(0.35, 'rgba(255,255,255,0.75)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+  dx.fillStyle = rg; dx.fillRect(0, 0, 32, 32);
+  const dotTex = new THREE.CanvasTexture(dot);
+  let seed = 4711; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const sets = [];
+  for (let s = 0; s < 3; s++) {
+    const pts = [];
+    for (let cl = 0; cl < 34; cl++) {
+      // a cluster: a spot on the dome (mostly low, where the cameras look), and worms round it
+      const az = rand() * Math.PI * 2, el = 0.04 + rand() ** 1.6 * 1.2, n = 7 + Math.floor(rand() * 10);
+      for (let k = 0; k < n; k++) {
+        const a = az + (rand() - 0.5) * 0.2, e = Math.min(1.5, Math.max(0.02, el + (rand() - 0.5) * 0.12)), r = R * 0.96;
+        pts.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r);
+      }
+    }
+    const pg = new THREE.BufferGeometry();
+    pg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const pm = new THREE.PointsMaterial({ color: ['#7ff5d8', '#9fe9ff', '#c4ffb8'][s], map: dotTex, size: (3.6 + s * 1.0) * pixelRatio, sizeAttenuation: false, opacity: 0, ...blend });
+    const p = first(new THREE.Points(pg, pm));
+    p.renderOrder = -1e9 + 1;
+    g.add(p);
+    sets.push(pm);
+  }
+  g.visible = false;
+  return {
+    group: g,
+    // see: how far the range has turned see-through (0..1); dusk lifts the glow a touch
+    tick(see, camera, t) {
+      g.visible = see > 0.001;
+      if (!g.visible) return;
+      g.position.copy(camera.position);
+      domeMat.opacity = see;
+      sets.forEach((m, k) => (m.opacity = see * (0.55 + 0.45 * Math.sin(t * (0.6 + k * 0.23) + k * 2.1) ** 2)));
+    },
   };
 }

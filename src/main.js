@@ -12,7 +12,7 @@ import { buildRaceway } from './raceway.js';
 import { buildMountain } from './mountain.js';
 import { buildRidge } from './ridge.js';
 import { buildSnowPeaks, buildBackCountry } from './snow.js';
-import { buildCave, createCaveView } from './cave.js';
+import { buildCave, createCaveView, caveCeiling } from './cave.js';
 import { buildJungle } from './jungle.js';
 import { buildLavaIsland } from './lava.js';
 import { buildDesert } from './desert.js';
@@ -176,6 +176,8 @@ const drive = createDrive({ car, camera, controls, world: board, track: toyTrack
 // inside the range's pirate cave the mountain turns see-through
 caveCtx.life.onFind = (n, of) => showToast(n < of ? `🏴‍☠️ Treasure! ${n} of ${of} chests found` : `🏴‍☠️ Arr! All ${of} treasure chests found!`, 2600);
 const caveView = createCaveView({ car, camera, drive, hide: [...snowPeaks.range, ...jungle.range, ...winter.range], mouths: caveCtx.mouths, solids: caveCtx.solids });
+const ceiling = caveCeiling(renderer.getPixelRatio()); // (the rock ceiling over the cave, in place of the sky)
+scene.add(ceiling.group);
 
 // the desk's 3D printer prints the car at the start of every test drive
 const printer = makePrinter();
@@ -538,6 +540,8 @@ function simulate(dt) {
   race.tick(dt, t);
   driftScore.tick(dt);
   caveView.tick(dt);
+  ceiling.tick(caveView.see, camera, t);
+  clouds.visible = caveView.see < 0.35; // (no clouds under the cave's ceiling)
   caveCtx.life.tick(dt, car.position, drive.on && drive.world === board, t);
   harbor.life.tick(dt, car.position, t);
   skyFair.life.tick(dt, car.position, t, timeNow);
