@@ -10,6 +10,12 @@ import { mat, shadowy, makeContext, scatterTrees, scatterFlowers, rock, lampsAlo
 // Tunnel frame: s runs along the tunnel from portal A, v runs from the tunnel centre towards the back.
 const A = TUNNEL.a, B = TUNNEL.b;
 const LEN = Math.hypot(B.x - A.x, B.z - A.z);
+// At the east end (B) the tunnel runs on a little further over the road, under a hood of rock that
+// leans out and slopes down from the mountain to a rough rock arch, half buried in the foothills
+// beside it, instead of the mountain stopping in a flat wall with a hole in it
+export const HOOD = 2.6;
+export const LEN2 = LEN + HOOD; // (the tunnel's whole length)
+const RAIL_END = LEN2 - 1.0; // (the low front wall stops short of the end, where the road bends away from it)
 const dir = { x: (B.x - A.x) / LEN, z: (B.z - A.z) / LEN };
 const back = { x: dir.z, z: -dir.x }; // away from the camera side
 export const V_CUT = -0.25; // the cut runs right through the tunnel, a little in front of its middle
@@ -28,11 +34,11 @@ const fromTunnel = (s, v) => ({ x: A.x + dir.x * s + back.x * v, z: A.z + dir.z 
 // the tunnel itself is open.
 export function mountainBlocks(x, z, r = 0) {
   const { s, v } = toTunnel(x, z);
-  if (s < -r || s > LEN + r) return false;
+  if (s < -r || s > LEN2 + r) return false;
   // the mouths are a little funnel-shaped, so a car coming in wide off the hairpin is steered in
   // along the rock instead of stopping dead against the portal
-  const mouth = Math.max(0, 1.4 - Math.min(s + r, LEN + r - s)) * 0.9;
-  if (v > V_RAIL - 0.22 - r - mouth && v < V_RAIL + 0.22 + r) return true; // front wall
+  const mouth = Math.max(0, 1.4 - Math.min(s + r, LEN2 + r - s)) * 0.9;
+  if (s < RAIL_END && v > V_RAIL - 0.22 - r - mouth && v < V_RAIL + 0.22 + r) return true; // front wall
   if (v > V_WALL - 0.15 - r + mouth && v < V_BACK - 1.2) return true; // the mountain behind the tunnel
   return false;
 }
@@ -48,6 +54,7 @@ function floorY() {
   return ys.reduce((a, b) => a + b, 0) / ys.length;
 }
 
+const basaltC = P.basalt.map((h) => new THREE.Color(h));
 function mountainMesh() {
   // Cross-section of the mountain (x = v, y = height above the road), with the tunnel notched
   // out of its front-bottom corner. Extruded along the tunnel.
@@ -62,18 +69,22 @@ function mountainMesh() {
     [0.5, CEIL - 0.08], [1.1, CEIL - 0.38], [1.5, CEIL - 0.85], [V_WALL, CEIL - 1.5], [V_WALL, 0.6], // vault and back wall
   ];
   const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
-  let geo = new THREE.ExtrudeGeometry(shape, { depth: LEN, steps: 12, bevelEnabled: false });
+  let geo = new THREE.ExtrudeGeometry(shape, { depth: LEN2, steps: 16, bevelEnabled: false });
   const pos = geo.attributes.position;
   const above = CEIL + 0.6;
   for (let i = 0; i < pos.count; i++) {
     let x = pos.getX(i), y = pos.getY(i);
     const s = pos.getZ(i);
+    // (over the hood at the east end: the rock pulls in towards the tunnel and comes down, so the
+    // end slopes away in a rough shoulder down to the arch)
+    const t = Math.min(1, Math.max(0, (s - LEN) / HOOD)), tt = t * t * (3 - 2 * t);
+    if (t > 0 && x > V_WALL) x = V_WALL + (x - V_WALL) * (1 - 0.62 * tt);
     if (y > above) {
       // mountain shape: tallest in the middle, lower towards the portals, lumpy everywhere
-      const f = 0.5 + 0.5 * Math.pow(Math.sin((Math.PI * s) / LEN), 0.8);
+      const f = (0.5 + 0.5 * Math.pow(Math.sin((Math.PI * Math.min(s, LEN)) / LEN), 0.8)) * (1 - 0.78 * tt);
       const lump = (hash(Math.round(x * 4), Math.round(y * 4), Math.round(s * 4)) - 0.5) * 0.7;
       const peak = 1.4 * Math.exp(-(((s - LEN * 0.42) / 3.2) ** 2) - ((x - 1.5) / 2.5) ** 2);
-      y = above + (y - above) * f + lump + peak;
+      y = above + (y - above) * f + lump * (1 + 0.6 * t) + peak;
       if (x > V_CUT + 0.01) x += (hash(Math.round(x * 3), Math.round(s * 3), 7) - 0.5) * 0.5; // the cut face stays flat
     }
     pos.setXY(i, x, y);
@@ -92,12 +103,15 @@ function mountainMesh() {
     const cy = (va.y + vb.y + vc.y) / 3, cx = (va.x + vb.x + vc.x) / 3;
     const h = hash(i, 1, 2);
     const inside = cx < V_WALL + 0.05 && cy < CEIL + 0.3;
-    const cut = nrm.x < -0.9 || Math.abs(nrm.z) > 0.9; // cut face or portal end
+    const cz = (va.z + vb.z + vc.z) / 3, hood = Math.min(1, Math.max(0, (cz - LEN + 0.6) / (HOOD + 0.6)));
+    const cut = nrm.x < -0.9 || (Math.abs(nrm.z) > 0.9 && cz < LEN2 - 0.05); // cut face or the west portal's end
     if (inside) c.set(P.tunnel).offsetHSL(0, 0, (h - 0.5) * 0.04);
     else if (cut) c.copy(strata[Math.floor((cy + 0.6) / 0.8) % strata.length]).offsetHSL(0, 0, (h - 0.5) * 0.03);
     else if (cy > 7.7) c.set(P.snow);
-    else if (cy > 4.8 || nrm.y < 0.5) c.set(cy > 6.3 ? P.cliffHigh : P.cliff).offsetHSL(0, 0, (h - 0.5) * 0.05);
+    else if (cy > 4.8 || nrm.y < 0.5 || hood > 0.35) c.set(cy > 6.3 ? P.cliffHigh : P.cliff).offsetHSL(0, 0, (h - 0.5) * 0.05);
     else c.set(h < 0.5 ? P.grassLow : P.grassEdge).offsetHSL(0, 0, (h - 0.5) * 0.04);
+    // (and over the hood the mountain's warm rock darkens into the foothills' basalt)
+    if (hood > 0 && !inside && !(nrm.x < -0.9)) c.lerp(basaltC[i % 3], 0.75 * hood * hood);
     for (let k = 0; k < 3; k++) cols.set([c.r, c.g, c.b], (i + k) * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
@@ -128,14 +142,42 @@ function portalFrame() {
   return shadowy(g);
 }
 
+// The east mouth: a rough arch of rock instead of a stone frame, chunky boulders round the opening
+// (warm rock fading to basalt), with a slab jutting out over it as an overhang
+function rockArch(rand) {
+  const g = new THREE.Group();
+  const mats = [P.cliff, P.cliffHigh, P.basalt[1], P.basalt[0], P.basaltLight].map((c) => mat(c));
+  const path = [[V_CUT + 0.05, CEIL + 0.05], [0.6, CEIL - 0.05], [1.2, CEIL - 0.45], [1.6, CEIL - 1.1], [V_WALL + 0.1, CEIL - 1.9], [V_WALL + 0.15, CEIL - 2.7], [V_WALL + 0.2, 0.25]];
+  const z0 = LEN2 - 0.1;
+  for (let p = 0; p < path.length; p++) {
+    const [x, y] = path[p];
+    const r = 0.42 + rand() * 0.2;
+    const b = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), mats[(p + Math.floor(rand() * 2)) % mats.length]);
+    b.position.set(x + 0.15, y + 0.2, z0 + (rand() - 0.3) * 0.25);
+    b.scale.set(1 + rand() * 0.3, 0.8 + rand() * 0.3, 0.9);
+    b.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+    g.add(b);
+  }
+  // the overhang: a flat slab of rock jutting out over the mouth, and a smaller one on it
+  const slab = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15, 0), mats[2]);
+  slab.scale.set(1.5, 0.34, 1.0);
+  slab.position.set(0.7, CEIL + 0.55, z0 + 0.35);
+  slab.rotation.set(0.08, 0.3, -0.06);
+  const cap = new THREE.Mesh(new THREE.DodecahedronGeometry(0.7, 0), mats[0]);
+  cap.scale.set(1.2, 0.5, 0.9);
+  cap.position.set(1.5, CEIL + 0.95, z0 - 0.2);
+  g.add(slab, cap);
+  return shadowy(g);
+}
+
 // low stone wall along the open side of the tunnel, so cars stay inside
 function frontWall() {
   const g = new THREE.Group();
   const light = mat(P.portal), dark = mat(P.portalDark);
-  const n = Math.round(LEN / 0.9);
+  const n = Math.round(RAIL_END / 0.9);
   for (let k = 0; k < n; k++) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, LEN / n), k % 2 ? dark : light);
-    b.position.set(V_RAIL, 0.12, (k + 0.5) * (LEN / n));
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.42, RAIL_END / n), k % 2 ? dark : light);
+    b.position.set(V_RAIL, 0.12, (k + 0.5) * (RAIL_END / n));
     g.add(b);
   }
   return shadowy(g);
@@ -146,7 +188,7 @@ const tunnelGlow = new THREE.MeshStandardMaterial({ color: P.lampGlow, emissive:
 function ceilingLamps(g, lights) {
   const n = 5;
   for (let k = 0; k < n; k++) {
-    const s = ((k + 0.5) / n) * LEN;
+    const s = ((k + 0.5) / n) * LEN2;
     const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.5), tunnelGlow);
     lamp.position.set(0.55, CEIL - 0.14, s);
     lamp.userData.noInk = true;
@@ -157,7 +199,7 @@ function ceilingLamps(g, lights) {
   }
   [0.25, 0.75].forEach((t) => {
     const l = new THREE.PointLight(P.lampGlow, 5, 9, 1.4);
-    l.position.set(0.3, CEIL - 0.9, LEN * t);
+    l.position.set(0.3, CEIL - 0.9, LEN2 * t);
     g.add(l);
     lights.push(l);
   });
@@ -209,9 +251,7 @@ export function buildMountain() {
   frame.add(mountainMesh());
   const fa = portalFrame();
   fa.position.z = -0.05;
-  const fb = portalFrame();
-  fb.position.z = LEN + 0.05;
-  frame.add(fa, fb, frontWall());
+  frame.add(fa, rockArch(ctx.rand), frontWall());
   ceilingLamps(frame, []);
   ctx.group.add(frame);
 
@@ -236,7 +276,7 @@ export function buildMountain() {
   });
 
   // a striped warning post at each tunnel mouth
-  [[-1.2, -2.1], [LEN + 1.2, -2.1]].forEach(([s, v]) => {
+  [[-1.2, -2.1], [LEN2 + 1.0, -2.9]].forEach(([s, v]) => {
     const p = fromTunnel(s, v);
     const post = new THREE.Group();
     for (let k = 0; k < 4; k++) {
@@ -252,7 +292,7 @@ export function buildMountain() {
   // pine forest on the foothills, rocks along the hairpin, a few flowers
   const offMountain = (x, z) => {
     const { s, v } = toTunnel(x, z);
-    return !(s > -1.5 && s < LEN + 1.5 && v > V_CUT - 0.6 && v < V_BACK + 1);
+    return !(s > -1.5 && s < LEN2 + 1.5 && v > V_CUT - 0.6 && v < V_BACK + 1);
   };
   scatterTrees(ctx, tile, 46, { ok: offMountain, pineOdds: 0.85, blossomOdds: 0.05 });
   for (let k = 0; k < 16; k++) {

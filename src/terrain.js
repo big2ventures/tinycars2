@@ -448,8 +448,8 @@ export function mesaHeight(x, z) {
 // road: the car drives round their feet (their skirts are gentle, their bodies solid).
 // (crag: a rounded rocky lump; mesa: flat-topped, in steps)
 export const FOOTHILLS = [
-  { x: 32.0, z: -33.6, rx: 2.2, rz: 2.6, a: 0.19, h: 5.5, kind: 'crag' }, // against the mountain's end, hiding its flat side
-  { x: 31.4, z: -31.7, rx: 1.3, rz: 1.35, a: 0.19, h: 6.1, kind: 'crag' }, // (and up over the top of it)
+  { x: 32.0, z: -33.6, rx: 2.2, rz: 2.6, a: 0.19, h: 5.5, kind: 'crag' }, // against the mountain's end, where its rock hood slopes down into it
+  { x: 34.4, z: -32.1, rx: 1.4, rz: 1.4, a: 0.19, h: 4.6, kind: 'crag' }, // (half burying the tunnel's rock arch)
   { x: 34.9, z: -35.4, rx: 2.3, rz: 2.0, a: 0.3, h: 3.5, kind: 'crag' },
   { x: 34.6, z: -39.2, rx: 1.7, rz: 2.4, a: 0.12, h: 2.6, kind: 'crag' }, // on north into the island's border
   { x: 38.4, z: -34.5, rx: 2.5, rz: 1.8, a: 0.15, h: 2.9, kind: 'crag' }, // where the basalt turns to sandstone
@@ -1662,6 +1662,7 @@ function groundColor(x, y, z, c, f = 0, ny = 1) {
 const spurCols = {
   basalt: P.basalt.map((h) => new THREE.Color(h)), light: new THREE.Color(P.basaltLight), ash: new THREE.Color(P.ash), ashLight: new THREE.Color(P.ashLight),
   rock: P.canyonRock.map((h) => new THREE.Color(h)), top: new THREE.Color(P.canyonTop), sand: new THREE.Color(P.sandDark),
+  cliff: new THREE.Color(P.cliff), cliffHigh: new THREE.Color(P.cliffHigh),
   cool: new THREE.Color(), warm: new THREE.Color(),
 };
 // the foothills east of Mountain Pass's mountain: dark basalt with ash on top towards Lava Island,
@@ -1679,6 +1680,10 @@ function spurColor(x, y, z, c, f, ny, sh) {
     C.warm.copy(sh > 0.85 ? C.top : C.sand).lerp(C.rock[1], pt > 0.65 ? 0.3 : 0);
   }
   C.cool.lerp(C.warm, w);
+  // (right against the mountain the basalt lightens into the mountain's own warm grey-tan rock, so
+  // the one fades into the other instead of switching at a line)
+  const mk = smooth(34.6, 31.2, x + (pt - 0.5) * 1.6) * smooth(-38.5, -35, z);
+  if (mk > 0) C.cool.lerp(steep ? C.cliff : C.cliffHigh, mk * 0.8);
   // (the scree round its foot fades out into the ground; the rock itself is all rock)
   const k = steep ? smooth(0.03, 0.25, sh) : smooth(0.03, 0.34, sh) * 0.85 + 0.15 * smooth(0.3, 0.6, sh);
   return c.lerp(C.cool, k).offsetHSL(0, 0, (h - 0.5) * 0.03);

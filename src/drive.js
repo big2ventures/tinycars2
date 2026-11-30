@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SKY, skyBlocks, skyEdge, KICK, kickAt, spurBlocks, spurHard, JRUN } from './terrain.js';
-import { mountainBlocks, toTunnel } from './mountain.js';
+import { mountainBlocks, toTunnel, LEN2 } from './mountain.js';
 import { smash as knock, MIN_SPEED } from './breakables.js';
 
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
@@ -200,7 +200,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   // (somewhere low overhead: Mountain Pass's tunnel and the pirate cave, where it keeps down low)
   const lowHere = (x, z) => {
     const t = toTunnel(x, z);
-    if ((t.s > -2 && t.s < 15.4 && t.v > -2.4 && t.v < 2.6) || state.world?.inCave?.(x, z)) return true;
+    if ((t.s > -2 && t.s < LEN2 + 2.2 && t.v > -2.4 && t.v < 2.6) || state.world?.inCave?.(x, z)) return true;
     if (x > 13 || z > -30 || !JRUN.low.length) return false;
     const n = nearestRoad(x, z);
     return n.road === summit && n.d < 3 && JRUN.low.some(([a, b]) => n.i >= a && n.i <= b);

@@ -53,7 +53,7 @@ export const clearOfRoad = (i, side, off, r, rd = road) => {
 
 // --- Trees ----------------------------------------------------------------
 const trunkMat = mat(P.trunk);
-const leafMats = P.leaf.map((c) => mat(c));
+export const leafMats = P.leaf.map((c) => mat(c));
 const blossomMat = mat(P.blossom);
 
 function roundTree(rand, s, leaf) {
@@ -73,7 +73,7 @@ function roundTree(rand, s, leaf) {
   return g;
 }
 
-function pineTree(rand, s, leaf) {
+export function pineTree(rand, s, leaf) {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * s, 0.12 * s, 0.6 * s, 5), trunkMat);
   trunk.position.y = 0.3 * s;

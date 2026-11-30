@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
-import { FOOTHILLS, spurIn, spurWarm, spurHeight, heightAt, nearestRoad, ROAD_W } from './terrain.js';
-import { mat, shadowy, makeContext, rock } from './props.js';
+import { FOOTHILLS, spurIn, spurWarm, spurHeight, heightAt, nearestRoad, ROAD_W, TUNNEL } from './terrain.js';
+import { LEN2 } from './mountain.js';
+import { mat, shadowy, makeContext, rock, pineTree, leafMats } from './props.js';
 import { basaltColumns, charredTree, crackAt } from './lava.js';
 import { saguaro, barrelCactus } from './desert.js';
 
@@ -81,6 +82,37 @@ export function buildFoothills() {
     }
     // round the feet of the basalt ones: glowing cracks in the scree (flat: you drive over them)
     if (spurWarm(m.x, m.z) < 0.4) for (let n = 0; n < 3; n++) { const p = spotOn(m, 1.0, 1.4); if (p && p.slope < 0.7) crackAt(cracks, rand, p.x, p.z); }
+  }
+  // down the seam where the mountain's rock hood runs into the crags: tumbled rocks in the
+  // mountain's warm stone and in basalt, tufts of grass and a few small pines (all up on the rock)
+  {
+    const A = TUNNEL.a, B = TUNNEL.b, L = Math.hypot(B.x - A.x, B.z - A.z), dx = (B.x - A.x) / L, dz = (B.z - A.z) / L;
+    const at = (s, v) => [A.x + dx * s + dz * v, A.z + dz * s - dx * v]; // (v: away from the viewer, as in mountain.js)
+    const warmM = [mat(P.cliff), mat(P.cliffHigh), mat('#c79a6b')], tuftM = [mat(P.grassLow), mat(P.grassEdge)];
+    for (let n = 0, placed = 0; n < 120 && placed < 26; n++) {
+      const [x, z] = at(LEN2 - 2.5 + rand() * 5, 2.4 + rand() * 7);
+      const sh = spurHeight(x, z);
+      if (sh < 0.5 || spurIn(x, z) > 1.15 || nearestRoad(x, z).d < ROAD_W / 2 + 1.4) continue;
+      const y = heightAt(x, z), k = rand();
+      if (k < 0.45) rock(ctx, x, z, 0.22 + rand() * 0.3, rand() < 0.55 ? warmM[placed % 3] : basaltM[placed % 3]);
+      else if (k < 0.8) {
+        const tuft = new THREE.Group();
+        for (let j = 0; j < 4; j++) {
+          const b = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.32 + rand() * 0.2, 4), tuftM[j % 2]);
+          b.position.set((rand() - 0.5) * 0.25, 0.14, (rand() - 0.5) * 0.25);
+          b.rotation.set((rand() - 0.5) * 0.5, 0, (rand() - 0.5) * 0.5);
+          tuft.add(b);
+        }
+        tuft.position.set(x, y - 0.03, z);
+        ctx.group.add(tuft);
+      } else {
+        const t = pineTree(rand, 0.45 + rand() * 0.25, leafMats[placed % leafMats.length]);
+        t.position.set(x, y - 0.05, z);
+        t.rotation.y = rand() * 6.28;
+        ctx.group.add(shadowy(t));
+      }
+      placed++;
+    }
   }
   ctx.group.add(cracks);
   return ctx;
