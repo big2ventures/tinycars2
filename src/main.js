@@ -560,7 +560,7 @@ function resize() {
   const w = app.clientWidth, h = app.clientHeight;
   camera.aspect = w / h;
   // pull back on narrow screens so the whole board fits
-  camera.fov = w / h < 0.8 ? 58 : w / h < 1.3 ? 42 : 32;
+  camera.fov = camera.userData.baseFov = w / h < 0.8 ? 58 : w / h < 1.3 ? 42 : 32;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   composer.setSize(w, h);

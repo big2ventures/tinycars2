@@ -432,6 +432,7 @@ function archTree(rand, lean, h) {
 }
 function greenTunnel(ctx, i0, len, gap = 1.25) {
   const { rand } = ctx;
+  JRUN.low.push([i0 - 80, i0 + Math.round(len / 0.104) + 90]); // (the chase camera rides under it)
   // one arch tree at `along` metres from i0 on `side`: false if there's no room for it there
   const tree = (along, side) => {
     const s = road(i0, along, 0);
@@ -809,6 +810,7 @@ export function firePoles(ctx) {
 export function buildJungleRun(ctx) {
   const { rand } = ctx;
   const T = temple(ctx);
+  JRUN.low.push([JRUN.temple - 110, JRUN.temple + 120]); // (and under the temple's arches)
   const W = water(ctx);
   // fallen pillars round the temple and along the road
   fallenPillar(ctx, 6.75, -45.6, 0.9, 3);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SKY, skyBlocks, skyEdge, KICK, kickAt, spurBlocks, spurHard } from './terrain.js';
-import { mountainBlocks } from './mountain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SKY, skyBlocks, skyEdge, KICK, kickAt, spurBlocks, spurHard, JRUN } from './terrain.js';
+import { mountainBlocks, toTunnel } from './mountain.js';
 import { smash as knock, MIN_SPEED } from './breakables.js';
 
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
@@ -173,20 +173,63 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   const look = new THREE.Vector3();
   const aim = new THREE.Vector3();
   const front = car.wheels.filter((w) => w.position.x > 0);
-  // the other cameras: 'chase' trails behind the car and a little above it, looking down the road
-  // ahead (like in most car games), 'side' rides alongside it
+  // the other cameras: 'chase' trails behind the car, up high enough to see the road ahead over it,
+  // looking well down the road (the car sits in the lower third of the picture), swinging a little
+  // into the turns and seeing a bit wider as the car speeds up, like in most car games; 'side' rides
+  // alongside it. Scroll or pinch zooms the chase camera in and out, and it's remembered.
   const CAMS = ['follow', 'chase', 'side'];
-  const cam = { mode: 'follow', f: new THREE.Vector3(1, 0, 0), pos: new THREE.Vector3(), look: new THREE.Vector3(), side: 1, fresh: true };
-  const want3 = new THREE.Vector3(), right = new THREE.Vector3();
+  const cam = { mode: 'follow', f: new THREE.Vector3(1, 0, 0), pos: new THREE.Vector3(), look: new THREE.Vector3(), side: 1, fresh: true, low: 0, lean: 0, fov: 0 };
+  const want3 = new THREE.Vector3(), right = new THREE.Vector3(), lookF = new THREE.Vector3();
+  const ZOOM_KEY = 'tinycars.chaseZoom';
+  let zoom = 1;
+  try { const z = parseFloat(localStorage.getItem(ZOOM_KEY)); if (z >= 0.65 && z <= 1.7) zoom = z; } catch { /* (no storage: the default) */ }
+  const setZoom = (z) => { zoom = Math.min(1.7, Math.max(0.65, z)); try { localStorage.setItem(ZOOM_KEY, zoom.toFixed(3)); } catch { /* (fine: just not remembered) */ } };
+  const chasing = () => state.on && cam.mode === 'chase';
+  const el = controls.domElement;
+  if (el) {
+    el.addEventListener('wheel', (e) => { if (!chasing()) return; e.preventDefault(); setZoom(zoom * Math.exp(e.deltaY * 0.0012)); }, { passive: false });
+    let pinch = 0;
+    const span = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    el.addEventListener('touchstart', (e) => { if (chasing() && e.touches.length === 2) pinch = span(e.touches); }, { passive: true });
+    el.addEventListener('touchmove', (e) => { if (!chasing() || e.touches.length !== 2 || !pinch) return; const d = span(e.touches); setZoom(zoom * pinch / Math.max(1, d)); pinch = d; }, { passive: true });
+    el.addEventListener('touchend', () => { pinch = 0; }, { passive: true });
+  }
+  // the camera's own field of view (main.js sets it for the screen's shape); the chase camera widens it
+  const baseFov = () => camera.userData.baseFov ?? camera.fov;
+  function restoreFov() { if (camera.userData.baseFov && camera.fov !== camera.userData.baseFov) { camera.fov = camera.userData.baseFov; camera.updateProjectionMatrix(); } cam.fov = 0; }
+  // (somewhere low overhead: Mountain Pass's tunnel and the pirate cave, where it keeps down low)
+  const lowHere = (x, z) => {
+    const t = toTunnel(x, z);
+    if ((t.s > -2 && t.s < 15.4 && t.v > -2.4 && t.v < 2.6) || state.world?.inCave?.(x, z)) return true;
+    if (x > 13 || z > -30 || !JRUN.low.length) return false;
+    const n = nearestRoad(x, z);
+    return n.road === summit && n.d < 3 && JRUN.low.some(([a, b]) => n.i >= a && n.i <= b);
+  };
   function rig(dt, hx, hz) {
     const L = Math.hypot(hx, hz);
     if (L > 0.3) cam.f.lerp(want3.set(hx / L, 0, hz / L), cam.fresh ? 1 : Math.min(1, dt * 3)).normalize(); // (straight up or down in the loop: keep the last heading)
     const f = cam.f, p = car.position;
     if (cam.mode === 'chase') {
-      // low enough to stay under the tunnel's ceiling, high enough to see over the car
-      want3.copy(p).addScaledVector(f, -7); want3.y += 2.9;
-      look.copy(p).addScaledVector(f, 3.5); look.y += 0.9;
+      const sp = Math.min(1, Math.abs(state.speed) / 12);
+      // into the turns: the view swings a little towards where you're steering, more at speed
+      const leanTo = state.rail ? 0 : -state.steer * Math.sign(state.speed || 1) * (0.1 + 0.18 * sp);
+      cam.lean += (leanTo - cam.lean) * Math.min(1, dt * (cam.fresh ? 60 : 2.2));
+      const c = Math.cos(cam.lean), s = Math.sin(cam.lean);
+      lookF.set(f.x * c - f.z * s, 0, f.x * s + f.z * c);
+      // up and back (lower and closer where there's a roof overhead)
+      cam.low += ((lowHere(p.x, p.z) ? 1 : 0) - cam.low) * Math.min(1, dt * (cam.fresh ? 60 : 3));
+      const back = (8.4 * zoom) * (1 - cam.low) + 7 * cam.low, up = (3.9 * zoom) * (1 - cam.low) + 2.9 * cam.low;
+      want3.copy(p).addScaledVector(f, -back); want3.y += up;
+      // (never down inside a hill behind the car)
+      const gy = state.world?.ground ? state.world.ground(want3.x, want3.z) : -Infinity;
+      if (want3.y < gy + 1.2) want3.y = gy + 1.2;
+      look.copy(p).addScaledVector(lookF, 7.5 + 4.5 * sp); look.y += 0.05 + 0.8 * cam.low;
+      // a little wider as it speeds up
+      const fov = Math.max(baseFov(), 50) + 7 * sp;
+      cam.fov = cam.fov ? cam.fov + (fov - cam.fov) * Math.min(1, dt * 2) : fov;
+      if (Math.abs(camera.fov - cam.fov) > 0.01) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
     } else {
+      restoreFov();
       // stay on the side facing the room (towards +z), where nothing is in the way
       right.set(-f.z, 0, f.x);
       if (cam.side * right.z < -0.35) cam.side = -cam.side;
@@ -205,6 +248,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     cam.before = cam.mode;
     if (cam.mode === 'follow') return;
     cam.mode = 'follow';
+    restoreFov();
     cam.fresh = true;
     controls.enabled = true;
     controls.target.copy(car.position);
@@ -221,6 +265,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   }
   function cycleCam() {
     cam.mode = CAMS[(CAMS.indexOf(cam.mode) + 1) % CAMS.length];
+    if (cam.mode !== 'chase') restoreFov();
     cam.fresh = true;
     controls.enabled = cam.mode === 'follow';
     if (cam.mode === 'follow') { controls.target.copy(car.position); controls.target.y += 0.6; }
@@ -360,6 +405,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     document.body.classList.toggle('driving', on);
     controls.enabled = !on || cam.mode === 'follow';
     cam.fresh = true;
+    if (!on) restoreFov();
     if (on) {
       controls.autoRotate = false;
       if (!keepCamera) {

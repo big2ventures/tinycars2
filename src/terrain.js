@@ -879,7 +879,7 @@ const nearIx = (r, x, z) => { let b = 0, bd = Infinity; r.forEach((p, i) => { co
 // will carry on from there. It leaves the drift road with a flared mouth, level with it.
 const SUMMIT_X = -10.6;
 export const SNOW_ROAD = { iS: 0, iT: 0, iJ: 0, iJoin: 0, iL: 0 };
-export const JRUN = { temple: 0, ford: [] }; // (see below)
+export const JRUN = { temple: 0, ford: [], low: [] }; // (see below; low: stretches of the snow road, by sample, under the jungle's green tunnels and the temple's arches, where the chase camera keeps down low)
 const sy = drift[nearIx(drift, SUMMIT_X, -25)].y;
 // Past the back edge it carries on as the snow road, round the outside of the snowy mountain
 // (see RING), and on down the outside of the range (OUT), slowly turning into a jungle road, to
