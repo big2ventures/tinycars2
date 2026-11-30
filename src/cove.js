@@ -4,6 +4,7 @@ import { glow } from './glow.js';
 import { makeCar } from './car.js';
 import { TILES, ROAD_W, sea, headland, seaDist, nearestRoad, heightAt, roadAt } from './terrain.js';
 import { mat, shadowy, makeContext, settle, clearOfRoad, cottage, scatterTrees, scatterFlowers, rock, lampsAlong } from './props.js';
+import { harborZone } from './harbor.js';
 
 // Tile 2: Lighthouse Cove. The road from the meadow runs past a sandy bay
 // with beach huts, a little pier, umbrellas, an ice cream van, and a lighthouse on the rocks.
@@ -218,7 +219,7 @@ export function buildCove() {
   lampsAlong(ctx, 1, [0.12, 0.52, 0.86]);
 
   // Trees only on dry land, a bit sparser near the beach
-  scatterTrees(ctx, tile, 34, { ok: (x, z, y) => y > 0.35 && seaDist(x, z) > sea.r + 2.6, pineOdds: 0.45, blossomOdds: 0.08 });
+  scatterTrees(ctx, tile, 34, { ok: (x, z, y) => y > 0.35 && seaDist(x, z) > sea.r + 2.6 && !harborZone(x, z), pineOdds: 0.45, blossomOdds: 0.08 });
 
   // Rocks along the waterline
   for (let k = 0; k < 12; k++) {
@@ -227,6 +228,6 @@ export function buildCove() {
     rock(ctx, p.x, p.z, 0.2 + ctx.rand() * 0.35, mat(P.seaRock));
   }
 
-  scatterFlowers(ctx, tile, 14, (x, z, y) => y > 0.4 && seaDist(x, z) > sea.r + 2.5);
+  scatterFlowers(ctx, tile, 14, (x, z, y) => y > 0.4 && seaDist(x, z) > sea.r + 2.5 && !harborZone(x, z));
   return ctx;
 }

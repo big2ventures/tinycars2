@@ -23,6 +23,8 @@ import { buildRoom } from './room.js';
 import { createDrive, boardWorld } from './drive.js';
 import { P } from './palette.js';
 import { createShadowCache } from './shadowCache.js';
+import { buildHarbor } from './harbor.js';
+import { setNeonTime } from './neon.js';
 import { bakeStatic } from './bake.js';
 import { createFx } from './fx.js';
 import { createRace } from './race.js';
@@ -93,7 +95,8 @@ scene.add(buildTerrain());
 const desk = buildDesk(); // its own area off to the west, not joined to any tile
 const raceway = buildRaceway();
 const snowPeaks = buildSnowPeaks(), caveCtx = buildCave(), jungle = buildJungle(), lava = buildLavaIsland(), desertCanyon = buildDesert();
-const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, buildRidge(), snowPeaks, caveCtx, jungle, buildBackCountry(), lava, desertCanyon, desk];
+const harbor = buildHarbor();
+const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, harbor, buildRidge(), snowPeaks, caveCtx, jungle, buildBackCountry(), lava, desertCanyon, desk];
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 // Every street lamp has its own light, but a light costs every pixel on screen something, even
@@ -237,6 +240,8 @@ function applyTime(t) {
   desk.setTime(t);
   room.setTime(t);
   jungle.setTime(t);
+  setNeonTime(t);
+  harbor.setTime(t);
   lava.setTime(t);
   desertCanyon.setTime(t);
   // under the bed it's dim and blue: the room light drops away round the flashlight
@@ -427,6 +432,7 @@ console.info('[Tiny Cars] static batching', baked);
 // --- Effects and the race (added after the merge, since they move) ------------------
 const fx = createFx(scene);
 const race = createRace({ ...raceway, car, drive, board, fx, showToast });
+harbor.attach({ car, drive, race, fx, racers: raceway.racers, showToast });
 const driftScore = createDriftScore({ drive, car });
 const rearWheels = car.wheels.filter((w) => w.position.x < 0);
 const wheelPos = new THREE.Vector3();
@@ -508,6 +514,7 @@ function simulate(dt) {
   driftScore.tick(dt);
   caveView.tick(dt);
   caveCtx.life.tick(dt, car.position, drive.on && drive.world === board, t);
+  harbor.life.tick(dt, car.position, t);
   if (drive.cam !== shownCam) { shownCam = drive.cam; camLabel(); } // (the toy track switches it to Follow and back)
   if (Math.abs(caveView.see - caveSee) > 0.001) { caveSee = caveView.see; lampAt = null; applyTime(timeNow); }
   tyreFx(dt);
@@ -543,4 +550,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };

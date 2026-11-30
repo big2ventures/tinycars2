@@ -24,6 +24,7 @@ export function makeCar({ body = P.car, lights } = {}) {
   const car = new THREE.Group();
   car.userData.drives = true; // (its shadow is redrawn every frame: see shadowCache.js)
   const bodyMat = mat(body, { roughness: 0.45 });
+  car.userData.paint = bodyMat.color; // (the harbor's neon sign and big screen use the car's colour)
   const trimMat = mat(P.carTrim, { roughness: 0.8 });
 
   // lower body: short and tall, with a slightly raised nose

@@ -30,6 +30,16 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 - The creek starts at a small spring pool, runs under the jump and drops off the south edge as a little waterfall
 - Red-and-white curbs on the corners and down the start straight, white edge lines, tyre stacks round the outside of the corners with room to run wide
 - After a lap, take the exit lane: painted arrows bend off the start straight, an EXIT sign stands where it splits, and the curbs have a gap. It runs on north into the Desert Canyon
+
+**Neon Harbor** (the raceway and the cove dressed up as a little harbor city; the track, the race and the podium are unchanged)
+- A block of pastel city between the bay and the track, with a skyline of slim towers at the back, streets you can drive down, rooftop gardens, water tanks and a spire with a red light
+- The Grand Hotel: the track runs straight through its ground floor, under a crystal chandelier. Its upper floors fade away while you drive through, so you can always see the car. On its roof, a neon outline of a car glows in your car's colour
+- The marina: a boardwalk round the bay's north-east shore with lamps, four pontoons with yachts and sailboats bobbing, a café terrace with umbrellas, and a cat on a bollard who watches you drive by
+- A tram runs from the HARBOR stop across the track to the CIRCUIT stop. It only crosses when no car is coming (the crossing lights flash while it does), and it's never solid, so it can't trap anyone
+- The creek is a canal now, with stone banks and a footbridge with pink neon handrails. A pink yacht is moored right under the jump, and paparazzi on the bank flash their cameras whenever someone flies over it
+- Race atmosphere: neon kerbs that glow at dusk, a neon start gantry, a pit wall with a PIT LANE sign, fans in the grandstands who jump up when cars go by, a big screen in the infield with a live map of every car, and light trails behind the cars at dusk
+- Fireworks over the bay at dusk, a hot dog stand by the tram stop, and a hidden Tiny Cars billboard with a trophy round the back of the city (find it for a surprise)
+- A NEON HARBOR welcome sign where the road comes in from the meadow, and the exit lane is the highway out: a diner, a motel with a VACANCY sign, and a big green DESERT sign
 - Two grandstands overlooking the start straight, a pit garage in the infield, a golden trophy on the infield hill and two race cars (they bank through the turn and fly the jump too). The blue one waits on the grid; the purple one laps
 - **The race:** drive up to the grid and the blue car's waiting. The start lights on the arch count down 3, 2, 1 and go green, then it's one lap against the blue car with a lap timer and your place on screen. At the line: confetti, fireworks and a little podium with your time (your best is remembered in this browser), then the exit lane or another lap for a rematch. The blue car drives a good line, eases off a little if you fall far behind and pushes a little when you're ahead: a clean lap of about 17.4 seconds wins, about 17.9 loses. It's solid, so you can bump it, and it goes round you rather than through you. While you race, the purple car pulls over onto the grass. The blue car does a cool-down lap and stops on the grid again
 - Lighthouse Cove's bay reaches into the raceway's south-west tile, so the board stays one rectangle along the east side
@@ -139,6 +149,8 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/cove.js` | The Lighthouse Cove tile |
 | `src/mountain.js` | The Mountain Pass tile: cutaway mountain, tunnel, portals |
 | `src/raceway.js` | The four-tile Hilltop Raceway: bridge, jump, creek and all the trackside props |
+| `src/harbor.js` | The Neon Harbor round the raceway and the cove: city, Grand Hotel, marina, canal, tram, big screen, crowd, light trails, paparazzi, fireworks, the secret billboard and the highway |
+| `src/neon.js` | The neon materials (soft by day, bright at dusk) |
 | `src/desk.js` | The desk area: furniture, paper road drawing, pencils, mugs, laptop, signs |
 | `src/printer.js` | The desk's 3D printer and the print-the-car intro |
 | `src/toytrack.js` | The orange toy track from the desk to the rug, its clamps, booster, loop, spiral and stands, and the toy bin and backpack under the desk |

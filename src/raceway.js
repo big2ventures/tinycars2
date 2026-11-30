@@ -3,6 +3,8 @@ import { P } from './palette.js';
 import { makeCar } from './car.js';
 import { TILES, HALF, track, exitLane, road, beside, band, stripMesh, nearestRoad, heightAt, ROAD_W, BRIDGE, JUMP, CREEK, SPRING, creekBed, BASE_Y } from './terrain.js';
 import { mat, shadowy, makeContext, settle, scatterTrees, scatterFlowers, rock, streetLamp } from './props.js';
+import { harborZone } from './harbor.js';
+import { neon } from './neon.js';
 
 // Hilltop Raceway (ref 29), a figure-eight over four tiles. The tunnel road runs straight onto
 // the start straight under the chequered arch. The circuit climbs into a long banked turn, comes
@@ -75,7 +77,11 @@ function curbs(group, startFrom, startTo) {
       ((i / step) % 2 ? white : red).push(...verts);
     }
   }
-  group.add(stripMesh(red, P.curbRed), stripMesh(white, P.curbWhite));
+  // (they glow at dusk: neon kerbs)
+  const r = stripMesh(red, P.curbRed), w = stripMesh(white, P.curbWhite);
+  r.material = neon.kerbRed;
+  w.material = neon.kerbWhite;
+  group.add(r, w);
 }
 
 // thin white lines just inside both edges of the track and the exit lane
@@ -185,6 +191,19 @@ function arch(i) {
     g.add(lamp);
     lamps.push(m);
   }
+  // neon: pink tubes up the pillars, cyan along the beam, and the race's name on top
+  [span, -span].forEach((z) => {
+    for (const x of [0.2, -0.2]) {
+      const t = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.6, 0.05), neon.pink);
+      t.position.set(x, 1.35, z + (z > 0 ? -0.15 : 0.15));
+      g.add(t);
+    }
+  });
+  for (const y of [2.62, 3.28]) for (const x of [0.23, -0.23]) {
+    const t = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, span * 2 + 0.3), neon.cyan);
+    t.position.set(x, y, 0);
+    g.add(t);
+  }
   shadowy(g);
   g.position.set(p.x, p.y, p.z);
   g.rotation.y = Math.atan2(-p.tz, p.tx);
@@ -267,6 +286,9 @@ function grandstand() {
   roof.position.set(0, 2.55, -0.75);
   roof.rotation.x = -0.08;
   g.add(roof);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.07, 0.07), neon.cyan);
+  edge.position.set(0, 2.5, 0.58);
+  g.add(edge);
   return shadowy(g);
 }
 
@@ -293,6 +315,9 @@ function pitGarage() {
   const roof = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.12, 2.3), mat(P.curbRed));
   roof.position.y = 1.66;
   g.add(roof);
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.06, 0.06), neon.pink);
+  edge.position.set(0, 1.74, 1.16);
+  g.add(edge);
   return shadowy(g);
 }
 
@@ -634,7 +659,7 @@ export function buildRaceway() {
   ctx.race = { start: s0, pace: PACE };
 
   // Street lamps round the circuit (they light up at dusk)
-  [[48.6, -28.5, -1], [66, -30.6, 1], [52.5, -20.4, 1], [43.6, -22.9, 1], [60, 8.6, -1], [81.8, 1, 1], [58.2, 3, 1], [76, -7.9, -1]].forEach(([x, zz, side]) => {
+  [[48.6, -28.5, -1], [66, -30.6, 1], [43.6, -22.9, 1], [60, 8.6, -1], [81.8, 1, 1], [58.2, 3, 1], [76, -7.9, -1]].forEach(([x, zz, side]) => {
     const i = nearestTrackIndex(x, zz);
     for (const s of [side, -side]) {
       const at = beside(i, s, HW + CURB + 0.45, track);
@@ -648,13 +673,13 @@ export function buildRaceway() {
   // Trees on the hills round the circuit, flowers and rocks
   tiles.forEach((tile) => {
     const wet = (x, z) => x > 60 && z > -4 && (Math.hypot(x - SPRING.x, z - SPRING.z) < SPRING.r + 1.5 || CREEK.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < 2.2));
-    scatterTrees(ctx, tile, tile.cz > -12 ? 18 : 24, { ok: (x, z, y) => (!insideTrack(x, z) || ctx.rand() < 0.12) && !wet(x, z) && y > 0.3, pineOdds: 0.5, blossomOdds: 0.12 });
+    scatterTrees(ctx, tile, tile.cz > -12 ? 18 : 24, { ok: (x, z, y) => !harborZone(x, z) && (!insideTrack(x, z) || ctx.rand() < 0.12) && !wet(x, z) && y > 0.3, pineOdds: 0.5, blossomOdds: 0.12 });
     for (let k = 0; k < 8; k++) {
       const x = tile.cx + (ctx.rand() * 2 - 1) * 11, z = tile.cz + (ctx.rand() * 2 - 1) * 11;
-      if (!ctx.free(x, z, 0.5) || nearestRoad(x, z).d < ROAD_W / 2 + 0.8) continue;
+      if (!ctx.free(x, z, 0.5) || nearestRoad(x, z).d < ROAD_W / 2 + 0.8 || harborZone(x, z)) continue;
       rock(ctx, x, z, 0.2 + ctx.rand() * 0.3);
     }
-    scatterFlowers(ctx, tile, 24, (x, z) => insideTrack(x, z) || ctx.rand() < 0.25);
+    scatterFlowers(ctx, tile, 24, (x, z) => !harborZone(x, z) && (insideTrack(x, z) || ctx.rand() < 0.25));
   });
   return ctx;
 }
