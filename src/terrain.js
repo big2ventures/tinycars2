@@ -920,8 +920,9 @@ function dropShortSpans(r) {
   }
 }
 dropShortSpans(summit);
-// The desert road: it forks off the spiral's first bend at the volcano's foot, crosses the moat on a
-// stone bridge and runs to the east edge, where the desert canyon's rally road carries on
+// (the old desert road: it forked off the spiral's first bend and crossed the moat to the east edge.
+// It's no longer built or driven, only measured: the volcano climb starts from its fork, and the
+// canyon's rally road comes in at its height)
 export const DESERT = { iF: 0 };
 const DESERT_PTS = (() => {
   const s0 = summit.findIndex((p, i) => i > SNOW_ROAD.iL && p.z < -62.5); // (just round the first bend)
@@ -954,7 +955,7 @@ CJUMP.down1 = CJUMP.land + 5;
 const CANYON_PTS = [
   [59.8, -36], [59.9, -38.6], [60.6, -41.5], [62.6, -44.3], [66.3, -46.2], [70.8, -46.8], [74.4, -49], [76.2, -52.8], [76, -57],
   [74.8, -61], [73.0, -64.8], [69.8, -68.2], [66.0, -69.6], [62.6, -68.6], [60, -67.4], [57, -67.2], // round the butte
-  [52, -67.2], [48, -67.2], [44, -67.2], [41.6, -67.1], [39.9, -66.6], [38.1, -65.9], [36, -65.1], // over the jump to the island
+  [52, -67.2], [48, -67.2], [44, -67.2], [41.6, -67.1], [39.6, -66.5], [37.9, -65.75], // over the jump to the island, meeting the bypass
 ];
 const BYPASS_PTS = [
   [66.4, -69.5], [64.0, -68.4], [61.8, -66.3], [59.4, -63.9], [56.6, -61.5], [53.4, -58.6], [50.4, -56.4], [47.2, -55.5], [43.9, -56.4],
@@ -1019,14 +1020,16 @@ noCrack = false;
 }
 // The volcano climb: where the bypass comes down to Lava Island it runs straight on, over a second
 // little stone bridge, and sweeps into the spiral on its way up (so from the desert the volcano road
-// carries straight on up, without the hairpin at the desert road's fork). The two roads make a
-// triangle: the desert road still forks off lower down, for the way across to the jungle.
+// carries straight on up). The canyon's rally road and the bypass both meet at its foot; it's the one
+// road in from the desert (the old stub that forked off the spiral's first bend is gone).
 export const DESERT_UP = { iM: 0 };
 const DESERT_UP_PTS = (() => {
-  const b = bypass[bypass.length - 1], i = DESERT.iF + 110, e = summit[i];
+  const b = bypass[bypass.length - 1], c = canyon[canyon.length - 1], i = DESERT.iF + 110, e = summit[i];
   DESERT_UP.iM = i;
-  // (a gentle curve: off in the bypass's direction, into the spiral's)
-  const H = 4, c1 = [b.x + b.tx * H, b.z + b.tz * H], c2 = [e.x - e.tx * H, e.z - e.tz * H];
+  // (a gentle curve: off in between the two desert roads' directions, so both run into it smoothly,
+  // and into the spiral's)
+  let tx = b.tx + c.tx, tz = b.tz + c.tz; const tl = Math.hypot(tx, tz); tx /= tl; tz /= tl;
+  const H = 4, c1 = [b.x + tx * H, b.z + tz * H], c2 = [e.x - e.tx * H, e.z - e.tz * H];
   const bez = (t) => { const u = 1 - t; return [0, 1].map((k) => u * u * u * [b.x, b.z][k] + 3 * u * u * t * c1[k] + 3 * u * t * t * c2[k] + t * t * t * [e.x, e.z][k]); };
   return [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => { const [x, z] = bez(t); return [x, z, b.y + (e.y - b.y) * t]; });
 })();
@@ -1209,7 +1212,7 @@ export const SKY_ROAD = { runs: [], loop: [0, 0] };
   for (let i = N - 40; i < N; i++) sky[i].y += (yc - sky[i].y) * smooth(N - 40, N - 1, i);
 }
 export const skyRoads = [sky, skyJump, skySecret, skyRing];
-export const roads = [road, track, exitLane, link, drift, summit, cave, desert, canyon, bypass, desertUp];
+export const roads = [road, track, exitLane, link, drift, summit, cave, canyon, bypass, desertUp];
 
 // Road sample index at a fraction t (0..1) of the stretch of a road inside a tile
 export function roadAt(tileIx, t, r = road) {
@@ -1350,7 +1353,7 @@ export function ridgeBlocks(x, z, deep = false) {
   if (d > ROAD_W / 2 - 0.12 && ravineDist(x, z) < 2.7 && !deckAt(x, z)) return !deep; // (the gorge, off the rope bridge)
   if (r === summit && i > r.length - 40 && d > ROAD_W / 2 - 0.12 && Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r + 0.2) return !deep; // (the plaza's wall)
   // (the canyon's roads too, where they reach in over Lava Island's edge: the island's fence is unbroken)
-  if ((r === drift && i >= DRIFT_FENCE) || r === summit || r === cave || r === desert || r === desertUp || ((r === canyon || r === bypass) && inIsland(x, z))) {
+  if ((r === drift && i >= DRIFT_FENCE) || r === summit || r === cave || r === desertUp || ((r === canyon || r === bypass) && inIsland(x, z))) {
     // (d is the distance past the edge of a ROAD_W road, so the road's own edge is at ROAD_W / 2)
     if (d <= ROAD_W / 2 - 0.12) return false;
     if (d < ROAD_W / 2 + 1.3) return !deep;
@@ -1388,7 +1391,7 @@ export function ridgeEdge(x, z) {
   if ((x > 12 && !inIsland(x, z)) || z > 6 || inFlat(LOOKOUT, x, z, 0.6)) return 0;
   if (inIsland(x, z) && Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r - 0.35) return 0;
   const { d, road: r, i } = nearestRoad(x, z);
-  if (!((r === drift && i >= DRIFT_FENCE) || r === summit || r === cave || r === desert || r === desertUp || ((r === canyon || r === bypass) && inIsland(x, z)))) return 0;
+  if (!((r === drift && i >= DRIFT_FENCE) || r === summit || r === cave || r === desertUp || ((r === canyon || r === bypass) && inIsland(x, z)))) return 0;
   return Math.max(0, d - (ROAD_W / 2 - 0.12));
 }
 
@@ -1496,7 +1499,7 @@ function islandColor(x, y, z, c, f, ny) {
   const C = islandCols, h = hash(f), pt = patch(x * 1.3, z * 1.3);
   if (y < LAVA.y + 0.12) return c.copy(C.crust);
   const nr = nearestRoad(x, z, tgrid);
-  if ((nr.road === summit || nr.road === desert || nr.road === desertUp) && nr.p.lava && nr.d < ROAD_W / 2 + 0.3 && ny > 0.75) return c.copy(C.ash).offsetHSL(0, 0, (h - 0.5) * 0.04);
+  if ((nr.road === summit || nr.road === desertUp) && nr.p.lava && nr.d < ROAD_W / 2 + 0.3 && ny > 0.75) return c.copy(C.ash).offsetHSL(0, 0, (h - 0.5) * 0.04);
   if (Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r + 0.2 && ny > 0.8) return c.copy(C.ashLight);
   if (riverDist(x, z) < 0.55) return c.copy(C.crust);
   const rv = volcRho(x, z);
@@ -1573,16 +1576,27 @@ function scorch(x, y, z, c, f, ny, k) {
   const C = spillCols, desertSide = x >= ISLAND.x1 && z < ISLAND.z1;
   // (in soft patches, not face by face)
   const pt = patch(x * 1.5 + 3, z * 1.5), pt2 = patch(z * 2.1, x * 2.1 + 5);
+  if (desertSide) {
+    // (the desert's sand darkens smoothly into the volcanic gravel and then the black rock, in soft
+    // wavy patches rather than face by face, so the edge doesn't come out stair-stepped)
+    const kd = clamp01(k + (pt - 0.5) * 0.45 + (pt2 - 0.5) * 0.12);
+    if (kd < 0.03) return c;
+    if (ny < 0.6) return c.lerp(C.char[pt2 < 0.5 ? 1 : 2], smooth(0.03, 0.4, kd)).offsetHSL(0, 0, (hash(f + 25) - 0.5) * 0.02);
+    c.lerp(C.dusty, smooth(0.03, 0.3, kd) * 0.85);
+    c.lerp(C.gravel, smooth(0.22, 0.55, kd));
+    c.lerp(C.char[pt2 < 0.45 ? 0 : 1], smooth(0.5, 0.9, kd));
+    // (a few black cinders scattered through the gravel, not along its edge)
+    if (kd > 0.4 && kd < 0.8 && hash(f + 24) < 0.035) c.lerp(C.char[1], 0.7);
+    return c.offsetHSL(0, 0, (hash(f + 25) - 0.5) * 0.02);
+  }
   const kk = clamp01(k + (hash(f + 21) - 0.5) * 0.12 + (pt - 0.5) * 0.5);
   if (kk < 0.04) return c;
   let t;
   if (ny < 0.6) t = C.char[pt2 < 0.5 ? 1 : 2];
   else if (kk > 0.68) t = C.char[pt2 < 0.45 ? 0 : 1];
-  else if (kk > 0.42) t = desertSide ? C.gravel : pt2 > 0.6 ? C.ashLight : C.ash;
-  else t = desertSide ? C.dusty : C.dry;
+  else if (kk > 0.42) t = pt2 > 0.6 ? C.ashLight : C.ash;
+  else t = C.dry;
   c.lerp(t, kk > 0.42 ? 1 : smooth(0.04, 0.42, kk) * 0.9);
-  // (black cinders scattered through the gravel)
-  if (desertSide && kk > 0.3 && hash(f + 24) < 0.07) c.copy(C.char[1]);
   return c.offsetHSL(0, 0, (hash(f + 25) - 0.5) * 0.03);
 }
 function groundColor(x, y, z, c, f = 0, ny = 1) {
@@ -1968,11 +1982,11 @@ function buildRoad() {
     {
       const iL = SNOW_ROAD.iL, isle = [], edge = [], dash = [];
       // (the desert roads a touch higher, so they lie over the spiral where they run into it)
-      for (const [r, a, b, up] of [[summit, iL - 1, ends, 0], [desert, 0, desert.length - 1, 0.014], [desertUp, 0, desertUp.length - 1, 0.012]]) {
+      for (const [r, a, b, up] of [[summit, iL - 1, ends, 0], [desertUp, 0, desertUp.length - 1, 0.012]]) {
         // (the stone starts under the dirt a little way out in the desert; the lines once it's clear of it)
         const s0 = r === desertUp ? r.findIndex((p) => p.x < DIRT_X1) : a;
         const l0 = r === desertUp ? r.findIndex((p) => p.x < DIRT_X0 + 1.2) : a + 2;
-        const l1 = r === desert ? r.findLastIndex((p) => p.x < DIRT_X0 + 1.2) : b;
+        const l1 = b;
         isle.push(...bandBy(r, (p) => -p.hw, (p) => p.hw, 0.05 + up, s0, b));
         edge.push(...bandBy(r, (p) => p.hw - 0.22, (p) => p.hw - 0.04, 0.056 + up, l0, l1));
         edge.push(...bandBy(r, (p) => -p.hw + 0.04, (p) => -p.hw + 0.22, 0.056 + up, l0, l1));
@@ -1991,17 +2005,15 @@ function buildRoad() {
       const dust = [], ruts2 = [];
       const runs = (r, fn) => { let k = 0; while (k < r.length) { while (k < r.length && r[k].gap) k++; let e = k; while (e < r.length && !r[e].gap) e++; if (e - k > 1) fn(k, e - 1); k = e; } };
       // (near Lava Island the dirt thins out in patches over the stone road, on up to the bridges)
-      const fade = (r, p) => { const k = r.indexOf(p), f = smooth(DIRT_X0, DIRT_X1, p.x); return f >= 1 ? 1 : clamp01(f * 1.35 - 0.12 + 0.22 * Math.sin(k * 0.41) + 0.12 * Math.sin(k * 1.37 + 1)); };
+      const fade = (r, p) => { const k = r.indexOf(p), f = smooth(DIRT_X0, DIRT_X1, p.x); return f >= 1 ? 1 : clamp01(f * 1.3 - 0.1 + 0.16 * Math.sin(k * 0.16) + 0.06 * Math.sin(k * 0.37 + 1)); };
       for (const [r, up] of [[canyon, 0], [bypass, 0.008]]) runs(r, (a, b) => {
         const over = (p) => (p.z < CANYON.z1 ? 0.02 * smooth(DIRT_X1 + 1.2, DIRT_X1, p.x) : 0); // (over the stone)
         dust.push(...bandBy(r, (p) => -p.hw * fade(r, p), (p) => p.hw * fade(r, p), 0.045 + up, a, b, null, over));
         for (const sd of [-1, 1]) ruts2.push(...bandBy(r, (p) => sd * 0.62 - 0.15 * smooth(0.45, 0.8, fade(r, p)), (p) => sd * 0.62 + 0.15 * smooth(0.45, 0.8, fade(r, p)), 0.05 + up, a, b, null, over));
       });
-      for (const [r, up] of [[desert, 0.014], [desertUp, 0.012]]) {
-        const k = r.findIndex((p) => p.x > DIRT_X0);
-        if (k < 0) continue;
-        const a = r === desert ? k : 0, b = r === desert ? r.length - 1 : r.findLastIndex((p) => p.x > DIRT_X0);
-        dust.push(...bandBy(r, (p) => -p.hw * fade(r, p), (p) => p.hw * fade(r, p), 0.07 + up, a, b));
+      {
+        const r = desertUp, b = r.findLastIndex((p) => p.x > DIRT_X0);
+        if (b > 0) dust.push(...bandBy(r, (p) => -p.hw * fade(r, p), (p) => p.hw * fade(r, p), 0.082, 0, b));
       }
       group.add(stripMesh(dust, P.rallyDirt, { roughness: 0.95 }));
       group.add(stripMesh(ruts2, P.rallyRut, { roughness: 0.95 }));

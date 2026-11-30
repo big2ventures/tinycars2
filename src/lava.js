@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { P } from './palette.js';
 import {
-  summit, desert, desertUp, DESERT_UP, SNOW_ROAD, DESERT, PLAZA, VOLC, LAVA, LAVA_RIVERS, ISLAND, ROAD_W,
+  summit, desertUp, DESERT_UP, SNOW_ROAD, DESERT, PLAZA, VOLC, LAVA, LAVA_RIVERS, ISLAND, ROAD_W,
   volcRho, coneH, riverDist, heightAt, nearestRoad, volcSpill, streamDist, ravineDist, mesaHeight, inIsland,
 } from './terrain.js';
 import { mat, shadowy, makeContext, rock } from './props.js';
@@ -285,7 +285,7 @@ function roadLanterns(ctx) {
   let side = 1, last = -1e9;
   for (let i = iL + 40; i < summit.length - 70; i++) {
     const p = summit[i];
-    if (i - last < 64 || p.span || p.river || Math.abs(i - DESERT.iF) < 40 || Math.abs(i - DESERT_UP.iM) < 70) continue;
+    if (i - last < 64 || p.span || p.river || Math.abs(i - DESERT_UP.iM) < 70) continue;
     // on the low wall on the side where the ground falls away (or the other side if both are cut)
     let sd = side;
     if (sd > 0 ? p.cutL : p.cutR) sd = -sd;
@@ -457,12 +457,16 @@ function plaza(ctx) {
   return { inA, spot: { x, z, yaw: fa } };
 }
 
-// --- The desert road's end: a sign where it runs on into the desert canyon --------------------------
+// --- Where the volcano road comes in from the desert: a sign pointing on out to the canyon ----------
 function desertSign(ctx) {
-  const e = desert[desert.length - 6];
+  const k = desertUp.findIndex((p) => p.x < ISLAND.x1 + 1.2), e = desertUp[Math.max(0, k)];
   const s = woodSign(['DESERT CANYON', 'rally stage  →']);
   s.scale.setScalar(0.8);
-  const x = e.x - e.tx * 0.6 + e.nx * (e.hw + 0.9), z = e.z - e.tz * 0.6 + e.nz * (e.hw + 0.9);
+  // (on whichever side is clear of the other roads)
+  const at = (sd) => [e.x + e.nx * sd * (e.hw + 0.9), e.z + e.nz * sd * (e.hw + 0.9)];
+  const clear = (sd) => { const [x, z] = at(sd); return nearestRoad(x, z).d; };
+  const sd = clear(1) > clear(-1) ? 1 : -1;
+  const [x, z] = at(sd);
   s.position.set(x, heightAt(x, z) - 0.05, z);
   s.rotation.y = Math.atan2(-e.tx, -e.tz) - 0.4;
   ctx.group.add(s);
@@ -700,7 +704,7 @@ export function buildLavaIsland() {
   const ctx = makeContext(907);
   const sea = lavaSeaAndRivers(ctx);
   smoke(ctx);
-  for (const r of [summit, desert, desertUp]) for (const [a, b] of spanRuns(r)) if (r !== summit || a >= SNOW_ROAD.iL - 2) stoneBridge(ctx, r, a, b);
+  for (const r of [summit, desertUp]) for (const [a, b] of spanRuns(r)) if (r !== summit || a >= SNOW_ROAD.iL - 2) stoneBridge(ctx, r, a, b);
   riverBridges(ctx);
   gate(ctx);
   const P0 = plaza(ctx);
