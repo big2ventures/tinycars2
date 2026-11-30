@@ -122,7 +122,7 @@ export function boardWorld(footprints) {
       const a = at(i - 9), b = at(i + 9);
       const d = Math.atan2(b.tz, b.tx) - Math.atan2(a.tz, a.tx);
       const kap = Math.abs(Math.atan2(Math.sin(d), Math.cos(d))) / (18 * 0.104);
-      return { tx: p.tx, tz: p.tz, nx: p.nx, nz: p.nz, lat: (x - p.x) * p.nx + (z - p.z) * p.nz, hw, kap };
+      return { tx: p.tx, tz: p.tz, nx: p.nx, nz: p.nz, lat: (x - p.x) * p.nx + (z - p.z) * p.nz, hw, kap, ahead: [b.tx, b.tz], behind: [a.tx, a.tz] };
     },
     // never to be crossed, even by a car that's got stuck inside something: off the board, into
     // Lantern Ridge's mountainside, or further out from its roads' edges (only back towards them)
@@ -169,6 +169,7 @@ export function boardWorld(footprints) {
   };
 }
 
+const HOLD = 0.42, EXIT = 0.6, COMBO_GAP = 1.6; // (drift: how long it holds after letting go; the straightening after; the gap that keeps a combo)
 export function createDrive({ car, camera, controls, world: startWorld, track = null, trackFrom = null, trackTo = null }) {
   const keys = new Set();
   const touch = { left: false, right: false, gas: false, brake: false };
@@ -636,24 +637,59 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     // tighter than it could gripping, losing only a little speed. Hold it through the corner and come
     // out of it without touching anything, and it gets a little kick of speed.
     const turn = Math.abs(state.steer) * sp;
+    state.clock = (state.clock || 0) + dt;
+    // once it's drifting, the drift holds itself: a light touch of steering into the corner keeps it
+    // going at a steady angle (it doesn't need full lock), and letting go eases it out over a moment
+    // rather than snapping straight; only a firm steer the other way, or slowing right down, ends it
+    const into = state.drift ? state.steer * Math.sign(v) * state.drift : 0; // (steering into the drift: +)
     if (state.air) { /* (a drift carries on over a bump) */ }
     else if (!state.drift) {
       // (on the handbrake it starts at once; just turning hard, once it's been held a moment, so a
       // quick correction at speed doesn't set it off)
       state.hardTurn = turn > 8 && sp > 4.5 ? (state.hardTurn || 0) + dt : 0;
-      if (sp > 4.5 && (handTurn || state.hardTurn > 0.3)) { state.drift = Math.sign(state.steer * v); state.driftT = 0; state.driftHits = state.hits; state.hardTurn = 0; }
-    } else if (sp < 3.5 || Math.abs(state.steer) < 0.15 || Math.sign(state.steer * v) !== state.drift) {
-      // (out of the drift: a long clean one gets the kick)
-      if (state.driftT > 0.9 && state.hits === state.driftHits && v > 0) {
-        state.kickT = 0.8 + Math.min(0.6, (state.driftT - 0.9) * 0.4);
-        state.kickV = Math.min(2.6, 1.2 + state.driftT * 0.5);
-        state.kicks++;
+      if (sp > 4.5 && (handTurn || state.hardTurn > 0.3)) {
+        state.drift = Math.sign(state.steer * v); state.driftT = 0; state.driftHits = state.bigHits || 0; state.hardTurn = 0; state.grace = HOLD;
+        // (back to back with a clean one just before: the combo goes on)
+        if (state.clock - (state.cleanAt ?? -9) > COMBO_GAP) state.combo = 0;
       }
-      state.drift = 0;
+    } else {
+      state.grace = into > 0.05 ? HOLD : state.grace - dt;
+      if (sp < 3.2 || state.grace <= 0 || into < -0.55) {
+        // (out of the drift: a long clean one gets the kick, more for a combo)
+        if (state.driftT > 0.9 && (state.bigHits || 0) === state.driftHits && v > 0) {
+          state.combo = (state.combo || 0) + 1;
+          state.cleanAt = state.clock;
+          state.kickT = 0.8 + Math.min(0.6, (state.driftT - 0.9) * 0.4);
+          state.kickV = Math.min(3.2, 1.2 + state.driftT * 0.5 + 0.3 * (state.combo - 1));
+          state.kicks++;
+        } else state.combo = 0;
+        state.lastDrift = state.driftT;
+        state.drift = 0;
+        state.exitT = EXIT; // (and it straightens up gently out of it)
+      }
     }
     if (state.drift) state.driftT += dt;
+    if (state.exitT > 0) state.exitT -= dt;
     const tight = state.drift ? 1 + ((state.ice ? 0.12 : hand ? 0.45 : 0.3) * smooth(0, 0.3, state.driftT)) : 1; // (eases in)
-    state.yaw += state.steer * STEER * grip * Math.sign(v) * dt * tight * (state.air ? 0.35 : 1);
+    // (in a drift: at least a steady 55% into the corner while steering into it at all, fading out
+    // over the moment after letting go)
+    // (and how much it holds follows the corner: more where the road bends on round, less once the
+    // car's already pointing round further than the road goes)
+    let hold = 0.45;
+    if (state.drift && !state.air && w.roadAt) {
+      const r = w.roadAt(px, pz);
+      if (r) {
+        const hx = Math.cos(state.yaw), hz = -Math.sin(state.yaw), fw = (hx * r.tx + hz * r.tz) * Math.sign(v || 1) > 0;
+        const tx = fw ? r.ahead[0] : -r.behind[0], tz = fw ? r.ahead[1] : -r.behind[1];
+        let d = Math.atan2(-tz, tx) - state.yaw;
+        d = Math.atan2(Math.sin(d), Math.cos(d)) * Math.sign(v || 1) * state.drift;
+        hold = Math.max(0.1, Math.min(0.75, 0.3 + 1.6 * d));
+      }
+    }
+    const steerNow = state.drift && !state.air
+      ? state.drift * Math.sign(v) * (into > 0.05 ? Math.max(into, hold) : Math.max(0, hold + into) * Math.max(0, state.grace / HOLD))
+      : state.steer;
+    state.yaw += steerNow * STEER * grip * Math.sign(v) * dt * tight * (state.air ? 0.35 : 1);
 
     // the road's helping hand: in a corner, the car is nudged gently round with the road (more the
     // tighter the corner, and the nearer it is to running off the edge), unless you're steering the
@@ -673,7 +709,8 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
           const out = (hx * r.nx + hz * r.nz) * Math.sign(e) > 0; // (heading out over the edge)
           let k = 0.15 + 1.1 * smooth(0.12, 0.45, r.kap) + (out ? 0.9 * edge : 0);
           if (state.steer * d < -0.25) k *= 0.2; // (you're steering the other way: let you)
-          if (state.drift) k *= 0.6;
+          if (state.drift) k *= 1.1; // (a drift follows the corner)
+          if (state.exitT > 0 && !(state.steer * d < -0.25)) k *= 1 + 1.4 * (state.exitT / EXIT); // (an over-turned exit straightens up)
           if (state.ice) k *= 0.75;
           state.yaw += Math.max(-0.35, Math.min(0.35, d)) * k * Math.min(1, sp / 6) * dt;
         }
@@ -691,10 +728,10 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     state.skid = skid;
     // the drift's look: the body swings into the corner, further than the way the car is going
     let slipGoal = 0;
-    if (!state.air && state.drift) slipGoal = state.drift * Math.min(0.42, 0.14 + Math.max(0, turn - 7) * 0.035 + (hand ? 0.12 : 0));
+    if (!state.air && state.drift) slipGoal = state.drift * Math.min(0.42, Math.max(0.24 * Math.min(1, state.grace / HOLD), 0.14 + Math.max(0, Math.abs(steerNow) * sp - 7) * 0.035 + (hand ? 0.12 : 0)));
     else if (!state.air && sp > 4.5 && turn > 7.5) slipGoal = Math.sign(state.steer * v) * 0.12;
     if (state.ice) slipGoal *= 0.5; // (on ice the real slide does most of it)
-    state.slip += (slipGoal - state.slip) * Math.min(1, dt * (slipGoal ? 5 : 3));
+    state.slip += (slipGoal - state.slip) * Math.min(1, dt * (slipGoal ? 5 : state.exitT > 0 ? 4.5 : 3));
     // which way the car is really going: on the ice it only swings round to where it points slowly,
     // so it slides wide through the curves; in a drift it slides out a little; otherwise it goes
     // where it points
@@ -729,6 +766,10 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     if (hit) {
       const cos = hit.cos;
       if (!state.ice || cos > 0.7) state.hits++; // (brushing a snow bank on the ice doesn't count)
+      // (in a drift, a light brush along a rail or a wall only trims it; a real knock spoils it)
+      const brush = state.drift && !hit.stop && cos < 0.5;
+      if (brush) { state.brushes = (state.brushes || 0) + 1; state.driftT *= 0.8; }
+      else if (!state.ice || cos > 0.7) state.bigHits = (state.bigHits || 0) + 1;
       if (state.ice) v *= 1 - 0.1 * cos; // (the snow banks catch a slide softly: it carries on, and doesn't spoil the drift)
       else if (hit.stop && cos > 0.8 && !hit.rail) v = Math.abs(v) > 2 ? -v * 0.2 : 0; // bonk
       else if (hit.stop) v *= 0.55;
@@ -757,5 +798,5 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     camera.position.add(delta);
   }
 
-  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { if (!state.on || state.rail) return 0; const d = state.yaw - state.dir; return state.slip + Math.atan2(Math.sin(d), Math.cos(d)); }, get ice() { return state.on && !state.rail && state.ice; }, get hits() { return state.hits; }, get smashed() { return state.smashed; }, get drifting() { return !!state.drift && !state.rail; }, get kicks() { return state.kicks; }, get kick() { return state.kickT > 0 ? state.kickT : 0; }, get bounces() { return state.bounces; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { if (!state.on || state.rail) return 0; const d = state.yaw - state.dir; return state.slip + Math.atan2(Math.sin(d), Math.cos(d)); }, get ice() { return state.on && !state.rail && state.ice; }, get hits() { return state.hits; }, get smashed() { return state.smashed; }, get drifting() { return !!state.drift && !state.rail; }, get driftT() { return state.drift ? state.driftT : 0; }, get combo() { return state.combo || 0; }, get bigHits() { return state.bigHits || 0; }, get brushes() { return state.brushes || 0; }, get kicks() { return state.kicks; }, get kick() { return state.kickT > 0 ? state.kickT : 0; }, get bounces() { return state.bounces; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
 }

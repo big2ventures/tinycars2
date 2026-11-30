@@ -226,14 +226,29 @@ export function createFx(scene) {
       }
     } else if (skid > 0.05 && moving && !dusty) {
       // (in a drift: thick billows of it, rolling out sideways from the tail)
-      smokeAcc += dt * (drifting ? 46 : 26) * skid;
+      // (the longer the drift's held, the bigger and thicker the trail: drifting is how long, in seconds)
+      const grow = drifting ? 1 + 0.8 * Math.min(1, (+drifting || 0) / 2.5) : 0;
+      smokeAcc += dt * (drifting ? 46 * grow : 26) * skid;
       while (smokeAcc > 1) {
         smokeAcc -= 1;
-        const w = wheels[Math.floor(Math.random() * wheels.length)], d = drifting ? 1 : 0;
+        const w = wheels[Math.floor(Math.random() * wheels.length)], d = grow;
         smoke.emit(w[0] + (Math.random() - 0.5) * 0.2, w[1] + 0.12, w[2] + (Math.random() - 0.5) * 0.2,
           (Math.random() - 0.5) * 0.8 + side[0] * d * (0.6 + Math.random()), 0.5 + Math.random() * 0.5, (Math.random() - 0.5) * 0.8 + side[1] * d * (0.6 + Math.random()),
           0.7 + Math.random() * 0.5 + d * 0.35, 0.8 + skid * 0.6 + d * (0.5 + Math.random() * 0.4));
       }
+    }
+  }
+  // sparks off the tyres in a drift, which change colour the longer it's held (and with a combo):
+  // warm yellow, then orange, pink, and at last blue
+  const SPARK = [0xfff1a8, 0xffa940, 0xff5fae, 0x6fd8ff].map((h) => new THREE.Color(h));
+  let sparkAcc = 0;
+  function driftSparks(dt, wheels, t, combo = 0) {
+    const tier = Math.min(3, Math.floor(t / 1.1) + Math.max(0, combo - 1));
+    sparkAcc += dt * (22 + 12 * tier);
+    while (sparkAcc > 1) {
+      sparkAcc -= 1;
+      const w = wheels[Math.floor(Math.random() * wheels.length)], a = Math.random() * Math.PI * 2, r = 0.6 + Math.random() * 1.2;
+      sparks.emit(w[0], w[1] + 0.14, w[2], Math.cos(a) * r, 1.2 + Math.random() * 1.6, Math.sin(a) * r, 0.35 + Math.random() * 0.3, SPARK[tier], 1.4 + 0.3 * tier);
     }
   }
   // splashing through water: drops thrown up and out from the wheels, more the faster it goes
@@ -305,5 +320,5 @@ export function createFx(scene) {
     confetti.tick(dt);
     sparks.tick(dt);
   }
-  return { tyres, tyreDust, splash, burst, knock, kick, confettiBurst, firework, tick };
+  return { tyres, driftSparks, tyreDust, splash, burst, knock, kick, confettiBurst, firework, tick };
 }

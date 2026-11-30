@@ -479,7 +479,8 @@ function tyreFx(dt) {
   const sd = Math.sign(drive.slip), yaw = car.rotation.y;
   const dusty = !!drive.world.dusty?.(car.position.x, car.position.z) && !drive.air;
   const sandy = !drive.air && !!drive.world.sandy?.(car.position.x, car.position.z); // (the dunes: tracks in the sand)
-  fx.tyres(dt, spots, drive.skid, Math.abs(drive.speed) > 1, drive.ice, [sd * Math.sin(yaw), sd * Math.cos(yaw)], dusty, drive.drifting, sandy);
+  fx.tyres(dt, spots, drive.skid, Math.abs(drive.speed) > 1, drive.ice, [sd * Math.sin(yaw), sd * Math.cos(yaw)], dusty, drive.drifting ? Math.max(0.01, drive.driftT) : 0, sandy);
+  if (drive.drifting && !drive.air && !drive.ice && Math.abs(drive.speed) > 4) fx.driftSparks(dt, spots, drive.driftT, drive.combo + 1);
   if (drive.kicks !== kicks) { kicks = drive.kicks; fx.kick(car.position.x, car.position.y, car.position.z, -Math.cos(yaw), Math.sin(yaw)); }
   // in the desert canyon a cloud of dust trails off behind the car
   if (dusty) fx.tyreDust(dt, spots, drive.speed, drive.skid, [-Math.cos(yaw) * Math.sign(drive.speed), Math.sin(yaw) * Math.sign(drive.speed)]);

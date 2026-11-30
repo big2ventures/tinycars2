@@ -1521,7 +1521,7 @@ export function heightAt(x, z) {
 // rails and walls stand; a car caught in that strip can always get back onto the road)
 export function ridgeBlocks(x, z, deep = false) {
   // (the saddle over to the tunnel mountain is rock and forest, off the road like the ridge's)
-  if (x > 6 && x < 21.5 && z < -16 && z > -40 && saddleHeight(x, z) > 0.9 && nearestRoad(x, z).d > 0.3) return !deep;
+  if (x > 6 && x < 21.5 && z < -16 && z > -40 && saddleHeight(x, z) > 0.9 && nearestRoad(x, z).d > ROAD_W / 2 - 0.12) return !deep; // (right up to the road's own edge, like the rails)
   if ((x > 12 && !inIsland(x, z)) || z > 6) return false;
   if (inFlat(LOOKOUT, x, z, 0.6)) return false;
   // Lava Island's summit plaza is open (a low wall round it), and so is the stretch of road it

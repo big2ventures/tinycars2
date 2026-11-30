@@ -107,6 +107,8 @@
     text-shadow: 0 3px 0 #2b2a33; font-variant-numeric: tabular-nums; }
   .drift-tag { font-size: 13px; font-weight: 600; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; backdrop-filter: blur(6px); }
   #drift.live { opacity: 0.85; }
+  #drift.nice { opacity: 1; }
+  #drift.nice .drift-tag, #drift.pop .drift-tag:not(:empty) { color: #ffd35a; }
   #drift.done .drift-num { color: #ffd35a; animation: driftpop .4s ease-out; }
   #drift.lost .drift-num { color: #c9cbd6; text-decoration: line-through; }
   @keyframes driftpop { 0% { transform: scale(1.5); } 60% { transform: scale(0.92); } 100% { transform: scale(1); } }
