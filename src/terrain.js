@@ -439,6 +439,53 @@ export function mesaHeight(x, z) {
   }
   return top;
 }
+// --- The foothills east of Mountain Pass's mountain -------------------------------------------------
+// The mountain no longer stops in a sheer end with flat grass beyond it: a chain of foothills and
+// rocky spurs runs on from its east end, across the strip between the start straight and the back
+// row. Towards Lava Island they're dark basalt and ash with glowing cracks, and one spur runs on
+// north into the island's rocky border; towards the desert they warm into banded sandstone ridges and
+// little stepped mesas like the canyon's. Rock, not
+// road: the car drives round their feet (their skirts are gentle, their bodies solid).
+// (crag: a rounded rocky lump; mesa: flat-topped, in steps)
+export const FOOTHILLS = [
+  { x: 32.0, z: -33.6, rx: 2.2, rz: 2.6, a: 0.19, h: 5.5, kind: 'crag' }, // against the mountain's end, hiding its flat side
+  { x: 31.4, z: -31.7, rx: 1.3, rz: 1.35, a: 0.19, h: 6.1, kind: 'crag' }, // (and up over the top of it)
+  { x: 34.9, z: -35.4, rx: 2.3, rz: 2.0, a: 0.3, h: 3.5, kind: 'crag' },
+  { x: 34.6, z: -39.2, rx: 1.7, rz: 2.4, a: 0.12, h: 2.6, kind: 'crag' }, // on north into the island's border
+  { x: 38.4, z: -34.5, rx: 2.5, rz: 1.8, a: 0.15, h: 2.9, kind: 'crag' }, // where the basalt turns to sandstone
+  { x: 43.0, z: -34.8, rx: 2.7, rz: 1.65, a: -0.05, h: 2.5, kind: 'mesa' },
+  { x: 47.7, z: -35.0, rx: 2.3, rz: 1.55, a: 0.1, h: 1.9, kind: 'mesa' },
+  { x: 51.6, z: -34.7, rx: 2.0, rz: 1.45, a: -0.1, h: 1.5, kind: 'mesa' },
+  { x: 54.5, z: -35.5, rx: 1.35, rz: 1.15, a: 0, h: 1.05, kind: 'crag' },
+];
+const SPUR_BODY = 1.28, SPUR_SKIRT = 1.5, SPUR_SOLID = 1.36;
+const nearSpurs = (x, z) => x > 28.5 && x < 57.5 && z < -29 && z > -43.5;
+// how much higher the ground is here for the foothills, and how warm (0: basalt, 1: sandstone)
+export function spurHeight(x, z) {
+  if (!nearSpurs(x, z)) return 0;
+  let top = 0;
+  for (const m of FOOTHILLS) {
+    const q = mesaQ(m, x, z);
+    if (q > SPUR_SKIRT) continue;
+    let hh = 0.32 * smooth(SPUR_SKIRT, SPUR_BODY, q); // (a gentle skirt of scree round its foot)
+    if (q < SPUR_BODY) {
+      if (m.kind === 'mesa') {
+        const hgt = m.h * smooth(SPUR_BODY, 0.9, q), STEP = 0.95, t = hgt / STEP, k = Math.floor(t);
+        hh = Math.max(hh, STEP * (k + smooth(0.45, 0.9, t - k)) + (q < 0.9 ? 0.06 * Math.sin(x * 1.1 + z * 0.8) : 0));
+      } else {
+        const u = q / SPUR_BODY;
+        hh = Math.max(hh, m.h * (1 - u ** 1.7) + 0.22 * Math.sin(x * 1.9 + z * 1.3) * Math.cos(z * 1.7 - x * 0.8) * (1 - u));
+      }
+    }
+    top = Math.max(top, hh);
+  }
+  return top;
+}
+export const spurWarm = (x, z) => clamp01(smooth(37.2, 42.4, x + 0.8 * Math.sin(z * 0.9 + x * 0.3)) - smooth(-37.2, -40, z) * smooth(38, 36, x));
+export const spurIn = (x, z) => { let q = 9; if (nearSpurs(x, z)) for (const m of FOOTHILLS) q = Math.min(q, mesaQ(m, x, z)); return q; };
+// drive mode: the foothills' rock is solid (not their skirts); and a car somehow inside one is only let out
+export const spurBlocks = (x, z) => spurIn(x, z) < SPUR_SOLID;
+export const spurHard = (x, z, ox, oz) => { const q = spurIn(x, z); return q < SPUR_SOLID && q <= spurIn(ox, oz); };
 let noCrack = false; // (while the canyon's roads take their heights: they ride over the gap)
 function canyonHeight(x, z, outside) {
   let h = sandBase(x, z) + mesaHeight(x, z);
@@ -566,6 +613,10 @@ export function saddleHeight(x, z) {
 }
 
 export function rawHeight(x, z, creek = true) {
+  const h = rawHeight0(x, z, creek);
+  return nearSpurs(x, z) ? h + spurHeight(x, z) : h;
+}
+function rawHeight0(x, z, creek) {
   let h = 0.16 * Math.sin(x * 0.55 + 1.3) * Math.cos(z * 0.47 - 0.4) + 0.1 * Math.sin(x * 1.3 + z * 0.9);
   for (const k of hills) {
     const d2 = (x - k.x) ** 2 + (z - k.z) ** 2;
@@ -1519,7 +1570,9 @@ function islandColor(x, y, z, c, f, ny) {
     const g = clamp01(smooth(0.95, 2.1, y + (pt - 0.5) * 1.1 + (hash(f + 6) - 0.5) * 0.5));
     if (g > 0.05) {
       const grass = C.tmp.copy(colors.low).lerp(colors.high, clamp01(y / 3.2)).offsetHSL(0, 0, (hash(f + 7) - 0.5) * 0.035);
-      c.lerp(g > 0.6 ? grass : C.moss, g > 0.6 ? 1 : g * 1.4);
+      // (less of it towards the east end, where the foothills run on as dark basalt)
+      const east = smooth(24, 31, x + (pt - 0.5) * 3);
+      c.lerp(g > 0.6 && east < 0.5 ? grass : C.moss, (g > 0.6 ? 1 : g * 1.4) * (1 - east * 0.85));
     }
   }
   return c;
@@ -1602,7 +1655,33 @@ function scorch(x, y, z, c, f, ny, k) {
 function groundColor(x, y, z, c, f = 0, ny = 1) {
   groundColor0(x, y, z, c, f, ny);
   const k = volcSpill(x, z);
-  return k > 0 ? scorch(x, y, z, c, f, ny, k) : c;
+  if (k > 0) scorch(x, y, z, c, f, ny, k);
+  if (nearSpurs(x, z)) { const sh = spurHeight(x, z); if (sh > 0.005) spurColor(x, y, z, c, f, ny, sh); }
+  return c;
+}
+const spurCols = {
+  basalt: P.basalt.map((h) => new THREE.Color(h)), light: new THREE.Color(P.basaltLight), ash: new THREE.Color(P.ash), ashLight: new THREE.Color(P.ashLight),
+  rock: P.canyonRock.map((h) => new THREE.Color(h)), top: new THREE.Color(P.canyonTop), sand: new THREE.Color(P.sandDark),
+  cool: new THREE.Color(), warm: new THREE.Color(),
+};
+// the foothills east of Mountain Pass's mountain: dark basalt with ash on top towards Lava Island,
+// banded sandstone with sunny terracotta tops towards the desert, and in between a soft blend of
+// the two; round their feet the scree fades out into the ground round them
+function spurColor(x, y, z, c, f, ny, sh) {
+  const C = spurCols, h = hash(f + 31), pt = patch(x * 1.4 + 7, z * 1.4), w = spurWarm(x, z);
+  const steep = ny < 0.62;
+  if (steep) {
+    const band = Math.floor(y / 0.62 + 0.3 * Math.sin(x * 0.5 + z * 0.4) + 10);
+    C.cool.copy(C.basalt[[0, 1, 2, 1][band % 4]]);
+    C.warm.copy(C.rock[[0, 1, 2, 1, 0, 3][band % 6]]);
+  } else {
+    C.cool.copy(sh > 1.6 ? (pt > 0.5 ? C.ashLight : C.ash) : pt < 0.4 ? C.light : C.basalt[1]).lerp(C.ash, smooth(0.6, 2.2, sh) * 0.5);
+    C.warm.copy(sh > 0.85 ? C.top : C.sand).lerp(C.rock[1], pt > 0.65 ? 0.3 : 0);
+  }
+  C.cool.lerp(C.warm, w);
+  // (the scree round its foot fades out into the ground; the rock itself is all rock)
+  const k = steep ? smooth(0.03, 0.25, sh) : smooth(0.03, 0.34, sh) * 0.85 + 0.15 * smooth(0.3, 0.6, sh);
+  return c.lerp(C.cool, k).offsetHSL(0, 0, (h - 0.5) * 0.03);
 }
 const skyCols = {
   cloud: new THREE.Color('#fbfaff'), lilac: new THREE.Color('#e9e4fa'), blush: new THREE.Color('#fbe6f0'), shade: new THREE.Color('#d9d6f0'),

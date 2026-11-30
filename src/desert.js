@@ -148,7 +148,7 @@ function arch(ctx, x, z, yaw, span, h, thick = 0.9) {
   for (const sgn of [-1, 1]) ctx.taken.push([x + Math.cos(yaw) * sgn * R, z - Math.sin(yaw) * sgn * R, thick * 1.05]);
 }
 // a rock spire: boulders stacked up, a bigger one balanced on top
-function hoodoo(ctx, x, z, h, rand) {
+export function hoodoo(ctx, x, z, h, rand) {
   const g = new THREE.Group();
   let y = 0;
   const n = Math.max(2, Math.round(h / 0.7));
@@ -173,7 +173,7 @@ function hoodoo(ctx, x, z, h, rand) {
 }
 
 // --- Cacti -----------------------------------------------------------------------------------------
-function saguaro(rand) {
+export function saguaro(rand) {
   const g = new THREE.Group();
   const h = 1.3 + rand() * 1.1, r = 0.17 + rand() * 0.04;
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.08, h, 7), cactusM);
@@ -204,7 +204,7 @@ function saguaro(rand) {
   }
   return g;
 }
-function barrelCactus(rand) {
+export function barrelCactus(rand) {
   const g = new THREE.Group();
   const r = 0.2 + rand() * 0.12;
   const b = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 5), rand() < 0.5 ? cactusLight : cactusM);

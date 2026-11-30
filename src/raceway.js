@@ -260,39 +260,6 @@ function exitSign() {
   return shadowy(g);
 }
 
-function grandstand() {
-  const g = new THREE.Group();
-  const concrete = mat(P.stand);
-  const rows = 3;
-  for (let r = 0; r < rows; r++) {
-    const step = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.4 + r * 0.4, 0.7), concrete);
-    step.position.set(0, (0.4 + r * 0.4) / 2, -r * 0.7);
-    g.add(step);
-    // a row of little coloured seats
-    for (let s = 0; s < 8; s++) {
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.2, 0.26), mat(P.seat[(s + r) % P.seat.length]));
-      seat.position.set(-1.8 + s * 0.51, 0.5 + r * 0.4, -r * 0.7 - 0.1);
-      g.add(seat);
-    }
-  }
-  const back = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.2, 0.16), concrete);
-  back.position.set(0, 1.1, -rows * 0.7 + 0.25);
-  g.add(back);
-  [-2.1, 2.1].forEach((x) => {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.5, 0.14), mat(P.lampPost));
-    post.position.set(x, 1.25, 0.3);
-    g.add(post);
-  });
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.14, 2.7), mat(P.curbRed, { roughness: 0.7 }));
-  roof.position.set(0, 2.55, -0.75);
-  roof.rotation.x = -0.08;
-  g.add(roof);
-  const edge = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.07, 0.07), neon.cyan);
-  edge.position.set(0, 2.5, 0.58);
-  g.add(edge);
-  return shadowy(g);
-}
-
 function pitGarage() {
   const g = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.6, 2.0), mat(P.garage));
@@ -600,12 +567,7 @@ export function buildRaceway() {
     ctx.exitSign = { x, z };
   }
 
-  // Two grandstands on the far side of the start straight, looking across it at the arch
-  [45, 51.8].forEach((x) => {
-    const i = nearestTrackIndex(x, -28.4);
-    const z = track[i].z - (HW + 3.3);
-    ctx.place(grandstand(), { x, z, y: settle(x, z, 1.4), yaw: 0 }, 2.6);
-  });
+  // (no grandstands behind the start straight: the foothills off Mountain Pass's mountain run along there)
   // Pit garage in the infield, doors onto the start straight
   {
     const x = 58.4, i = nearestTrackIndex(x, -29);

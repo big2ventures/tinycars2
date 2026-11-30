@@ -589,7 +589,7 @@ function tramLine(ctx) {
 }
 
 
-// --- Race atmosphere: the pit wall, the crowd, the big screen and light trails ----------------------------
+// --- Race atmosphere: the pit wall, the big screen and light trails ----------------------------
 const nearestTrack = (x, z) => {
   let b = Infinity, bi = 0;
   track.forEach((p, i) => { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < b) { b = d; bi = i; } });
@@ -600,7 +600,7 @@ function pitWall(ctx) {
   for (let x = 55.8; x < 61.2; x += 0.6) {
     const i = nearestTrack(x + 0.3, -29), p = track[i];
     const off = HW + 0.75, cx = p.x + p.nx * off, cz = p.z + p.nz * off;
-    // (the infield side: away from the grandstands)
+    // (the infield side)
     const sgn = p.nz * 1 > 0 ? 1 : -1;
     const wx = p.x + p.nx * off * sgn, wz = p.z + p.nz * off * sgn;
     const yaw = Math.atan2(-p.tz, p.tx);
@@ -625,49 +625,10 @@ function pitWall(ctx) {
   ctx.place(shadowy(g), { x, z, y: heightAt(x, z) - 0.03, yaw: Math.atan2(-p.tz, p.tx) + Math.PI });
 }
 
-// fans in the grandstands: one instanced mesh, bobbing up when the cars come by
-function crowd(ctx) {
-  const spots = [];
-  [45, 51.8].forEach((sx) => {
-    const i = nearestTrack(sx, -28.4), z0 = track[i].z - (HW + 3.3), y0 = settle(sx, z0, 1.4);
-    for (let r = 0; r < 3; r++) for (let k = 0; k < 8; k++) {
-      if ((k * 7 + r * 3 + Math.floor(sx)) % 5 === 0) continue; // a few empty seats
-      spots.push([sx - 1.8 + k * 0.51, y0 + 0.62 + r * 0.4, z0 - r * 0.7 - 0.1, (k + r * 3) % 6]);
-    }
-  });
-  const geo = mergeGeometries([
-    new THREE.BoxGeometry(0.24, 0.26, 0.16).toNonIndexed().translate(0, 0.13, 0),
-    new THREE.IcosahedronGeometry(0.11, 0).translate(0, 0.36, 0),
-  ], false);
-  const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.8 }), spots.length);
-  const shirts = ['#ff5f7e', '#3fc6e6', '#ffd84a', '#8dff6a', '#b48cff', '#ff9f43'].map((c) => new THREE.Color(c));
-  const m4 = new THREE.Matrix4();
-  spots.forEach(([x, y, z, c], k) => { m4.makeTranslation(x, y, z); mesh.setMatrixAt(k, m4); mesh.setColorAt(k, shirts[c]); });
-  mesh.name = 'crowd';
-  mesh.userData.live = true;
-  ctx.group.add(mesh);
-  return { mesh, spots, cheer: 0 };
-}
-function tickCrowd(cr, dt, t, cars) {
-  // they jump up when a car is close to the stands
-  let near = 0;
-  for (const c of cars) if (c && Math.abs(c.z + 29) < 4 && c.x > 41 && c.x < 56) near = 1;
-  cr.cheer += (near - cr.cheer) * Math.min(1, dt * 3);
-  if (cr.cheer < 0.01 && cr.still) return;
-  cr.still = cr.cheer < 0.01;
-  const m4 = new THREE.Matrix4();
-  cr.spots.forEach(([x, y, z], k) => {
-    const hop = Math.max(0, Math.sin(t * 9 + k * 1.7)) * 0.12 * cr.cheer;
-    m4.makeTranslation(x, y + hop, z);
-    cr.mesh.setMatrixAt(k, m4);
-  });
-  cr.mesh.instanceMatrix.needsUpdate = true;
-}
-
 // the big screen in the infield: a live map of the circuit with every car on it
 function bigScreen(ctx) {
   const x = 64.6, z = -21.8, y = settle(x, z, 1.2);
-  const yaw = Math.atan2(48 - x, -33 - z); // facing the start straight and the stands
+  const yaw = Math.atan2(48 - x, -33 - z); // facing the start straight
   const c = document.createElement('canvas');
   c.width = 256; c.height = 144;
   const tex = new THREE.CanvasTexture(c);
@@ -1125,7 +1086,6 @@ export function buildHarbor() {
   canal(ctx);
   ctx.tram = tramLine(ctx);
   pitWall(ctx);
-  ctx.crowd = crowd(ctx);
   ctx.screen = bigScreen(ctx);
   ctx.trails = [lightTrail(ctx, '#ff3b5c'), lightTrail(ctx, '#3f9bff'), lightTrail(ctx, '#c07bff')];
   ctx.jump = jumpYacht(ctx);
@@ -1154,7 +1114,6 @@ export function buildHarbor() {
       if (world) {
         const racers = world.racers.map((r) => r.mesh);
         const cars = [{ x: carPos.x, z: carPos.z, col: '#' + world.car.userData.paint.getHexString(), me: true }, ...racers.map((m, k) => ({ x: m.position.x, z: m.position.z, col: k ? '#b48cff' : '#3f9bff' }))];
-        tickCrowd(ctx.crowd, dt, t, cars);
         drawScreen(ctx.screen, dt, cars, world.race);
         tickTrail(ctx.trails[0], dt, world.drive.on ? world.car : null, dusk);
         racers.forEach((m, k) => tickTrail(ctx.trails[k + 1], dt, m, dusk));

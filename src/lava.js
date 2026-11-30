@@ -486,7 +486,7 @@ function desertSign(ctx) {
 }
 
 // --- Scenery: basalt columns, boulders, glowing cracks, steam vents, fire lilies --------------------
-function basaltColumns(rand, n) {
+export function basaltColumns(rand, n) {
   const g = new THREE.Group();
   for (let k = 0; k < n; k++) {
     const h = 0.5 + rand() * 1.3, r = 0.22 + rand() * 0.08;
@@ -596,7 +596,7 @@ function scenery(ctx) {
 // island (charred trees and ash where the jungle gives out, black cinders and boulders in the sand,
 // glowing cracks and a few steam vents), so the island fades into its neighbours ----------------------
 const charM = mat('#3b3340'), charLight = mat('#564b55');
-function charredTree(rand, s) {
+export function charredTree(rand, s) {
   const g = new THREE.Group();
   const h = (1.2 + rand() * 0.9) * s;
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06 * s, 0.13 * s, h, 5), rand() < 0.5 ? charM : charLight);
@@ -616,7 +616,7 @@ function charredTree(rand, s) {
   g.rotation.z = (rand() - 0.5) * 0.18;
   return shadowy(g);
 }
-function crackAt(cracks, rand, x, z) {
+export function crackAt(cracks, rand, x, z) {
   let a = rand() * 6.28, px = x, pz = z;
   for (let j = 0; j < 4; j++) {
     const len = 0.3 + rand() * 0.4, qx = px + Math.cos(a) * len, qz = pz + Math.sin(a) * len;

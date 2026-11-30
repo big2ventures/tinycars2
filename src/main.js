@@ -18,6 +18,7 @@ import { buildLavaIsland } from './lava.js';
 import { buildDesert } from './desert.js';
 import { buildSky, clearSkyWay } from './sky.js';
 import { buildWinter } from './winter.js';
+import { buildFoothills, clearSpurs } from './foothills.js';
 import { buildDesk, DESK, PRINTER, PAPER } from './desk.js';
 import { makePrinter, createIntro } from './printer.js';
 import { buildToyTrack } from './toytrack.js';
@@ -103,6 +104,8 @@ const harbor = buildHarbor();
 const winter = buildWinter();
 const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, harbor, buildRidge(), snowPeaks, caveCtx, jungle, buildBackCountry(), lava, desertCanyon, skyFair, winter, desk];
 clearSkyWay(tiles.filter((t) => t !== skyFair && t.group && t.taken)); // (the Sky Fair's road runs out over the harbor's corner and through the desert)
+clearSpurs(tiles.filter((t) => t.group && t.taken)); // (the foothills east of Mountain Pass's mountain stand where trees were)
+tiles.push(buildFoothills());
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 // Every street lamp has its own light, but a light costs every pixel on screen something, even

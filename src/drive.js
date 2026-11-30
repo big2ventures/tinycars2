@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SKY, skyBlocks, skyEdge, KICK, kickAt } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SKY, skyBlocks, skyEdge, KICK, kickAt, spurBlocks, spurHard } from './terrain.js';
 import { mountainBlocks } from './mountain.js';
 import { smash as knock, MIN_SPEED } from './breakables.js';
 
@@ -83,6 +83,7 @@ export function boardWorld(footprints) {
       if (mountainBlocks(x, z, CAR_R * 0.6)) return true;
       if (ridgeBlocks(x, z)) return true; // Lantern Ridge's rails and walls, and its forest
       if (canyonBlocks(x, z)) return true; // the desert canyon's mesas
+      if (spurBlocks(x, z)) return true; // the foothills east of Mountain Pass's mountain
       if (skyBlocks(x, z)) return true; // the Sky Fair's fences
       for (const f of nearBy(x, z)) {
         if (f[3]?.broken || f[4] < 0) continue; // (a little tree that's been knocked over; a beach towel)
@@ -127,7 +128,7 @@ export function boardWorld(footprints) {
     hard: (x, z, ox, oz) => {
       const c = inCave(x, z);
       if (c) return c.d > c.p.hw + 0.5 && c.d >= (inCave(ox, oz)?.d ?? 0);
-      if (!onLand(x, z) || ridgeBlocks(x, z, true) || canyonHard(x, z, ox, oz)) return true;
+      if (!onLand(x, z) || ridgeBlocks(x, z, true) || canyonHard(x, z, ox, oz) || spurHard(x, z, ox, oz)) return true;
       const e = ridgeEdge(x, z);
       if (e > 0 && e >= ridgeEdge(ox, oz)) return true;
       const k = skyEdge(x, z);
