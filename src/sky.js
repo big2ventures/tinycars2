@@ -381,7 +381,7 @@ function bouncy(ctx) {
 }
 
 // --- signs ------------------------------------------------------------------------------------------
-function signTex(lines, w, h, { bg = '#fff6ea', fg = '#e2637f', edge = '#8fd8c6' } = {}) {
+export function signTex(lines, w, h, { bg = '#fff6ea', fg = '#e2637f', edge = '#8fd8c6' } = {}) {
   const c = document.createElement('canvas');
   c.width = 1024; c.height = Math.round((1024 * h) / w);
   const g = c.getContext('2d');

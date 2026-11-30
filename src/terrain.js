@@ -181,7 +181,8 @@ export const RING = [
 // mouth (at JOIN), and on together as one jungle road over a rope bridge to the next tile's edge
 export const JOIN = { x: 7.6, z: -58.6, y: 0.72 };
 const OUT = [
-  [-9.8, -64.6], [-8.6, -60.0], [-8.3, -55.0], [-7.6, -50.6], [-5.4, -47.4], [-1.8, -46.6], [1.2, -48.4], [2.4, -52.0], [3.4, -55.6], [5.2, -58.2], [JOIN.x, JOIN.z],
+  [-9.8, -64.6], [-7.3, -62.6], [-5.9, -59.6], [-6.7, -56.4], [-7.9, -53.4], // (icy S-curves below the mountain's corner)
+  [-7.6, -50.6], [-5.4, -47.4], [-1.8, -46.6], [1.2, -48.4], [2.4, -52.0], [3.4, -55.6], [5.2, -58.2], [JOIN.x, JOIN.z],
 ];
 {
   // (an even grade down to the meeting point)
@@ -882,6 +883,21 @@ export const summit = makeRoad(SUMMIT_PTS, { width: 3.1, name: 'summit' });
   });
 }
 cutsAndFills(summit);
+// The ski jump on the snow road's long straight down the west side: a little kicker of packed snow
+// in the middle of the road (you can drive round it). Taken at speed it gives a short hop down the
+// road, which is its landing; slowly it's only a step down off its lip (never more than the car can
+// drive off). It isn't on the height map: drive mode adds it to the ground (kickAt)
+export const KICK = (() => {
+  const p = summit[nearIx(summit, -33.2, -53.0)];
+  return { ox: p.x, oz: p.z, ux: p.tx, uz: p.tz, up0: -1.2, land: 4.6, down1: 5.6, h: 0.36, w: 1.0, boost: 0, y: p.y, yaw: Math.atan2(-p.tz, p.tx) };
+})();
+export function kickAt(x, z) {
+  const K = KICK, dx = x - K.ox, dz = z - K.oz;
+  const s = dx * K.ux + dz * K.uz;
+  if (s < K.up0 || s > 0) return 0;
+  const t = -dx * K.uz + dz * K.ux;
+  return Math.abs(t) < K.w ? K.h * (s - K.up0) / -K.up0 : 0;
+}
 {
   // where it crosses the lava (the stone bridge in from the jungle), the ground drops away sharply
   // on both sides (the bridge's sides); and where a lava river runs down under it, a little bridge

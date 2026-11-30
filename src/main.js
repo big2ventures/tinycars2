@@ -17,6 +17,7 @@ import { buildJungle } from './jungle.js';
 import { buildLavaIsland } from './lava.js';
 import { buildDesert } from './desert.js';
 import { buildSky, clearSkyWay } from './sky.js';
+import { buildWinter } from './winter.js';
 import { buildDesk, DESK, PRINTER, PAPER } from './desk.js';
 import { makePrinter, createIntro } from './printer.js';
 import { buildToyTrack } from './toytrack.js';
@@ -98,7 +99,8 @@ const desk = buildDesk(); // its own area off to the west, not joined to any til
 const raceway = buildRaceway();
 const snowPeaks = buildSnowPeaks(), caveCtx = buildCave(), jungle = buildJungle(), lava = buildLavaIsland(), desertCanyon = buildDesert(), skyFair = buildSky();
 const harbor = buildHarbor();
-const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, harbor, buildRidge(), snowPeaks, caveCtx, jungle, buildBackCountry(), lava, desertCanyon, skyFair, desk];
+const winter = buildWinter();
+const tiles = [buildMeadow(), buildCove(), buildMountain(), raceway, harbor, buildRidge(), snowPeaks, caveCtx, jungle, buildBackCountry(), lava, desertCanyon, skyFair, winter, desk];
 clearSkyWay(tiles.filter((t) => t !== skyFair && t.group && t.taken)); // (the Sky Fair's road runs out over the harbor's corner and through the desert)
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
@@ -137,6 +139,7 @@ function placeLamps(target) {
   });
 }
 const ticks = tiles.flatMap((t) => t.ticks);
+const FAR = { x: 1e4, z: 1e4 };
 const clouds = buildClouds();
 scene.add(clouds);
 
@@ -162,7 +165,7 @@ toyTrack.glance = room.glance; // the camera catches the glowing bed during the 
 const drive = createDrive({ car, camera, controls, world: board, track: toyTrack, trackFrom: desk.world, trackTo: room.world });
 // inside the range's pirate cave the mountain turns see-through
 caveCtx.life.onFind = (n, of) => showToast(n < of ? `🏴‍☠️ Treasure! ${n} of ${of} chests found` : `🏴‍☠️ Arr! All ${of} treasure chests found!`, 2600);
-const caveView = createCaveView({ car, camera, drive, hide: [...snowPeaks.range, ...jungle.range], mouths: caveCtx.mouths, solids: caveCtx.solids });
+const caveView = createCaveView({ car, camera, drive, hide: [...snowPeaks.range, ...jungle.range, ...winter.range], mouths: caveCtx.mouths, solids: caveCtx.solids });
 
 // the desk's 3D printer prints the car at the start of every test drive
 const printer = makePrinter();
@@ -248,6 +251,7 @@ function applyTime(t) {
   lava.setTime(t);
   desertCanyon.setTime(t);
   skyFair.setTime(t);
+  winter.setTime(t);
   // under the bed it's dim and blue: the room light drops away round the flashlight
   const d = room.dim;
   if (d > 0) {
@@ -522,6 +526,7 @@ function simulate(dt) {
   caveCtx.life.tick(dt, car.position, drive.on && drive.world === board, t);
   harbor.life.tick(dt, car.position, t);
   skyFair.life.tick(dt, car.position, t, timeNow);
+  winter.tick(dt, drive.on && drive.world === board ? car.position : FAR, t);
   if (drive.cam !== shownCam) { shownCam = drive.cam; camLabel(); } // (the toy track switches it to Follow and back)
   if (Math.abs(caveView.see - caveSee) > 0.001) { caveSee = caveView.see; lampAt = null; applyTime(timeNow); }
   tyreFx(dt);
@@ -557,4 +562,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };

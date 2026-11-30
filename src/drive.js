@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, desert, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SKY, skyBlocks, skyEdge } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, desert, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SKY, skyBlocks, skyEdge, KICK, kickAt } from './terrain.js';
 import { mountainBlocks } from './mountain.js';
 
 // Drive mode: arcade handling for the little orange car, with keyboard and touch controls.
@@ -16,6 +16,7 @@ const JUMPS = [
   { ox: JUMP.lip, oz: JUMP.z, ux: 1, uz: 0, up0: JUMP.up0 - JUMP.lip, land: JUMP.land - JUMP.lip, down1: JUMP.down1 - JUMP.lip, boost: JUMP.boost, get y() { return JUMP.y; }, get yaw() { return JUMP.yaw; } },
   CJUMP,
   SJUMP,
+  KICK, // (the snow road's little ski jump)
 ];
 const jl = (j, x, z) => { const dx = x - j.ox, dz = z - j.oz; return [dx * j.ux + dz * j.uz, -dx * j.uz + dz * j.ux]; };
 
@@ -36,7 +37,7 @@ export function boardWorld(footprints) {
     const c = inCave(x, z);
     if (c) return c.p.y;
     const p = deckAt(x, z);
-    return p && onDeck(p, x, z) ? p.y : heightAt(x, z);
+    return p && onDeck(p, x, z) ? p.y : heightAt(x, z) + kickAt(x, z);
   };
   const pillars = BRIDGE.pillars || [];
   const movers = []; // things that move but are solid, like the blue car when you race it
@@ -88,7 +89,7 @@ export function boardWorld(footprints) {
     // the desert canyon's sand and dirt: dust flies up off the tyres
     dusty: (x, z) => inCanyon(x, z) && x > 36.4,
     // the snow road is icy: the car slides wide of where it's pointing
-    icy: (x, z) => { if (x > -5 || z > BACK_Z || inCave(x, z)) return false; const n = nearestRoad(x, z); return n.road === summit && !!n.p.snow; },
+    icy: (x, z) => { if (x > -3 || z > BACK_Z || inCave(x, z)) return false; const n = nearestRoad(x, z); return n.road === summit && !!n.p.snow; },
     // the two jumps (the raceway's over the creek and the canyon's over the gap) are the only places
     // the car leaves the ground; everywhere else it hugs the hills
     air: (x, z) => JUMPS.some((j) => { const [s, t] = jl(j, x, z); return s > -0.5 && s < j.land && Math.abs(t) < 2.4; }),

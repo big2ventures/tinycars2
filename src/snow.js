@@ -108,7 +108,7 @@ function chalet() {
 }
 
 // --- a snowman with a carrot nose and a scarf ----------------------------------------
-function snowman() {
+export function snowman() {
   const g = new THREE.Group();
   const snowM = mat(P.snowLit, { roughness: 0.9 });
   [[0.38, 0.32], [0.27, 0.86], [0.2, 1.27]].forEach(([r, y]) => {
