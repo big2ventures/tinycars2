@@ -146,6 +146,7 @@ export const FILTERS = [['normal', 'Normal'], ['warm', 'Warm'], ['dusk', 'Dusk']
 
 // ---- admire mode ------------------------------------------------------------------------------------------
 export function createAdmire({ scene, car, camera, controls, drive, board, composer, render, renderer, style, encode, showToast, buy, lava, app }) {
+  const saver = typeof window.claude?.use === 'function' ? window.claude.use('downloads').catch(() => null) : Promise.resolve(null);
   const spots = spotList(board, lava);
   const bayTex = bayTexture(), signMat = new THREE.SpriteMaterial({ map: signTexture(), depthWrite: false });
   const signs = [];
@@ -288,11 +289,19 @@ export function createAdmire({ scene, car, camera, controls, drive, board, compo
     g.fillText(label, pad * 1.8, c.height - pad - 22 * k);
     const flash = document.getElementById('admire-flash');
     flash.classList.remove('go'); void flash.offsetWidth; flash.classList.add('go');
-    c.toBlob((b) => {
+    c.toBlob(async (b) => {
       if (!b) { showToast('Couldn’t save the picture here'); return; }
+      const filename = `tiny-cars-${S.spot.id}.png`;
+      // inside the claude.ai preview a page can't download by itself: it asks the viewer through the downloads capability
+      const dl = await saver;
+      if (dl) {
+        try { await dl.save({ filename, data: b }); showToast('📸 Saved your photo!'); }
+        catch (e) { if (e?.code !== 'declined') showToast('Couldn’t save the picture here'); }
+        return;
+      }
       const a = document.createElement('a');
       a.href = URL.createObjectURL(b);
-      a.download = `tiny-cars-${S.spot.id}.png`;
+      a.download = filename;
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       showToast('📸 Saved your photo!');
