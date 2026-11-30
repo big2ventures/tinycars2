@@ -187,7 +187,7 @@ export function createFx(scene) {
         0.9 + Math.random() * 0.8, 0.8 + skid * 0.9 + Math.random() * 0.4);
     }
   }
-  function tyres(dt, wheels, skid, moving, snow = false, side = [0, 0], dusty = false) {
+  function tyres(dt, wheels, skid, moving, snow = false, side = [0, 0], dusty = false, drifting = false) {
     wheels.forEach((w, k) => {
       if (skid > 0.05 && moving) {
         if (last[k]) skids.add(last[k], w, Math.min(1, 0.4 + skid), snow);
@@ -203,12 +203,14 @@ export function createFx(scene) {
           side[0] * (1.5 + Math.random() * 2) + (Math.random() - 0.5) * 1.2, 1.4 + Math.random() * 1.6, side[1] * (1.5 + Math.random() * 2) + (Math.random() - 0.5) * 1.2, 0.45 + Math.random() * 0.35, 0.6 + Math.random() * 0.7);
       }
     } else if (skid > 0.05 && moving && !dusty) {
-      smokeAcc += dt * 26 * skid;
+      // (in a drift: thick billows of it, rolling out sideways from the tail)
+      smokeAcc += dt * (drifting ? 46 : 26) * skid;
       while (smokeAcc > 1) {
         smokeAcc -= 1;
-        const w = wheels[Math.floor(Math.random() * wheels.length)];
+        const w = wheels[Math.floor(Math.random() * wheels.length)], d = drifting ? 1 : 0;
         smoke.emit(w[0] + (Math.random() - 0.5) * 0.2, w[1] + 0.12, w[2] + (Math.random() - 0.5) * 0.2,
-          (Math.random() - 0.5) * 0.8, 0.5 + Math.random() * 0.5, (Math.random() - 0.5) * 0.8, 0.7 + Math.random() * 0.5, 0.8 + skid * 0.6);
+          (Math.random() - 0.5) * 0.8 + side[0] * d * (0.6 + Math.random()), 0.5 + Math.random() * 0.5, (Math.random() - 0.5) * 0.8 + side[1] * d * (0.6 + Math.random()),
+          0.7 + Math.random() * 0.5 + d * 0.35, 0.8 + skid * 0.6 + d * (0.5 + Math.random() * 0.4));
       }
     }
   }
@@ -227,6 +229,22 @@ export function createFx(scene) {
     for (let k = 0; k < n; k++) {
       const a = (k / n) * Math.PI * 2;
       smoke.emit(x + Math.cos(a) * 0.4, y + 0.1, z + Math.sin(a) * 0.4, Math.cos(a) * 2, 0.4 + Math.random() * 0.4, Math.sin(a) * 2, 0.6 + Math.random() * 0.4, 1);
+    }
+  }
+  // knocking over a little tree or a bush: a puff of dust and a flurry of leaves (or whatever it's
+  // made of) in its colour, thrown forwards
+  function knock(x, y, z, color, dx, dz, sp, n = 18) {
+    burst(x, y, z, 6);
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * Math.PI * 2, r = 0.6 + Math.random() * 1.6;
+      confetti.emit(x + (Math.random() - 0.5) * 0.5, y + 0.4 + Math.random() * 0.8, z + (Math.random() - 0.5) * 0.5,
+        Math.cos(a) * r + dx * sp * 0.25, 1.5 + Math.random() * 2.5, Math.sin(a) * r + dz * sp * 0.25, 1.2 + Math.random() * 0.8, color, 0.8 + Math.random() * 0.5);
+    }
+  }
+  // the little kick out of a long clean drift: a pop of smoke out of the back
+  function kick(x, y, z, bx, bz) {
+    for (let k = 0; k < 8; k++) {
+      smoke.emit(x + bx * 0.5, y + 0.25, z + bz * 0.5, bx * (1.5 + Math.random() * 1.5) + (Math.random() - 0.5), 0.3 + Math.random() * 0.4, bz * (1.5 + Math.random() * 1.5) + (Math.random() - 0.5), 0.5 + Math.random() * 0.3, 0.9 + Math.random() * 0.5);
     }
   }
   function confettiBurst(x, y, z, n = 160) {
@@ -264,5 +282,5 @@ export function createFx(scene) {
     confetti.tick(dt);
     sparks.tick(dt);
   }
-  return { tyres, tyreDust, splash, burst, confettiBurst, firework, tick };
+  return { tyres, tyreDust, splash, burst, knock, kick, confettiBurst, firework, tick };
 }

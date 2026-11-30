@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { glow } from './glow.js';
+import { noteMerged } from './breakables.js';
 
 // Static batching. The world is built from a few thousand small meshes, each with its own
 // material, which costs a draw call per mesh in every pass (shadow and colour). Once everything
@@ -104,7 +105,13 @@ export function bakeStatic(scene, { roots, probe, skip = [] }) {
     mesh.matrixAutoUpdate = false;
     batch.add(mesh);
     merged++;
-    for (const o of gr.list) { o.parent.remove(o); removed++; }
+    let at = 0;
+    for (const o of gr.list) {
+      const n = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count);
+      noteMerged(o, o.parent, mesh, at, n); // (the things the car can knock over: where they went)
+      at += n;
+      o.parent.remove(o); removed++;
+    }
   }
   scene.add(batch);
   return { merged, removed, kept: meshes.length - removed, moving: moving.size, liveMats: changedMat.size };
@@ -159,7 +166,13 @@ export function mergeGroup(group, name) {
     mesh.castShadow = gr.cast;
     mesh.receiveShadow = gr.recv;
     group.add(mesh);
-    for (const o of gr.list) o.parent.remove(o);
+    let at = 0;
+    for (const o of gr.list) {
+      const c = o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count;
+      noteMerged(o, o.parent, mesh, at, c);
+      at += c;
+      o.parent.remove(o);
+    }
   }
   return n;
 }

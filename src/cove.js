@@ -5,6 +5,7 @@ import { makeCar } from './car.js';
 import { TILES, ROAD_W, sea, headland, seaDist, nearestRoad, heightAt, roadAt } from './terrain.js';
 import { mat, shadowy, makeContext, settle, clearOfRoad, cottage, scatterTrees, scatterFlowers, rock, lampsAlong } from './props.js';
 import { harborZone } from './harbor.js';
+import { breakable } from './breakables.js';
 
 // Tile 2: Lighthouse Cove. The road from the meadow runs past a sandy bay
 // with beach huts, a little pier, umbrellas, an ice cream van, and a lighthouse on the rocks.
@@ -182,11 +183,12 @@ export function buildCove() {
   // Umbrellas and towels on the beach
   [[169, 0.7, 0], [183, 0.5, 1], [197, 0.9, 2]].forEach(([deg, inland, k]) => {
     const p = shore(deg, inland);
-    ctx.place(umbrella(P.umbrella[k]), { ...p, y: heightAt(p.x, p.z) - 0.02, yaw: ctx.rand() * 6 }, 0.6);
+    breakable(ctx, ctx.place(umbrella(P.umbrella[k]), { ...p, y: heightAt(p.x, p.z) - 0.02, yaw: ctx.rand() * 6 }, 0.6), 'pole');
     const tp = shore(deg + 1.6, inland - 0.1);
     const tw = towel(P.towel[k % 2]);
     tw.userData.noInk = true;
     ctx.place(tw, { ...tp, y: heightAt(tp.x, tp.z) + 0.02, yaw: faceSea(tp.x, tp.z) }, 0.5);
+    ctx.taken[ctx.taken.length - 1][4] = -1; // (flat on the sand: room round it, but the car drives over it)
   });
 
   // Pier into the bay, with a boat bobbing at the end

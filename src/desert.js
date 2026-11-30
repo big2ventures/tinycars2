@@ -6,6 +6,7 @@ import {
 import { mat, shadowy, makeContext } from './props.js';
 import { woodSign, canvasMat } from './ridge.js';
 import { mergeGroup } from './bake.js';
+import { breakable } from './breakables.js';
 
 // The desert canyon: a rally stage from the raceway's exit, round the butte, under a rock arch and
 // over the canyon gap on a big jump, to Lava Island. Cacti, tumbleweeds rolling across the sand, a
@@ -246,6 +247,7 @@ function cacti(ctx) {
     c.rotation.y = rand() * 6.28;
     ctx.group.add(shadowy(c));
     ctx.taken.push([x, z, kind < 0.45 ? 0.35 : 0.3]);
+    breakable(ctx, c, kind < 0.45 ? 'cactus' : 'bush');
     n++;
   }
   // and a few up on the mesas

@@ -4,6 +4,7 @@ import { summit, SNOW_ROAD, JRUN, JWATER, RAVINE, ravineDist, heightAt, nearestR
 import { mat, shadowy } from './props.js';
 import { mergeGroup } from './bake.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { breakable } from './breakables.js';
 
 // The jungle run from the meeting point to Lava Island: the old temple the road drives
 // through, the waterfall and the stream that splashes across the road, the arches of trees that
@@ -452,6 +453,7 @@ function greenTunnel(ctx, i0, len, gap = 1.25) {
     if (inSight(g.children.slice(6, 18), -0.1)) return false;
     ctx.group.add(shadowy(g));
     ctx.taken.push([x, z, 0.45]);
+    breakable(ctx, g, 'palm');
     return true;
   };
   // trees from both sides where there's room; where the road's other bends crowd one side, the
@@ -833,6 +835,7 @@ export function buildJungleRun(ctx) {
       o.rotation.y = rand() * 6.28;
       ctx.group.add(o);
       ctx.taken.push([x, z, 0.18]);
+      breakable(ctx, o, 'bush');
     }
   }
   // parrots: on the temple's arches, the cliff, a branch over the road, and one flying round
@@ -881,6 +884,7 @@ export function buildJungleRun(ctx) {
     }
     ctx.group.add(shadowy(tree));
     ctx.taken.push([tx, tz, 0.5]);
+    breakable(ctx, tree, 'palm');
     const vine = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.85, 3), vineM);
     vine.position.y = -0.42;
     const mk = monkey();

@@ -6,6 +6,7 @@ import { cedar, pine, snowy } from './ridge.js';
 import { mergeGroup } from './bake.js';
 import { buildJungleRun, inSight, firePoles } from './jungleRun.js';
 import { streamDist } from './terrain.js';
+import { breakable } from './breakables.js';
 
 // The jungle at the foot of the snowy range. The snow road comes down the outside of the range and
 // slowly turns to jungle on the way, with fewer snowy pines and more palms, ferns and vines; the
@@ -445,6 +446,7 @@ export function buildJungle() {
       if (!ctx.free(x, z, r)) continue;
       if (make !== fern && make !== bigLeaf && nr.d < ROAD_W / 2 + 1.1) continue;
       obj = make(rand, s0 * (0.8 + rand() * 0.45));
+      if (make === fern || make === bigLeaf) obj.userData.plant = 'bush';
       obj.position.set(x, y - 0.06, z);
       ctx.taken.push([x, z, r]);
     }
@@ -452,6 +454,7 @@ export function buildJungle() {
     planted++;
     if (inSight(obj)) { ctx.taken.pop(); continue; }
     (onRange(x, z) ? tail : ctx.group).add(obj);
+    breakable(ctx, obj, obj.userData.plant === 'bush' ? 'bush' : 'tree');
   }
   // and a thicket on the low ground the jungle road winds through: tall palms, jungle trees, giant
   // leaves, ferns and flowers, as thick as it'll go between the road's bends
@@ -474,6 +477,7 @@ export function buildJungle() {
     if (inSight(obj)) continue;
     ctx.group.add(obj);
     ctx.taken.push([x, z, r * 0.8]);
+    breakable(ctx, obj, make === palm || make === jungleTree ? 'palm' : 'bush');
   }
   // undergrowth right along the jungle road's edges: ferns and big leaves
   for (let i = SNOW_ROAD.iT + 40; i < SNOW_ROAD.iL - 6; i += 4) {
@@ -490,6 +494,7 @@ export function buildJungle() {
       if (inSight(obj)) continue;
       (onRange(x, z) ? tail : ctx.group).add(obj);
       ctx.taken.push([x, z, 0.3]);
+      breakable(ctx, obj, 'bush');
     }
   }
   // snowy pines and boulders along the tail's crest, so it reads as part of the range
@@ -507,6 +512,7 @@ export function buildJungle() {
     tree.rotation.y = rand() * 6.28;
     tail.add(tree);
     ctx.taken.push([x, z, 0.5]);
+    breakable(ctx, tree, 'tree');
     n++;
     if (rand() < 0.25) {
       const rx = x + 0.8, rz = z + 0.5;

@@ -98,6 +98,9 @@ export function createShadowCache(renderer, scene, camera, sun) {
     get stats() { return { statics: statics.length, rects: rects.length, moving: movers.length, drawn: shown }; },
     get movers() { return movers; },
     invalidate() { redo('asked'); },
+    // a still thing's shape was changed on purpose, once (a tree knocked over: its triangles in the
+    // static batch squeezed away): draw the still things again, and don't take it for a moving one
+    refresh(o) { const e = info.get(o); if (e) e.pv = o.geometry.attributes.position.version; redo('changed', o); },
     log,
     update() {
       frame++;

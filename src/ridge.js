@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { P } from './palette.js';
 import { TILES, HALF, ROAD_W, drift, summit, cave, desert, desertUp, DESERT, DESERT_UP, PLAZA, CAVE, SNOW_ROAD, JRUN, SUMMIT_MOUTH, link, DRIFT_FENCE, LOOKOUT, SHRINE, flatLocal, inFlat, heightAt, nearestRoad, ridgeMask, seeThrough, onRange } from './terrain.js';
 import { mat, glow, shadowy, makeContext, streetLamp, rock } from './props.js';
+import { breakable } from './breakables.js';
 
 // Tiles 8-10: Lantern Ridge. A cedar-forest mountain with a narrow drift road over it: three
 // tight hairpins up the south face, a shrine gate partway up, a lookout with a glowing vending
@@ -235,6 +236,7 @@ function forest(ctx, tile, count) {
     const tree = mtn ? (rand() < 0.6 ? cedar(rand, s) : pine(rand, s)) : pine(rand, s * 0.95);
     if (mtn && y > 8.8) snowy(tree, smooth01((y - 8.8) / 2.2));
     ctx.place(tree, { x, z, y: y - 0.08, yaw: rand() * 6.28 }, 0.5);
+    breakable(ctx, tree, 'tree');
     planted++;
   }
 }

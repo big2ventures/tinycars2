@@ -5,6 +5,7 @@ import { TILES, HALF, track, exitLane, road, beside, band, stripMesh, nearestRoa
 import { mat, shadowy, makeContext, settle, scatterTrees, scatterFlowers, rock, streetLamp } from './props.js';
 import { harborZone } from './harbor.js';
 import { neon } from './neon.js';
+import { breakable } from './breakables.js';
 
 // Hilltop Raceway (ref 29), a figure-eight over four tiles. The tunnel road runs straight onto
 // the start straight under the chequered arch. The circuit climbs into a long banked turn, comes
@@ -636,6 +637,7 @@ export function buildRaceway() {
       flag.position.set(0.3, 1.3, 0);
       g.add(stick, flag);
       ctx.place(shadowy(g), { x, z, y: heightAt(x, z) - 0.05, yaw: Math.atan2(-track[i].tz, track[i].tx) + Math.PI }, 0.2);
+      breakable(ctx, g, 'pole');
     });
   }
 
@@ -645,7 +647,7 @@ export function buildRaceway() {
     const out = -Math.sign(CURV[i]);
     const [x, z] = sideAt(i, out, HW + CURB + 1.25); // a car's width of run-off before them
     if (!onBoard(x, z) || !clearOfLanes(x, z, 0.8) || distTo(track, x, z) < HW + CURB + 1 || !ctx.free(x, z, 0.35)) continue;
-    ctx.place(tyreStack(ctx.rand), { x, z, y: heightAt(x, z) - 0.03, yaw: ctx.rand() * 3 }, 0.45);
+    breakable(ctx, ctx.place(tyreStack(ctx.rand), { x, z, y: heightAt(x, z) - 0.03, yaw: ctx.rand() * 3 }, 0.45), 'stack');
   }
   // and a little wall of them past the end of the jump's landing ramp
   for (const [ax, az] of [[78.2, 11.2], [79.2, 10.6]]) {

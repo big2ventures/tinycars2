@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { SKY, SKY_ISLES, skyIsle, cloudTop, sky, skyJump, skySecret, skyRing, skyRoads, SKY_PLAZA, SKY_SECRET, SJUMP, ROAD_W, bandBy, stripMesh, smoothStrip, skyEdge, nearestSkyRoad, heightAt } from './terrain.js';
 import { mat, makeContext, glow, shadowy } from './props.js';
 import { mergeGroup } from './bake.js';
+import { breakable } from './breakables.js';
 
 // The Sky Fair (tiles 20 to 23, the east column): a sea of cloud with floating islands standing up
 // out of it. This file dresses it: billows of cloud round the islands' feet (so they seem to float),
@@ -685,6 +686,7 @@ function candyTree(ctx, x, z, y, s = 1) {
   const m = CANDY[Math.floor(ctx.rand() * CANDY.length)];
   for (let k = 0; k < 3; k++) { const p = new THREE.Mesh(new THREE.IcosahedronGeometry((0.5 - k * 0.1) * s, 1), m); p.position.set((ctx.rand() - 0.5) * 0.4 * s, (1.0 + k * 0.32) * s, (ctx.rand() - 0.5) * 0.4 * s); g.add(p); }
   ctx.place(shadowy(g), { x, z, y: y - 0.04, yaw: ctx.rand() * 6 }, 0.45 * s);
+  breakable(ctx, g, 'tree');
 }
 function scatterIsles(ctx) {
   const roads = (x, z) => nearestSkyRoad(x, z).d - ROAD_W / 2;

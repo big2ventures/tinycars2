@@ -4,6 +4,7 @@ import { TILES, HALF, ROAD_W, SNOW_PADS, heightAt, nearestRoad, snowLine, jungle
 import { mat, glow, shadowy, makeContext, rock } from './props.js';
 import { cedar, pine, snowy } from './ridge.js';
 import { mergeGroup } from './bake.js';
+import { breakable } from './breakables.js';
 
 // The back rows. Over their two west tiles, behind Lantern Ridge, one big snowy mountain: the
 // summit road wraps round it as a road of packed snow and ice, down to the edge of the next tile.
@@ -298,6 +299,7 @@ export function buildSnowPeaks() {
     const tree = y > line - 1 ? pine(rand, s) : rand() < 0.6 ? cedar(rand, s) : pine(rand, s);
     if (y > line - 2.5) snowy(tree, Math.min(1, Math.max(0.3, (y - line + 2.5) / 3)));
     ctx.place(tree, { x, z, y: y - 0.08, yaw: rand() * 6.28 }, 0.5);
+    breakable(ctx, tree, 'tree');
     planted++;
   }
   // snow-capped boulders

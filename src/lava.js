@@ -7,6 +7,7 @@ import {
 import { mat, shadowy, makeContext, rock } from './props.js';
 import { woodSign, canvasMat } from './ridge.js';
 import { mergeGroup } from './bake.js';
+import { breakable } from './breakables.js';
 
 // Lava Island: the jungle road comes over a little stone bridge, under a gate, across the island's
 // flat north end and spirals up round a big cute volcano to a summit plaza on its shoulder, with a
@@ -664,6 +665,7 @@ function overTheEdges(ctx) {
       t.rotation.y = rand() * 6.28;
       ctx.group.add(t);
       ctx.taken.push([at[0], at[1], 0.35]);
+      breakable(ctx, t, 'tree');
     }
     // black boulders and heaps of ash
     for (let n = 0; n < (J ? 8 : 12); n++) {

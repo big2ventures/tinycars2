@@ -128,6 +128,14 @@ Each tile is a 24 × 24 board on a grid (`TILES` in `src/terrain.js`). The groun
 
 Everything is built in code from simple flat-shaded shapes. The only textures are drawn in code too (the paper road, wood grain, floorboards, rug, blanket, letters and signs). The tile colours come from one palette in `src/palette.js`.
 
+## How the car drives
+
+- Arcade handling, tuned to be easy to judge: the throttle eases in and pulls strongly off the line, easing off near top speed; the brakes bite harder the longer you hold them, so a dab slows you a little and a long press stops you short; steering turns in smoothly, straightens up quickly when you let go, and is a little calmer at top speed
+- Bumping into things: the car slides along walls, rails, banks and buildings instead of stopping dead. A glancing hit barely slows it and it turns to run along the wall; only a real head-on hit stops it with a bonk. It moves in small steps every frame, so it can't skip through a thin rail even at speed on a slow frame
+- Small things get knocked over instead of stopping you: little trees, palms, bushes, ferns, flowers, cacti, the raceway's corner flags, tyre stacks and beach umbrellas. Trees topple away from the car, bushes squash flat in a flurry of leaves, tyre stacks tumble off, and the car only loses a little speed. A while later, once you're well away, each one springs back up where it was. Big rocks, buildings and the mountains stay solid. You can drive over the beach towels
+- Drifting: turn hard at speed for a moment, or tap the handbrake (Space) in a corner, and the tail steps out and the car turns tighter than it could gripping, losing only a little speed, with thick tyre smoke. Come out of a long drift without touching anything and the car gets a small kick of speed (a pop of smoke out of the back)
+- A gentle helping hand in corners: on a road the car is nudged round with it (more in tight corners, and when it's about to run off the edge), unless you steer the other way. It never steers for you and lets you leave the road on purpose
+
 ## Tyre smoke and skid marks
 
 Everywhere you drive (the desk, the bedroom floor, the board), braking hard or turning hard at speed puts puffs of low-poly smoke behind the rear wheels and lays dark skid marks that fade away after a few seconds. Landing the jump kicks up a puff too. They come from fixed pools (700 skid-mark strips, 90 puffs, plus confetti and firework sparks), each drawn in one go, and hidden when there's nothing to show.
@@ -180,7 +188,8 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/jungleRun.js` | The jungle run's set pieces: the drive-through temple, the waterfall, pool, stream ford and pond, the green tunnels, flowers, fire poles, parrots, the monkey, butterflies, fireflies, sun shafts, and the chase camera's line-of-sight check |
 | `src/race.js` | The race: grid trigger, start lights, lap timer, the blue car's driving, the podium |
 | `src/fx.js` | Tyre smoke, snow spray, skid marks, confetti and fireworks |
-| `src/drive.js` | Drive mode: controls, arcade handling, collisions, decks (driving over or under the bridge), the raceway jump, the follow, chase and side cameras (the toy track always rides in Follow, then goes back to your camera) |
+| `src/drive.js` | Drive mode: controls, arcade handling, drifts and the drift kick, the corner assist, collisions (sliding along walls, small steps), decks (driving over or under the bridge), the jumps, the follow, chase and side cameras (the toy track always rides in Follow, then goes back to your camera) |
+| `src/breakables.js` | The small things the car knocks over (little trees, bushes, cacti, flags, tyre stacks, umbrellas) and how they fall and spring back |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |
 | `src/bake.js` | Static batching: merges every mesh that never moves into a few big ones |
 | `src/shadowCache.js` | Cached sun shadows: the still things are drawn into the shadow map once, and only the moving things whose shadow can reach the screen are drawn each frame (looks exactly the same, far fewer draws) |

@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { P } from './palette.js';
 import { glow } from './glow.js';
 import { TILES, HALF, ROAD_W, pond, nearestRoad, heightAt, beside, roadAt, road } from './terrain.js';
+import { breakable } from './breakables.js';
 
 export { glow };
 
@@ -103,6 +104,7 @@ export function scatterTrees(ctx, tile, count, { ok = () => true, pineOdds = 0.3
       : roundTree(rand, s, rand() < blossomOdds ? blossomMat : ctx.pick(leafMats));
     shadowy(tree);
     ctx.place(tree, { x, z, y: y - 0.05, yaw: rand() * Math.PI * 2 }, 0.55);
+    breakable(ctx, tree, 'tree');
     planted++;
   }
 }
@@ -273,6 +275,7 @@ export function buildMeadow() {
     const at = clearOfRoad(roadAt(0, 0.677), -1, 2.6, 0.9);
     at.y = settle(at.x, at.z, 0.9);
     ctx.place(juiceStand(), at, 2.8);
+    ctx.taken[ctx.taken.length - 1][4] = 1.15; // (its room round it keeps the trees back; the car only bumps the stand itself)
   }
 
   lampsAlong(ctx, 0, [0.085, 0.246, 0.4, 0.577, 0.823, 0.946]);

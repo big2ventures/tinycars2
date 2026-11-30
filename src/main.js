@@ -28,6 +28,7 @@ import { createShadowCache } from './shadowCache.js';
 import { buildHarbor } from './harbor.js';
 import { setNeonTime } from './neon.js';
 import { bakeStatic } from './bake.js';
+import { setBreakHooks, tickBreakables, breakables } from './breakables.js';
 import { createFx } from './fx.js';
 import { createRace } from './race.js';
 import { createDriftScore } from './drift.js';
@@ -445,7 +446,7 @@ skyFair.attach({ car, drive, fx, showToast });
 const driftScore = createDriftScore({ drive, car });
 const rearWheels = car.wheels.filter((w) => w.position.x < 0);
 const wheelPos = new THREE.Vector3();
-let landings = 0, bounces = 0;
+let landings = 0, bounces = 0, kicks = 0;
 function tyreFx(dt) {
   if (!drive.on || drive.onTrack) return;
   const g = drive.world.ground;
@@ -453,7 +454,8 @@ function tyreFx(dt) {
   // on the snow road the spray flies out the way the car is sliding (sideways from its nose)
   const sd = Math.sign(drive.slip), yaw = car.rotation.y;
   const dusty = !!drive.world.dusty?.(car.position.x, car.position.z) && !drive.air;
-  fx.tyres(dt, spots, drive.skid, Math.abs(drive.speed) > 1, drive.ice, [sd * Math.sin(yaw), sd * Math.cos(yaw)], dusty);
+  fx.tyres(dt, spots, drive.skid, Math.abs(drive.speed) > 1, drive.ice, [sd * Math.sin(yaw), sd * Math.cos(yaw)], dusty, drive.drifting);
+  if (drive.kicks !== kicks) { kicks = drive.kicks; fx.kick(car.position.x, car.position.y, car.position.z, -Math.cos(yaw), Math.sin(yaw)); }
   // in the desert canyon a cloud of dust trails off behind the car
   if (dusty) fx.tyreDust(dt, spots, drive.speed, drive.skid, [-Math.cos(yaw) * Math.sign(drive.speed), Math.sin(yaw) * Math.sign(drive.speed)]);
   if (drive.landings !== landings) { landings = drive.landings; fx.burst(car.position.x, car.position.y, car.position.z); }
@@ -495,6 +497,8 @@ const clock = new THREE.Clock();
 const water = scene.getObjectByName('water');
 // the sun's shadows: the still things are drawn once and kept, only the moving ones every frame
 const shadowCache = createShadowCache(renderer, scene, camera, sun);
+// knocking over the little trees and bushes: their shadows go with them, and leaves fly
+setBreakHooks({ refresh: (m) => shadowCache.refresh(m), onSmash: (e, x, y, z, dx, dz, sp) => fx.knock(x, y, z, e.color, dx, dz, sp, e.kind === 'stack' ? 0 : 18) });
 function render() {
   shadowCache.update();
   composer.render();
@@ -520,6 +524,7 @@ function simulate(dt) {
   }
   intro.update(Math.max(dt, 1 / 60));
   drive.update(dt);
+  tickBreakables(dt, drive.on && drive.world === board ? car.position : FAR);
   race.tick(dt, t);
   driftScore.tick(dt);
   caveView.tick(dt);
@@ -562,4 +567,4 @@ window.addEventListener('resize', resize);
 resize();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { breakables, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
