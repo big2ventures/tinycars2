@@ -838,7 +838,7 @@ function fair(ctx) {
   pavilion(ctx, 103.4, -29.0, { open: true, dome: M.railMint, r: 1.2 }); // the bandstand
   clockTower(ctx, 102.7, -34.4);
   pavilion(ctx, 103.7, -24.4, { wall: '#d9f1ff', dome: M.railPink, r: 1.0 });
-  pavilion(ctx, 92.3, -23.0, { wall: '#fff0b8', dome: mat('#a9c8ff'), r: 0.95 });
+  // (the little pavilion south-west of the plaza made way for the candy tent garage: see garages.js)
   ferrisWheel(ctx, WHEEL.x, WHEEL.z, SKY_ISLES[4].y + 0.04);
   // balloons round the plaza (not on its ways in and out)
   for (let k = 0; k < 10; k++) {

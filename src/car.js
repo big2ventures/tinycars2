@@ -60,9 +60,12 @@ export function makeCar({ body = P.car, lights } = {}) {
   hubGeo.rotateX(Math.PI / 2);
   const tyreMat = mat(P.tyre, { roughness: 0.9 }), hubMat = mat(P.hub);
   car.wheels = [];
+  const hubs = [];
   [[0.66, 0.5], [0.66, -0.5], [-0.66, 0.5], [-0.66, -0.5]].forEach(([x, z]) => {
     const w = new THREE.Group();
-    w.add(new THREE.Mesh(tyreGeo, tyreMat), new THREE.Mesh(hubGeo, hubMat));
+    const hub = new THREE.Mesh(hubGeo, hubMat);
+    hubs.push(hub);
+    w.add(new THREE.Mesh(tyreGeo, tyreMat), hub);
     w.position.set(x, 0.29, z);
     car.add(w);
     car.wheels.push(w);
@@ -84,5 +87,7 @@ export function makeCar({ body = P.car, lights } = {}) {
   car.traverse((o) => {
     if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
   });
+  // (the bits the garages swap: see carStyle.js)
+  car.userData.parts = { bodyMat, hubs, rack, bag, strap };
   return car;
 }

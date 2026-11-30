@@ -36,6 +36,10 @@ import { setBreakHooks, tickBreakables, breakables } from './breakables.js';
 import { createFx } from './fx.js';
 import { createRace } from './race.js';
 import { createDriftScore } from './drift.js';
+import { createCarStyle, decodeStyle, encodeStyle, BASIC, SPECIAL } from './carStyle.js';
+import { buildGarages, clearGarages, createGarageVisits, GARAGES } from './garages.js';
+import { createAdmire } from './admire.js';
+import { createCapsules } from './capsules.js';
 
 // --- Renderer, scene, camera ------------------------------------------------
 const app = document.getElementById('app');
@@ -113,6 +117,10 @@ const signposts = buildSignposts(tiles.filter((t) => t.group && t.taken));
 tiles.push(signposts);
 const seamBits = buildSeams(tiles.filter((t) => t.group && t.taken));
 tiles.push(seamBits); // (rocks and plants straddling the seams between areas)
+// the five garages (garages.js): the little things where they stand are cleared away first
+clearGarages(tiles.filter((t) => t.group && t.taken));
+const garageSet = buildGarages();
+tiles.push(garageSet);
 tiles.forEach((t) => scene.add(t.group));
 const lampLights = tiles.flatMap((t) => t.lights);
 // Every street lamp has its own light, but a light costs every pixel on screen something, even
@@ -166,6 +174,7 @@ const clouds = buildClouds();
 scene.add(clouds);
 
 const car = makeCar();
+const style = createCarStyle(car); // (its paint and parts: see carStyle.js)
 {
   const p = road[92];
   car.position.set(p.x, p.y + 0.04, p.z);
@@ -359,11 +368,14 @@ document.getElementById('skip-intro').addEventListener('click', () => intro.skip
 
 // "Print it for real" (the Buy button) shows when you park on the photo spot at the top of Lava Island
 const printBtn = document.getElementById('print-real');
-printBtn.addEventListener('click', () => {
-  console.log('[Tiny Cars] "Print it for real" clicked. The shop is not built yet.', { car: 'orange' });
-  showToast('The shop is coming soon!');
-  printBtn.blur();
-});
+// (the car as it is now goes with it: its paint and parts, and a link that shows it)
+function buyCar() {
+  const s = style.style;
+  console.log('[Tiny Cars] Buy clicked. The shop is not built yet.', { car: style.describe(s), code: encodeStyle(s) });
+  const d = style.describe(s);
+  showToast(`🛒 ${d.paint} car${s.spoiler !== 'none' ? ' · ' + d.spoiler : ''}${s.rims !== 'cream' ? ' · ' + d.rims : ''}: the shop is coming soon!`, 3200);
+}
+printBtn.addEventListener('click', () => { buyCar(); printBtn.blur(); });
 
 // honk (H): mostly for waking the cat a little
 const honkBtn = document.getElementById('honk');
@@ -435,7 +447,7 @@ if (reduceMotion) controls.autoRotate = false;
 // bed's curtains and the passage, so anything that moves or changes is left out of the merge.
 const baked = bakeStatic(scene, {
   roots: [scene],
-  skip: [car, clouds, printer.group],
+  skip: [car, clouds, printer.group, ...garageSet.doors],
   probe(check) {
     const home = car.position.clone(), yaw = car.rotation.y;
     const spots = [[-10.2, 29.8], [-15.4, 24.7], [28.6, 22.8], [33.6, 15.4], [36, 15.4], [40, 14], [44, 16], [48, 17.4], [42, 10], [37, 18]];
@@ -468,6 +480,10 @@ const race = createRace({ ...raceway, car, drive, board, fx, showToast });
 harbor.attach({ car, drive, race, fx, racers: raceway.racers, showToast });
 skyFair.attach({ car, drive, fx, showToast });
 const driftScore = createDriftScore({ drive, car });
+// garages, admire spots and the hidden capsule boxes
+const garageVisits = createGarageVisits({ car, camera, controls, drive, board, renderer, style, showToast, fx, app });
+const admire = createAdmire({ scene, car, camera, controls, drive, board, composer, render: () => render(), renderer, style, encode: encodeStyle, showToast, buy: () => buyCar(), lava, app });
+const capsules = createCapsules({ scene, car, drive, board, room, style, fx, showToast, garages: garageVisits });
 const rearWheels = car.wheels.filter((w) => w.position.x < 0);
 const wheelPos = new THREE.Vector3();
 let landings = 0, bounces = 0, kicks = 0;
@@ -557,7 +573,12 @@ function simulate(dt) {
     ticks.forEach((f) => f(t));
   }
   intro.update(Math.max(dt, 1 / 60));
-  drive.update(dt);
+  // (in a garage, or admiring the car at an admire spot, they move the car and the camera)
+  const inGarage = garageVisits.tick(dt, t);
+  const admiring = !inGarage && admire.tick(dt, t);
+  if (!inGarage && !admiring) drive.update(dt);
+  capsules.tick(dt, t);
+  style.tick(t);
   tickBreakables(dt, drive.on && drive.world === board ? car.position : FAR);
   race.tick(dt, t);
   driftScore.tick(dt);
@@ -593,7 +614,8 @@ function frame(ms) {
   clock.getDelta();
   stepDt = Math.abs(raw - stepDt) > 0.012 ? raw : stepDt + (raw - stepDt) * 0.3;
   if (!paused) simulate(stepDt);
-  render();
+  if (garageVisits.studio) garageVisits.render(); // (the fitting screen: the car on its turntable)
+  else render();
 }
 requestAnimationFrame(frame);
 
@@ -610,5 +632,35 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+// --- The paint menu: the basic colours, any time while driving ----------------------------------------
+{
+  const btn = document.getElementById('paint-btn'), menu = document.getElementById('paint-menu');
+  const draw = () => {
+    const cur = style.style.paint;
+    menu.innerHTML = `<h3>Paint <span>Parts found ${style.count}/${style.total}</span></h3><div class="fit-swatches">${BASIC.map((p) => `<button type="button" class="sw${cur === p.id ? ' on' : ''}" data-id="${p.id}" style="background:${p.color}" title="${p.name}" aria-label="${p.name}"></button>`).join('')}</div>`
+      + `<p>${SPECIAL.some((p) => style.has('paint:' + p.id)) ? '✨ Special paints and parts are fitted at a garage.' : '🔍 Special paints and parts hide in glowing capsule boxes. Fit them at a garage.'}</p>`;
+    menu.querySelectorAll('[data-id]').forEach((b) => b.addEventListener('click', () => { style.keep({ ...style.saved, paint: b.dataset.id }); draw(); }));
+  };
+  btn.addEventListener('click', () => { menu.hidden = !menu.hidden; if (!menu.hidden) draw(); btn.blur(); });
+  window.addEventListener('pointerdown', (e) => { if (!menu.hidden && !menu.contains(e.target) && e.target !== btn && !btn.contains(e.target)) menu.hidden = true; });
+  style.onChange(() => { if (!menu.hidden) draw(); });
+}
+
+// --- A shared link: this car, parked at that admire spot ------------------------------------------------
+{
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('car')) style.apply(decodeStyle(h.get('car')));
+  const spot = admire.spots.find((s) => s.id === h.get('spot'));
+  if (spot) {
+    fly = null; atDesk = false;
+    controls.autoRotate = false;
+    car.position.set(spot.x, board.ground(spot.x, spot.z) + 0.04, spot.z);
+    car.rotation.set(0, spot.yaw, 0);
+    drive.setOn(true, { world: board });
+    driveLabel();
+    admire.enter(spot.id, { instant: true });
+  }
+}
+
 // handy for poking at the scene from the browser console
-window.tinycars = { tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p) };
+window.tinycars = { tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p), style, admire, garages: garageVisits, capsules, garageSet, GARAGES };
