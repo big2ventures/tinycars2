@@ -196,7 +196,7 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/jungleRun.js` | The jungle run's set pieces: the drive-through temple, the waterfall, pool, stream ford and pond, the green tunnels, flowers, fire poles, parrots, the monkey, butterflies, fireflies, sun shafts, and the chase camera's line-of-sight check |
 | `src/race.js` | The race: grid trigger, start lights, lap timer, the blue car's driving, the podium |
 | `src/fx.js` | Tyre smoke, snow spray, skid marks, confetti and fireworks |
-| `src/drive.js` | Drive mode: controls, arcade handling, drifts and the drift kick, the corner assist, collisions (sliding along walls, small steps), decks (driving over or under the bridge), the jumps, the follow, chase and side cameras (the toy track always rides in Follow, then goes back to your camera) |
+| `src/drive.js` | Drive mode: controls, arcade handling, drifts and the drift kick, the corner assist, collisions (sliding along walls, small steps), decks (driving over or under the bridge), the jumps, the chase camera (the default) and the follow camera (the toy track always rides in Follow, then goes back to your camera) |
 | `src/breakables.js` | The small things the car knocks over (little trees, bushes, cacti, flags, tyre stacks, umbrellas) and how they fall and spring back |
 | `src/glow.js` | Glowing materials driven by the day/dusk switch |
 | `src/bake.js` | Static batching: merges every mesh that never moves into a few big ones (plain one-colour materials are merged across colours, with the colour moved into the vertices) |

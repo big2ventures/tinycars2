@@ -455,12 +455,10 @@ export function buildRidge() {
     };
     const vm = put(vendingMachine(), -L.hl + 0.6, L.d1 - 0.55, 0, 0.55);
     ctx.lights.push(vm.userData.light);
-    // (the bench and the coin viewer sit by the vending machine: the lookout's east end is the
-    // garage's, see garages.js)
-    put(bench(), -1.45, L.d1 - 0.45, 0, 0.5);
-    put(viewer(), -0.3, L.d1 - 0.35, 0, 0.3);
-    put(lanternString(L.hl - 0.05), -L.hl / 2, L.d1 - 0.02);
-    // paved, with a parking bay
+    put(bench(), 0.9, L.d1 - 0.45, 0, 0.5);
+    put(viewer(), 2.4, L.d1 - 0.35, 0, 0.3);
+    put(lanternString(L.hl * 2 - 0.1), 0, L.d1 - 0.02);
+    // paved, with two parking bays
     const paving = new THREE.Mesh(new THREE.PlaneGeometry(L.hl * 2, L.d1 - L.d0 + 0.1), mat(P.road, { roughness: 0.85 }));
     paving.rotation.x = -Math.PI / 2;
     paving.position.set(0, 0.04, (L.d0 + L.d1) / 2 - 0.05);
@@ -468,7 +466,7 @@ export function buildRidge() {
     g.add(paving);
     const lines = new THREE.Mesh(new THREE.BufferGeometry(), mat(P.roadLine));
     const v = [];
-    for (const u of [-1.9, -0.1]) {
+    for (const u of [-1.9, -0.1, 1.7]) {
       const q = [[u - 0.06, L.d0 + 0.35], [u + 0.06, L.d0 + 0.35], [u + 0.06, L.d0 + 2.6], [u - 0.06, L.d0 + 2.6]];
       v.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
     }

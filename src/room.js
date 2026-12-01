@@ -1100,7 +1100,12 @@ export function roomWorld(track, board) {
     .map((q) => [q.p.x - DESK.x, q.p.z - DESK.z]);
   const m = CAR_R * 0.7;
   const onRamp = (x, z) => Math.abs(z - RAMP.z) < RAMP.hw && x > RAMP.x0;
-  return {
+  // Once the car is down the ramp and properly on the board, drive mode hands it over to the
+  // board's own world (the one with its caves, ice, sand, roads and everything that looks for the
+  // car on the board); driving back up the ramp hands it back to the room
+  board.handoff = (wx, wz) => { const [x, z] = L(wx, wz); return x < RAMP.x1 + 2 && Math.abs(z - RAMP.z) < RAMP.hw + 0.5 ? world : null; };
+  const world = {
+    handoff: (wx) => (wx - DESK.x > RAMP.x1 + 2.6 ? board : null),
     ground(wx, wz) {
       const [x, z] = L(wx, wz);
       return x >= RAMP.x1 ? board.ground(wx, wz) : DESK.top + groundLocal(x, z);
@@ -1141,7 +1146,7 @@ export function roomWorld(track, board) {
     offRoad(wx, wz) { return wx - DESK.x >= RAMP.x1 ? board.offRoad(wx, wz) : false; },
     air(wx, wz) { return wx - DESK.x > RAMP.x1 + 2 && board.air(wx, wz); }, // out on the board only, never off the plank ramp
     nearest(wx, wz) { return wx - DESK.x >= RAMP.x1 ? board.nearest(wx, wz) : { x: EXIT.x + DESK.x, z: EXIT.z + DESK.z, yaw: EXIT.yaw }; },
-  };
+  };  return world;
 }
 
 export function buildRoom(track, { onHint = () => {}, board }) {

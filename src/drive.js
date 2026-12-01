@@ -181,11 +181,11 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   const front = car.wheels.filter((w) => w.position.x > 0);
   // the other cameras: 'chase' trails behind the car, up high enough to see the road ahead over it,
   // looking well down the road (the car sits in the lower third of the picture), swinging a little
-  // into the turns and seeing a bit wider as the car speeds up, like in most car games; 'side' rides
-  // alongside it. Scroll or pinch zooms the chase camera in and out, and it's remembered.
-  const CAMS = ['follow', 'chase', 'side'];
-  const cam = { mode: 'follow', f: new THREE.Vector3(1, 0, 0), pos: new THREE.Vector3(), look: new THREE.Vector3(), side: 1, fresh: true, low: 0, lean: 0, fov: 0 };
-  const want3 = new THREE.Vector3(), right = new THREE.Vector3(), lookF = new THREE.Vector3();
+  // into the turns and seeing a bit wider as the car speeds up, like in most car games. It's the one
+  // you start with. Scroll or pinch zooms the chase camera in and out, and it's remembered.
+  const CAMS = ['chase', 'follow'];
+  const cam = { mode: 'chase', f: new THREE.Vector3(1, 0, 0), pos: new THREE.Vector3(), look: new THREE.Vector3(), fresh: true, low: 0, lean: 0, fov: 0 };
+  const want3 = new THREE.Vector3(), lookF = new THREE.Vector3();
   const ZOOM_KEY = 'tinycars.chaseZoom';
   let zoom = 1;
   try { const z = parseFloat(localStorage.getItem(ZOOM_KEY)); if (z >= 0.65 && z <= 1.7) zoom = z; } catch { /* (no storage: the default) */ }
@@ -234,13 +234,6 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       const fov = Math.max(baseFov(), 50) + 7 * sp;
       cam.fov = cam.fov ? cam.fov + (fov - cam.fov) * Math.min(1, dt * 2) : fov;
       if (Math.abs(camera.fov - cam.fov) > 0.01) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
-    } else {
-      restoreFov();
-      // stay on the side facing the room (towards +z), where nothing is in the way
-      right.set(-f.z, 0, f.x);
-      if (cam.side * right.z < -0.35) cam.side = -cam.side;
-      want3.copy(p).addScaledVector(right, cam.side * 9).addScaledVector(f, -1); want3.y += 2.6;
-      look.copy(p).addScaledVector(f, 1); look.y += 0.6;
     }
     if (cam.fresh) { cam.pos.copy(camera.position); cam.look.copy(controls.target); cam.fresh = false; }
     cam.pos.lerp(want3, Math.min(1, dt * 5)); cam.look.lerp(look, Math.min(1, dt * 6));
@@ -583,6 +576,9 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       if (e) { state.rail = { s: e.s, v: Math.max(state.speed, 5), lat: e.lateral * 0.5 }; toFollow(); return; }
     }
     if (track) track.tick(dt, false);
+    // (from the room down onto the board, and back: the world the car is in hands it over)
+    const next = state.world.handoff?.(car.position.x, car.position.z);
+    if (next) state.world = next;
     state.world.setRef?.(car.position.y - 0.04);
     // while held (the race's start lights, the podium) the controls do nothing and the car brakes
     const free = !state.hold;

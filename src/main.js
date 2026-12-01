@@ -333,9 +333,9 @@ toggle.addEventListener('click', () => setGoal(timeGoal < 0.5));
 window.addEventListener('keydown', (e) => {
   if (e.key === 'n' || e.key === 'N') setGoal(timeGoal < 0.5);
 });
-// while driving: switch between the follow camera, a chase camera and one from the side (V)
+// while driving: switch between the chase camera (the one you start with) and the follow camera (V)
 const camBtn = document.getElementById('cam-toggle');
-const camNames = { follow: 'Follow', chase: 'Chase', side: 'Side' };
+const camNames = { follow: 'Follow', chase: 'Chase' };
 const camLabel = () => { camBtn.querySelector('.mode').textContent = camNames[drive.cam]; };
 let shownCam = drive.cam;
 const nextCam = () => { if (drive.on && !intro.playing) { drive.cycleCam(); camLabel(); } };
@@ -600,7 +600,7 @@ function simulate(dt) {
   if (roomLit ? tx > DESK.x + 58 : tx < DESK.x + 54) lightRoom(!roomLit); // the room ends where the board begins
   placeLamps(controls.target);
   flyStep(Math.max(dt, 1 / 60));
-  if (controls.enabled) controls.update(); // (off while the chase or side camera is on)
+  if (controls.enabled) controls.update(); // (off while the chase camera is on)
 }
 // Steady pacing: at most 60 frames a second (a 120 Hz laptop screen would otherwise draw every
 // frame twice as often for no gain), and the step is eased so a frame that comes a little early or
