@@ -40,7 +40,7 @@ import { createCarStyle, decodeStyle, encodeStyle, BASIC, SPECIAL } from './carS
 import { buildGarages, clearGarages, createGarageVisits, GARAGES } from './garages.js';
 import { createAdmire } from './admire.js';
 import { createCapsules } from './capsules.js';
-import { createCarSound, nextVolume, onVolume, volume, audio as sharedAudio, sfxOut, nextVoice } from './sound.js';
+import { createCarSound, nextVolume, onVolume, volume, audio as sharedAudio, sfxOut } from './sound.js';
 
 // --- Renderer, scene, camera ------------------------------------------------
 const app = document.getElementById('app');
@@ -492,7 +492,6 @@ const soundLabel = (v) => { soundBtn.querySelector('.ico').textContent = v === 0
 soundLabel(volume());
 onVolume(soundLabel);
 soundBtn.addEventListener('click', () => { nextVolume(); soundBtn.blur(); });
-window.addEventListener('keydown', (e) => { if ((e.key === 'e' || e.key === 'E') && !e.repeat && !e.target.closest?.('input, textarea')) showToast('🔊 ' + nextVoice()); });
 window.addEventListener('keydown', (e) => { if ((e.key === 'm' || e.key === 'M') && !e.repeat && !e.target.closest?.('input, textarea')) nextVolume(); });
 const rearWheels = car.wheels.filter((w) => w.position.x < 0);
 const wheelPos = new THREE.Vector3();
