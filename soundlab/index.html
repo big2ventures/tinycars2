@@ -188,7 +188,7 @@ racing:'bn6ks7vAxcfKzc/R09TW19nb3N3e3+Dh4uLj5OTl5ebm5ufn5+fn5+fn5+fn5+fn6Ojo6Ojo
 }/*REC_END*/;
 const SECTIONS = [
   { id: 'engine', name: 'Engine', note: 'The motor itself: how big it sounds, how high it revs, and how it changes when you let go of the gas.',
-    choice: { k: 'voice', label: 'Voice', opts: [['cyl', 'Cylinders'], ['kart', 'Kart brrm'], ['kart2', 'Kart brrm 2'], ['off', 'Off']] },
+    choice: { k: 'voice', label: 'Voice', opts: [['kart', 'Kart brrm'], ['off', 'Off']] },
     tests: [['idle', 'Idle'], ['revs', 'Rev on the spot'], ['pull', 'Pull away'], ['lift', 'Gas on, gas off']],
     sliders: [
       ['vol', 'Loudness', 0, 0.2, 0.002, '', { main: 1 }],
@@ -275,6 +275,7 @@ const SECTIONS = [
       ['chirps', 'Chirps per second', 5, 90, 1, '', { main: 1, only: ['squeak'] }],
       ['chirpLen', 'Chirp length (ms)', 5, 120, 1, '', { main: 1, only: ['squeak'] }],
       ['sampleRate', 'Recording speed', 0.4, 2, 0.01, '', { main: 1, only: ['sample'] }],
+      ['duck', 'Engine dips while drifting', 0, 0.8, 0.01, 'Makes room for the tyres: how much quieter the engine gets during a drift', { main: 1 }],
       ['skrrt', 'Skrrt at the start', 0, 0.4, 0.005, 'A short chirp as each drift begins (0 = off)', { main: 1 }],
       ['rise', 'Rises during long drifts (Hz)', 0, 300, 5, '', { only: ['scrub', 'screech', 'squeak'] }],
       ['angleVol', 'Grows during a drift', 0, 1, 0.01],
@@ -312,13 +313,13 @@ const SECTIONS = [
     ] },
 ];
 const DEFAULTS = {
-  engine: { voice: 'cyl', vol: 0.06, idlePitch: 58, revRange: 92, gearStep: 4, shape: 0.55, sub: 0.22, brightIdle: 2.4, brightGas: 2.2,
+  engine: { voice: 'kart', vol: 0.06, idlePitch: 58, revRange: 92, gearStep: 4, shape: 0.55, sub: 0.22, brightIdle: 2.4, brightGas: 2.2,
     chugRate: 3.2, chugDepth: 0.18, revLoud: 0.025, pullLoud: 0.02, revUp: 7, revDown: 4, offQuiet: 0.35, offDull: 0.5, burble: 0.04, burbleRate: 9,
     puttPitch: 150, puttRate: 11, puttRange: 17, rcMul: 4.5, sampleHz: 110, wobble: 1,
     kartMul: 1.6, kart2Gain: 1, cylCount: 4, idleRpm: 800, redline: 6500, pipe: 1.2, muffle: 0.45, rough: 0.2, refl: 0.65, width: 0.18, spread: 0.5, grit: 0.06, intake: 0.12, body: 0.3, cross: 0,
     clip: 1, recLow: 0.85, recHigh: 1.7, recBlend: 0.4, recMuffle: 0.5 },
-  shifts: { style: 'real', gears: 6, revDrop: 0.4, dropShrink: 0.84, firstGear: 0.6, gearGrow: 1.12, topRev: 0.85, upKick: 0.35, kickTime: 0.25, upPop: 0.05, upDrop: 0.13, downBlip: 0.28, downPops: 0.05, shortLow: 1.25, downAt: 0.75, snap: 9, shiftTime: 0.26, shiftQuiet: 0.3, blipTime: 0.2, clickVol: 0, clickPitch: 320 },
-  drift: { recipe: 'scrub', scrubPitch: 620, scrubRate: 85, scrubRough: 0.6, scrubBody: 0.6, vol: 0.12, pitch: 1050, rise: 90, angleVol: 0.45, offroad: 0.45, skid: 0.55, interval: 1.19, second: 0.5, jitter: 130, jitterRate: 50,
+  shifts: { style: 'real', gears: 6, revDrop: 0.4, dropShrink: 0.84, firstGear: 0.95, gearGrow: 1.15, topRev: 0.85, upKick: 0.35, kickTime: 0.25, upPop: 0.05, upDrop: 0.13, downBlip: 0.28, downPops: 0.05, shortLow: 1.25, downAt: 0.75, snap: 9, shiftTime: 0.26, shiftQuiet: 0.3, blipTime: 0.2, clickVol: 0, clickPitch: 320 },
+  drift: { duck: 0.35, recipe: 'scrub', scrubPitch: 620, scrubRate: 85, scrubRough: 0.6, scrubBody: 0.6, vol: 0.12, pitch: 1050, rise: 90, angleVol: 0.45, offroad: 0.45, skid: 0.55, interval: 1.19, second: 0.5, jitter: 130, jitterRate: 50,
     rough: 0.35, scrape: 0.55, bandQ: 0.8, chirps: 38, chirpLen: 28, chirpSpread: 0.06, chirpBend: -0.12, sampleRate: 1, skrrt: 0, skrrtLen: 0.18 },
   bumps: { landVol: 0.32, landPitch: 150, knockVol: 0.1, knockPitch: 260, crashVol: 0.34, crashPitch: 110, crunchVol: 0.12, boostVol: 0.14, boostLen: 0.42, boostTone: 0.03,
     plankVol: 0.07, plankGap: 0.32, tickVol: 0.025, tickRate: 1.1 },
@@ -326,19 +327,19 @@ const DEFAULTS = {
 };
 const V57 = { engine: { gearStep: 6, pullLoud: 0.03, offQuiet: 0, burble: 0 }, shifts: { style: 'step', gears: 4, shortLow: 1, downAt: 1, snap: 7, shiftTime: 0.16, upDrop: 0.08, shiftQuiet: 0.3 } };
 // car profiles for the Cylinders engine: change only the engine and gear shifts pages, keep everything else
+// cute car profiles, all built on the Kart brrm tone (no whine: pitch stays low-ish and round). Each sets only engine + gear shifts.
 const PROFILES = [
-  ['Standard car', 'Everyday 1.6 litre four-cylinder: 800 to 6,500 rpm, 6 gears', { engine: { voice: 'cyl' }, shifts: {} }],
-  ['SUV', 'Big 5.3 litre V8 with lumpy burble, muffled: 600 to 5,500 rpm, lazy 6-speed automatic', { engine: { voice: 'cyl', kartMul: 1.0, cylCount: 8, idleRpm: 600, redline: 5500, pipe: 2.2, muffle: 0.55, rough: 0.15, refl: 0.55, width: 0.22, spread: 0.3, cross: 0.5, grit: 0.03, intake: 0.15, body: 0.5, vol: 0.068, revUp: 5, revDown: 3.5, revLoud: 0.02, burble: 0.02, burbleRate: 7, offQuiet: 0.4, offDull: 0.6 },
-    shifts: { gears: 6, revDrop: 0.4, dropShrink: 0.85, firstGear: 0.64, gearGrow: 1.06, shiftTime: 0.3, snap: 8, upDrop: 0.05, upKick: 0.12, kickTime: 0.35, upPop: 0, downBlip: 0.12, downPops: 0, blipTime: 0.3, topRev: 0.62 } }],
-  ['Sports car', 'Open flat-six: 950 to 8,500 rpm, raspy wail, quick 6-speed with crackles', { engine: { voice: 'cyl', kartMul: 1.0, cylCount: 6, idleRpm: 950, redline: 8500, pipe: 0.8, muffle: 0.22, rough: 0.12, refl: 0.7, width: 0.15, spread: 0.45, cross: 0.12, grit: 0.08, intake: 0.35, body: 0.25, vol: 0.072, revUp: 14, revDown: 8, burble: 0.08, burbleRate: 12, offQuiet: 0.3 },
-    shifts: { gears: 6, revDrop: 0.34, dropShrink: 0.86, firstGear: 0.52, gearGrow: 1.12, shiftTime: 0.1, snap: 24, upDrop: 0.06, upKick: 0.5, kickTime: 0.2, upPop: 0.12, downBlip: 0.42, downPops: 0.12, blipTime: 0.16, topRev: 0.9 } }],
-  ['Formula race car', 'Screaming 2.4 litre V8: 4,200 to 18,000 rpm, clean whine, 7 gears, 50 ms shifts', { engine: { voice: 'cyl', kartMul: 0.6, cylCount: 8, idleRpm: 4200, redline: 18000, pipe: 0.5, muffle: 0.05, rough: 0.2, refl: 0.5, width: 0.11, spread: 0.04, cross: 0, grit: 0.04, intake: 0.3, body: 0.05, vol: 0.068, revUp: 24, revDown: 12, burble: 0.03, burbleRate: 20, offQuiet: 0.4 },
-    shifts: { gears: 7, revDrop: 0.3, dropShrink: 0.86, firstGear: 0.42, gearGrow: 1.1, shiftTime: 0.05, snap: 45, upDrop: 0.04, upKick: 0.3, kickTime: 0.15, upPop: 0.05, downBlip: 0.5, downPops: 0.08, blipTime: 0.1, topRev: 0.95 } }],
+  ['Standard car', 'The everyday kart brrm, 6 gears', { engine: {}, shifts: {} }],
+  ['SUV', 'Big, low and chunky: slow revs, lazy soft shifts', { engine: { idlePitch: 40, revRange: 62, gearStep: 2.5, shape: 0.5, sub: 0.5, brightIdle: 2, brightGas: 1.5, chugRate: 2.6, chugDepth: 0.22, vol: 0.068, revUp: 4.5, revDown: 3.5, burble: 0.02, offQuiet: 0.4 },
+    shifts: { gears: 6, firstGear: 1.15, gearGrow: 1.15, shiftTime: 0.36, snap: 6, upDrop: 0.08, upKick: 0.15, kickTime: 0.35, upPop: 0, downBlip: 0.18, downPops: 0.02, blipTime: 0.3, topRev: 0.65 } }],
+  ['Race car', 'Punchy and eager: higher revs, snappy shifts with pops', { engine: { idlePitch: 62, revRange: 115, gearStep: 4, shape: 0.6, sub: 0.18, brightIdle: 2.6, brightGas: 2.8, vol: 0.064, revUp: 11, revDown: 8, burble: 0.07, burbleRate: 12, offQuiet: 0.35 },
+    shifts: { gears: 6, firstGear: 0.85, gearGrow: 1.15, shiftTime: 0.14, snap: 16, upDrop: 0.15, upKick: 0.5, kickTime: 0.22, upPop: 0.1, downBlip: 0.4, downPops: 0.1, blipTime: 0.16, topRev: 0.88 } }],
+  ['F1', 'Fast and zippy, 7 quick gears, round tone (no scream)', { engine: { idlePitch: 72, revRange: 125, gearStep: 3, shape: 0.45, sub: 0.1, brightIdle: 2.1, brightGas: 1.9, chugDepth: 0.05, vol: 0.06, revUp: 16, revDown: 10, burble: 0.04, burbleRate: 16, offQuiet: 0.35 },
+    shifts: { gears: 7, firstGear: 0.7, gearGrow: 1.12, shiftTime: 0.07, snap: 28, upDrop: 0.12, upKick: 0.35, kickTime: 0.15, upPop: 0.06, downBlip: 0.45, downPops: 0.06, blipTime: 0.12, topRev: 0.92 } }],
 ];
 function applyProfile(i) {
   const [name, , o] = PROFILES[i];
-  const keep = ['kart', 'kart2'].includes(P.engine.voice) ? P.engine.voice : null;
-  P.engine = Object.assign(clone(DEFAULTS.engine), o.engine); if (keep) P.engine.voice = keep; P.shifts = Object.assign(clone(DEFAULTS.shifts), o.shifts);
+  P.engine = Object.assign(clone(DEFAULTS.engine), o.engine); P.shifts = Object.assign(clone(DEFAULTS.shifts), o.shifts);
   P.profile = name; saveDraft(); setAB('A'); renderTabs(); renderPanel(); toast('Car: ' + name);
 }
 const PRESETS = [
@@ -356,7 +357,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 function merged(...overs) { const s = clone(DEFAULTS); for (const over of overs) for (const k in over || {}) if (s[k]) Object.assign(s[k], over[k]); return s; }
 const DRAFT_KEY = 'tinycars.soundlab.v2';
 let P = merged();
-try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { if (d.shifts && d.shifts.style === 'real' && d.shifts.topRev == null) Object.assign(d.shifts, { gears: 6, upDrop: DEFAULTS.shifts.upDrop, firstGear: DEFAULTS.shifts.firstGear, gearGrow: DEFAULTS.shifts.gearGrow, snap: DEFAULTS.shifts.snap, shiftTime: DEFAULTS.shifts.shiftTime }); if (d.engine && !['cyl', 'kart', 'kart2', 'off'].includes(d.engine.voice)) d.engine.voice = 'cyl'; if (d.drift && d.drift.scrubPitch == null) d.drift.recipe = 'scrub'; P = merged(d); } } catch { /* fresh start */ }
+try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { if (d.shifts && d.shifts.style === 'real' && d.shifts.topRev == null) Object.assign(d.shifts, { gears: 6, upDrop: DEFAULTS.shifts.upDrop, firstGear: DEFAULTS.shifts.firstGear, gearGrow: DEFAULTS.shifts.gearGrow, snap: DEFAULTS.shifts.snap, shiftTime: DEFAULTS.shifts.shiftTime }); if (d.engine && !['kart', 'off'].includes(d.engine.voice)) d.engine.voice = 'kart'; if (d.drift && d.drift.scrubPitch == null) d.drift.recipe = 'scrub'; P = merged(d); } } catch { /* fresh start */ }
 const saveDraft = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(P)); } catch { /* fine */ } };
 // Q is what you hear: your settings (A), or with B on, the page you're on swapped for the locked (or world) version
 let Q = P, ab = 'A', refMix = null;
@@ -672,8 +673,14 @@ function gearTable(sh = Q.shifts) {
       const vt = []; let v = 0; for (let t = 0; t < 12; t += 0.01) { vt.push(v); v += 6.5 * (1 - clamp(v / LAB.maxSpeed) ** 1.6) * 0.01; }
       const at = (t) => vt[Math.min(vt.length - 1, Math.round(t * 100))];
       const pts = []; let t = 0;
-      for (let i = 1; i < n; i++) { t += sh.firstGear * Math.pow(sh.gearGrow, i - 1); pts.push(Math.min(at(t), top * (0.6 + 0.4 * i / n))); }
-      for (let i = 1; i < pts.length; i++) pts[i] = Math.max(pts[i], pts[i - 1] + 0.4);
+      // the car is near top speed after budget seconds, so if the gears would run past it, squeeze them evenly in time
+      let budget = 0; while (budget < 11.9 && at(budget) < LAB.maxSpeed * 0.99) budget += 0.01;
+      const ts = []; for (let i = 1; i < n; i++) { t += sh.firstGear * Math.pow(sh.gearGrow, i - 1); ts.push(t); }
+      const k = ts.length && ts[ts.length - 1] > budget ? budget / ts[ts.length - 1] : 1;
+      for (const tt of ts) pts.push(Math.min(at(tt * k), LAB.maxSpeed * 0.99));
+      for (let i = 1; i < pts.length; i++) pts[i] = Math.max(pts[i], pts[i - 1] + 0.12);
+      // keep every gear a real width even in the slow last stretch to top speed
+      for (let i = pts.length - 1; i >= 0; i--) pts[i] = Math.min(pts[i], (i === pts.length - 1 ? LAB.maxSpeed * 0.99 : pts[i + 1] - 0.12));
       gearCache.key = key; gearCache.pts = pts;
     }
     g.push(...gearCache.pts);
@@ -847,7 +854,7 @@ function sound(dt, t) {
   S.acc += ((thr > 0.3 && av > S.pv - 0.001 && av < LAB.maxSpeed - 0.5 ? 1 : 0) - S.acc) * Math.min(1, dt * 3);
   const quiet = 1 - offAmt * (1 - E.offDull * 0.5) * 0.8;
   const eg = vo === 'off' ? 0 : S.level * (E.vol + E.revLoud * S.rpm + E.pullLoud * S.acc) * quiet * (S.dip > 0 ? 1 - sh.shiftQuiet : 1 + sh.upKick * S.kick * S.kick);
-  T(A.eng.gain, eg, S.dip > 0 ? 0.03 : 0.08);
+  T(A.eng.gain, eg * (1 - Q.drift.duck * clamp(S.sq || 0)), S.dip > 0 ? 0.03 : 0.08); // engine steps back while the tyres are sliding
   // coasting burble
   if (vo !== 'off' && E.burble > 0 && S.load < 0.25 && S.rpm > 0.35 && av > 1 && !D.revInPlace) {
     S.burbleAcc += dt * E.burbleRate * (0.4 + Math.random() * 1.2);
@@ -865,6 +872,7 @@ function sound(dt, t) {
   const squeal = grounded ? Math.max(slide, skid * dr.skid) * clamp(av / 3) : 0;
   const pf = dr.pitch + tier * dr.rise + slide * 120 + clamp(av / 10) * 60;
   const dg = S.level * squeal * dr.vol * (onRoad ? 1 : dr.offroad);
+  S.sq = squeal;
   T(A.sqA.frequency, pf, 0.05); T(A.sqB.frequency, pf * dr.interval, 0.05);
   T(A.band.frequency, pf * 1.4, 0.05); T(A.scrF.frequency, pf * 2.4, 0.05); T(A.chirpF.frequency, pf * 1.2, 0.05);
   T(A.sqG.gain, dr.recipe === 'screech' ? dg : 0, squeal > 0.05 ? 0.03 : 0.07);
@@ -872,7 +880,7 @@ function sound(dt, t) {
     const sp = dr.scrubPitch + tier * dr.rise * 0.5 + slide * 60 + clamp(av / 10) * 40;
     scrubOn = dr.recipe === 'scrub' && dg > 0.0005; scrubRate = dr.scrubRate * (0.8 + 0.4 * slide + clamp(av / 10) * 0.3); scrubRough = dr.scrubRough;
     T(A.scrA.frequency, sp, 0.05); T(A.scrB.frequency, sp * 1.55, 0.05); T(A.scrBodyG.gain, dr.scrubBody, 0.1);
-    T(A.scrubG.gain, dr.recipe === 'scrub' ? dg * 3.2 : 0, squeal > 0.05 ? 0.03 : 0.07);
+    T(A.scrubG.gain, dr.recipe === 'scrub' ? dg * 5.8 : 0, squeal > 0.05 ? 0.03 : 0.07);
   }
   T(A.chirpG.gain, dr.recipe === 'squeak' ? dg * 4 : 0, 0.04);
   T(A.drSampG.gain, dr.recipe === 'sample' && A.drSamp ? dg * 5 : 0, squeal > 0.05 ? 0.03 : 0.07);
@@ -999,7 +1007,7 @@ function renderPanel() {
     const row = document.createElement('div'); row.className = 'row'; row.style.marginBottom = '10px';
     row.innerHTML = '<b>Car:</b>';
     PROFILES.forEach(([name, what], i) => { const b = document.createElement('button'); b.className = 'tbtn' + (P.profile === name ? ' sel' : ''); b.textContent = name; b.title = what; b.onclick = () => applyProfile(i); row.append(b); });
-    const h = document.createElement('span'); h.className = 'sec-note'; h.style.margin = '0'; h.textContent = 'Sets the engine and gear shifts for that car (Cylinders, or Kart brrm 2 if that is on). Lock in both pages to keep it.'; row.append(h);
+    const h = document.createElement('span'); h.className = 'sec-note'; h.style.margin = '0'; h.textContent = 'Sets the engine and gear shifts for that car. Lock in both pages to keep it.'; row.append(h);
     el.append(row);
   }
   // test bar: manoeuvres for this sound, repeat, and A/B
