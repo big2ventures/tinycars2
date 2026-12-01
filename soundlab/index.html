@@ -188,7 +188,7 @@ racing:'bn6ks7vAxcfKzc/R09TW19nb3N3e3+Dh4uLj5OTl5ebm5ufn5+fn5+fn5+fn5+fn6Ojo6Ojo
 }/*REC_END*/;
 const SECTIONS = [
   { id: 'engine', name: 'Engine', note: 'The motor itself: how big it sounds, how high it revs, and how it changes when you let go of the gas.',
-    choice: { k: 'voice', label: 'Voice', opts: [['cyl', 'Cylinders'], ['kart', 'Kart brrm'], ['rec', 'Real recording'], ['putt', 'Putt-putt'], ['rc', 'RC buggy whine'], ['sample', 'My recording'], ['off', 'Off']] },
+    choice: { k: 'voice', label: 'Voice', opts: [['cyl', 'Cylinders'], ['kart', 'Kart brrm'], ['off', 'Off']] },
     tests: [['idle', 'Idle'], ['revs', 'Rev on the spot'], ['pull', 'Pull away'], ['lift', 'Gas on, gas off']],
     sliders: [
       ['vol', 'Loudness', 0, 0.2, 0.002, '', { main: 1 }],
@@ -308,7 +308,7 @@ const SECTIONS = [
     ] },
 ];
 const DEFAULTS = {
-  engine: { voice: 'kart', vol: 0.06, idlePitch: 58, revRange: 92, gearStep: 4, shape: 0.55, sub: 0.22, brightIdle: 2.4, brightGas: 2.2,
+  engine: { voice: 'cyl', vol: 0.06, idlePitch: 58, revRange: 92, gearStep: 4, shape: 0.55, sub: 0.22, brightIdle: 2.4, brightGas: 2.2,
     chugRate: 3.2, chugDepth: 0.18, revLoud: 0.025, pullLoud: 0.02, revUp: 7, revDown: 4, offQuiet: 0.35, offDull: 0.5, burble: 0.04, burbleRate: 9,
     puttPitch: 150, puttRate: 11, puttRange: 17, rcMul: 4.5, sampleHz: 110, wobble: 1,
     cylCount: 4, idleRpm: 850, redline: 6500, pipe: 1.2, muffle: 0.45, rough: 0.2, refl: 0.7, width: 0.18, spread: 0.6, grit: 0.06, intake: 0.12, body: 0.3,
@@ -323,12 +323,12 @@ const DEFAULTS = {
 const V57 = { engine: { gearStep: 6, pullLoud: 0.03, offQuiet: 0, burble: 0 }, shifts: { style: 'step', gears: 4, shortLow: 1, downAt: 1, snap: 7, shiftTime: 0.16, upDrop: 0.08, shiftQuiet: 0.3 } };
 // car profiles for the Cylinders engine: change only the engine and gear shifts pages, keep everything else
 const PROFILES = [
-  ['Current car', 'Cute four-cylinder, 6 gears', { engine: { voice: 'cyl' }, shifts: {} }],
+  ['Standard car', 'Everyday four-cylinder, 6 gears', { engine: { voice: 'cyl' }, shifts: {} }],
   ['SUV', 'Big lazy six, long gears, soft and muffled', { engine: { voice: 'cyl', cylCount: 6, idleRpm: 650, redline: 5200, pipe: 2.4, muffle: 0.7, rough: 0.12, refl: 0.6, width: 0.24, spread: 0.4, grit: 0.03, intake: 0.2, body: 0.55, vol: 0.07, revUp: 5, revDown: 4, burble: 0.02 },
     shifts: { gears: 6, firstGear: 0.75, gearGrow: 1.15, shiftTime: 0.36, snap: 6, upDrop: 0.1, upKick: 0.15, upPop: 0, downBlip: 0.15, downPops: 0, topRev: 0.7 } }],
-  ['Race car', 'Loud turbo four, short pipe, snappy shifts and pops', { engine: { voice: 'cyl', cylCount: 4, idleRpm: 1000, redline: 8500, pipe: 0.8, muffle: 0.2, rough: 0.3, refl: 0.75, width: 0.14, spread: 0.7, grit: 0.1, intake: 0.45, body: 0.3, vol: 0.08, revUp: 12, revDown: 9, burble: 0.08, burbleRate: 12 },
+  ['Sports car', 'Loud four, short pipe, snappy shifts and pops', { engine: { voice: 'cyl', cylCount: 4, idleRpm: 1000, redline: 8500, pipe: 0.8, muffle: 0.2, rough: 0.3, refl: 0.75, width: 0.14, spread: 0.7, grit: 0.1, intake: 0.45, body: 0.3, vol: 0.08, revUp: 12, revDown: 9, burble: 0.08, burbleRate: 12 },
     shifts: { gears: 6, firstGear: 0.5, gearGrow: 1.08, shiftTime: 0.12, snap: 16, upDrop: 0.16, upKick: 0.5, upPop: 0.12, downBlip: 0.4, downPops: 0.12, topRev: 0.9 } }],
-  ['Formula 1 V8', 'Screaming 18,000 rpm V8, 7 gears, lightning shifts', { engine: { voice: 'cyl', cylCount: 8, idleRpm: 4000, redline: 18000, pipe: 0.45, muffle: 0.08, rough: 0.05, refl: 0.8, width: 0.11, spread: 0.15, grit: 0.05, intake: 0.35, body: 0.1, vol: 0.075, revUp: 16, revDown: 11, burble: 0.04, burbleRate: 20 },
+  ['Formula race car', 'Screaming 18,000 rpm V8, 7 gears, lightning shifts', { engine: { voice: 'cyl', cylCount: 8, idleRpm: 4000, redline: 18000, pipe: 0.45, muffle: 0.08, rough: 0.05, refl: 0.8, width: 0.11, spread: 0.15, grit: 0.05, intake: 0.35, body: 0.1, vol: 0.075, revUp: 16, revDown: 11, burble: 0.04, burbleRate: 20 },
     shifts: { gears: 7, firstGear: 0.4, gearGrow: 1.06, shiftTime: 0.05, snap: 30, upDrop: 0.1, upKick: 0.3, upPop: 0.06, downBlip: 0.5, downPops: 0.08, blipTime: 0.12, topRev: 0.95 } }],
 ];
 function applyProfile(i) {
@@ -342,20 +342,16 @@ const PRESETS = [
   ['World v57 (in the game now)', V57],
   ['Kart + rubber squeak', { drift: { recipe: 'squeak', vol: 0.1, pitch: 1350, skrrt: 0.08 } }],
   ['Chunky toy truck', { engine: { idlePitch: 42, revRange: 70, shape: 0.7, sub: 0.5, brightGas: 1.4, chugRate: 2.4, chugDepth: 0.28, burble: 0.08 }, shifts: { gears: 5, downBlip: 0.35, downPops: 0.1, clickVol: 0.04 } }],
-  ['Real recording: family car', { engine: { voice: 'rec', clip: 1, recLow: 0.85, recHigh: 1.7, recBlend: 0.4, burble: 0.03 } }],
   ['Cylinders: hot hatch (4)', { engine: { voice: 'cyl', cylCount: 4, idleRpm: 900, redline: 7200, pipe: 0.9, muffle: 0.35, rough: 0.15, vol: 0.07 } }],
   ['Cylinders: V8 muscle', { engine: { voice: 'cyl', cylCount: 8, idleRpm: 700, redline: 6000, pipe: 2, muffle: 0.3, rough: 0.45, spread: 0.9, body: 0.5, burble: 0.06 } }],
   ['Cylinders: toy twin', { engine: { voice: 'cyl', cylCount: 2, idleRpm: 1100, redline: 9000, pipe: 0.5, muffle: 0.55, rough: 0.25, vol: 0.06 } }],
-  ['Real recording: race car', { engine: { voice: 'rec', clip: 2, recLow: 0.8, recHigh: 1.35, recBlend: 0.35, vol: 0.07 } }],
-  ['Zippy RC buggy', { engine: { voice: 'rc', vol: 0.045, idlePitch: 60, revRange: 120, shape: 0.3, sub: 0, brightIdle: 3, brightGas: 2, chugDepth: 0, burble: 0 }, shifts: { style: 'smooth' }, drift: { recipe: 'squeak', pitch: 1700, chirps: 55, chirpLen: 18 } }],
-  ['Putt-putt scooter', { engine: { voice: 'putt', puttPitch: 170, puttRate: 9, puttRange: 22, burble: 0 }, shifts: { style: 'smooth' }, drift: { recipe: 'squeak', pitch: 1200, vol: 0.09 } }],
 ];
 const LAB = { maxSpeed: 11 };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 function merged(...overs) { const s = clone(DEFAULTS); for (const over of overs) for (const k in over || {}) if (s[k]) Object.assign(s[k], over[k]); return s; }
 const DRAFT_KEY = 'tinycars.soundlab.v2';
 let P = merged();
-try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { if (d.shifts && d.shifts.style === 'real' && d.shifts.topRev == null) Object.assign(d.shifts, { gears: 6, upDrop: DEFAULTS.shifts.upDrop, firstGear: DEFAULTS.shifts.firstGear, gearGrow: DEFAULTS.shifts.gearGrow, snap: DEFAULTS.shifts.snap, shiftTime: DEFAULTS.shifts.shiftTime }); if (d.drift && d.drift.scrubPitch == null) d.drift.recipe = 'scrub'; P = merged(d); } } catch { /* fresh start */ }
+try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { if (d.shifts && d.shifts.style === 'real' && d.shifts.topRev == null) Object.assign(d.shifts, { gears: 6, upDrop: DEFAULTS.shifts.upDrop, firstGear: DEFAULTS.shifts.firstGear, gearGrow: DEFAULTS.shifts.gearGrow, snap: DEFAULTS.shifts.snap, shiftTime: DEFAULTS.shifts.shiftTime }); if (d.engine && !['cyl', 'kart', 'off'].includes(d.engine.voice)) d.engine.voice = 'cyl'; if (d.drift && d.drift.scrubPitch == null) d.drift.recipe = 'scrub'; P = merged(d); } } catch { /* fresh start */ }
 const saveDraft = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(P)); } catch { /* fine */ } };
 // Q is what you hear: your settings (A), or with B on, the page you're on swapped for the locked (or world) version
 let Q = P, ab = 'A', refMix = null;
@@ -488,7 +484,8 @@ function CylEngine(sr) {
         if (th < C.last) { C.amp = 1 + p.rough * rnd() * 0.6; C.jit = p.rough * rnd() * 0.006; } // new firing
         C.last = th;
         let s = 0;
-        if (th < p.width) { const x = th / p.width; s = Math.sin(Math.PI * x) ** 2 * (1 - x * 0.5); st.gn += (rnd() - st.gn) * 0.08; s *= C.amp * (0.25 + 0.75 * load) * (1 + p.grit * st.gn * 2); }
+        // blowdown pulse: sharp rise, slower decay; each cylinder a touch different
+        if (th < p.width) { const x = th / p.width; s = x < 0.12 ? Math.sin(x / 0.12 * Math.PI / 2) ** 2 : Math.exp(-(x - 0.12) * 4.5) * (1 - x); s *= 1 + p.spread * 0.18 * Math.sin(c * 2.4 + 0.7); st.gn += (rnd() - st.gn) * 0.08; s *= C.amp * (0.45 + 0.55 * load) * (1 + p.grit * st.gn * 2); }
         // runner pipe for this cylinder: slightly different length each, which gives the uneven burble
         const len = Math.max(2, Math.round((0.25 + 0.25 * p.spread * ((c * 0.618) % 1)) / 343 * sr));
         const wr = st.w & (M - 1);
@@ -512,7 +509,7 @@ function CylEngine(sr) {
       st.mf = y + (st.mf - y) * mfA; st.mf2 = st.mf + (st.mf2 - st.mf) * mfA;
       // a little engine-block thump at the firing rate
       st.ang += rpm / 60 * n / 2 / sr * 2 * Math.PI;
-      out[i] = st.mf2 * 2.2 * Math.pow(1500 / Math.max(500, rpm), 0.75) + Math.sin(st.ang) * p.body * 0.25 * (0.4 + 0.6 * load);
+      out[i] = st.mf2 * 2.2 * Math.pow(1500 / Math.max(500, rpm), 0.3) + Math.sin(st.ang) * p.body * 0.25 * (0.4 + 0.6 * load);
       st.w++;
     }
     st.rpm = rpmTo; st.load = loadTo;
@@ -1002,7 +999,7 @@ function renderPanel() {
       CREDITS.map(([w, by, what, url]) => `<li><b>${w}</b>: ${esc(what)} by ${esc(by)}, <a href="${url}" target="_blank" rel="noopener">OpenGameArt</a></li>`).join('') + '</ul>';
     el.append(cr);
   }
-  if (s.id === 'engine' || s.id === 'drift') el.append(dropZone(s.id));
+  if (s.id === 'drift') el.append(dropZone(s.id));
   const lb = document.createElement('div'); lb.className = 'lockbar'; lb.style.marginTop = '16px';
   lb.innerHTML = `<span class="state" id="lockState">${lockState(s.id)}</span>
     <input id="lockNote" placeholder="Note (optional)" aria-label="Note for this lock" style="flex:1 1 140px;min-width:0;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--ink);padding:5px 8px">
