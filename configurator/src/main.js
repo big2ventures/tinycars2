@@ -1,6 +1,6 @@
 import { createStage } from './stage.js';
 import { sound } from './sound.js';
-import { BASIC, SPECIAL, SLOTS, WHERE, DEFAULT, KEYS, clean, decodeStyle, encodeStyle, paintOf, optName, isSpecial } from './car.js';
+import { BASIC, SPECIAL, SLOTS, BODIES, WHERE, DEFAULT, KEYS, clean, decodeStyle, encodeStyle, paintOf, optName, isSpecial } from './car.js';
 
 // The Tiny Cars garage: build your car, rev it, then test drive it in the world or buy it.
 // The only link to the world: the chosen style goes to localStorage 'tinycars.style' and the
@@ -9,12 +9,15 @@ import { BASIC, SPECIAL, SLOTS, WHERE, DEFAULT, KEYS, clean, decodeStyle, encode
 const WORLD_URL = import.meta.env.VITE_WORLD_URL || (import.meta.env.MODE === 'preview' ? 'https://claude.ai/artifact/Uab9nZD7Wd4YzgJhGcjtvz' : '../');
 
 // --- prices and stats (example numbers until the real ones are set) ---------------------------------
-const BASE_PRICE = 24;
+const BODY_PRICE = { hatch: 24, suv: 28, sport: 29, formula: 32 };
+const bodyOf = (s) => BODIES.find((b) => b.id === s.body);
+const noRoof = (s) => s.body === 'formula';
 const COST = { 'paint:*special': 4, 'spoiler:gold': 5, 'spoiler:wing': 4, 'rims:star': 3, 'rims:neon': 4, 'roof:surf': 3, 'exhaust:twin': 2 };
-const costOf = (slot, id) => (slot === 'paint' ? (SPECIAL.some((p) => p.id === id) ? COST['paint:*special'] : 0) : COST[slot + ':' + id] || 0);
-const priceOf = (s) => BASE_PRICE + KEYS.reduce((n, k) => n + costOf(k, s[k]), 0);
+const costOf = (slot, id, s = style) => (slot === 'body' ? 0 : slot === 'roof' && noRoof(s) ? 0 : slot === 'paint' ? (SPECIAL.some((p) => p.id === id) ? COST['paint:*special'] : 0) : COST[slot + ':' + id] || 0);
+const priceOf = (s) => BODY_PRICE[s.body] + KEYS.reduce((n, k) => n + costOf(k, s[k], s), 0);
 const STAT_BASE = { speed: 5, drift: 5, style: 4, cute: 8 };
 const MOD = {
+  'body:suv': { speed: -1, drift: -1, cute: 1, style: 1 }, 'body:sport': { speed: 3, drift: 2, style: 2, cute: -2 }, 'body:formula': { speed: 5, drift: 1, style: 2, cute: -1 },
   'paint:lava': { style: 3, speed: 1 }, 'paint:gold': { style: 3 }, 'paint:aurora': { style: 3, cute: 1 }, 'paint:neon': { style: 3 },
   'paint:bubblegum': { cute: 2 }, 'paint:cherry': { speed: 1 }, 'paint:sunny': { cute: 1 }, 'paint:grape': { style: 1 }, 'paint:sky': { drift: 1 }, 'paint:mint': { cute: 1 }, 'paint:cream': { style: 1 },
   'spoiler:gold': { style: 2, speed: 1, drift: 1 }, 'spoiler:wing': { speed: 2, drift: 2, cute: -1 },
@@ -24,7 +27,7 @@ const MOD = {
 };
 function statsOf(s) {
   const o = { ...STAT_BASE };
-  KEYS.forEach((k) => Object.entries(MOD[k + ':' + s[k]] || {}).forEach(([st, d]) => (o[st] += d)));
+  KEYS.forEach((k) => { if (k === 'roof' && noRoof(s)) return; Object.entries(MOD[k + ':' + s[k]] || {}).forEach(([st, d]) => (o[st] += d)); });
   for (const k in o) o[k] = Math.max(1, Math.min(10, o[k]));
   return o;
 }
@@ -85,7 +88,13 @@ const THUMB = {
   'exhaust:none': svg(rear, '0 0 60 60'),
   'exhaust:twin': svg(rear + '<rect x="20" y="40" width="7" height="5" rx="2" fill="#e4e8f0"/><rect x="33" y="40" width="7" height="5" rx="2" fill="#e4e8f0"/><circle cx="23.5" cy="42.5" r="1.6" fill="#2b2a33"/><circle cx="36.5" cy="42.5" r="1.6" fill="#2b2a33"/><circle cx="16" cy="36" r="4" fill="#d9d2e6" opacity=".5"/><circle cx="44" cy="35" r="5" fill="#d9d2e6" opacity=".4"/>', '0 0 60 60'),
 };
-const BODY_ART = svg('<path d="M6 56h88l-4-14-14-4-9-14H32L23 37l-12 4z" fill="#ff9a3c"/><path d="M34 27h12v10H29zM50 27h10l6 10H50z" fill="#34475a"/><circle cx="27" cy="57" r="9" fill="#2d313b"/><circle cx="27" cy="57" r="4" fill="#f4ead6"/><circle cx="73" cy="57" r="9" fill="#2d313b"/><circle cx="73" cy="57" r="4" fill="#f4ead6"/><rect x="40" y="17" width="16" height="7" rx="1.5" fill="#3fb5a6"/>', '0 0 100 70');
+const W = (cx, r) => `<circle cx="${cx}" cy="${62 - r}" r="${r}" fill="#2d313b"/><circle cx="${cx}" cy="${62 - r}" r="${r * 0.42}" fill="#f4ead6"/>`;
+const BODY_SVG = {
+  hatch: (c) => svg(`<path d="M8 52h84l-4-13-13-4-9-13H33l-9 13-12 4z" fill="${c}"/><path d="M35 25h11v10H29zM50 25h9l6 10H50z" fill="#34475a"/><rect x="40" y="15" width="16" height="7" rx="1.5" fill="#3fb5a6"/>${W(27, 9)}${W(73, 9)}`, '0 0 100 66'),
+  suv: (c) => svg(`<path d="M5 50h90l-3-16-11-4-7-14H24l-8 14-10 3z" fill="${c}"/><path d="M27 19h16v11H21zM47 19h15v11H47zM66 19h7l5 11H66z" fill="#34475a"/><rect x="25" y="13" width="44" height="3" fill="#3a3f4a"/><rect x="2" y="30" width="5" height="14" rx="2" fill="#2d313b"/>${W(25, 11)}${W(75, 11)}`, '0 0 100 66'),
+  sport: (c) => svg(`<path d="M4 54h92l-2-7-8-3-24-8-12-9H37L26 37 8 42z" fill="${c}"/><path d="M38 30h13v7H32zM54 30h7l9 7H54z" fill="#34475a"/><path d="M6 40h12l1 3H6z" fill="#2f3140"/>${W(25, 8.5)}${W(76, 8)}`, '0 0 100 66'),
+  formula: (c) => svg(`<path d="M10 50h82l2-5-30-6-16-3H32l-12 3-9 4z" fill="${c}"/><circle cx="44" cy="31" r="6" fill="#fff6ea"/><rect x="46" y="29" width="4" height="3" fill="#34475a"/><path d="M4 38h10v12H4z" fill="#3a3f4a"/><path d="M4 36h12v3H4z" fill="${c}"/><path d="M90 46h8v5h-8z" fill="${c}"/>${W(22, 10)}${W(80, 8)}`, '0 0 100 66'),
+};
 
 const CATS = [
   { id: 'body', name: 'Body', view: 'body' },
@@ -94,7 +103,8 @@ const CATS = [
   { id: 'spoiler', name: 'Spoiler', view: 'spoiler' },
   { id: 'accessories', name: 'Extras', view: 'roof' },
 ];
-const SLOT_VIEW = { paint: 'paint', rims: 'wheels', spoiler: 'spoiler', roof: 'roof', exhaust: 'exhaust' };
+const REV = { hatch: 1, suv: 0.8, sport: 1.2, formula: 1.45 };
+const SLOT_VIEW = { body: 'body', paint: 'paint', rims: 'wheels', spoiler: 'spoiler', roof: 'roof', exhaust: 'exhaust' };
 
 // --- the stage ---------------------------------------------------------------------------------------
 const stage = createStage(document.getElementById('stage'));
@@ -124,7 +134,14 @@ function card(slot, o, i) {
   const locked = !unlocked(slot, o.id);
   const on = style[slot] === o.id;
   const cost = costOf(slot, o.id);
-  const thumb = slot === 'paint' ? `<span class="swatch" style="background:${o.swatch || o.color}"></span>` : THUMB[key];
+  const paintCol = paintOf(style.paint).color;
+  const thumb = slot === 'paint' ? `<span class="swatch" style="background:${o.swatch || o.color}"></span>` : slot === 'body' ? BODY_SVG[o.id](paintCol) : THUMB[key];
+  if (slot === 'roof' && noRoof(style)) {
+    return `<button type="button" class="card nofit" style="--i:${i}" data-slot="roof" data-id="${o.id}" aria-disabled="true"><span class="thumb">${thumb}</span><b>${o.name}</b><small>No roof on a Formula</small></button>`;
+  }
+  if (slot === 'body') {
+    return `<button type="button" class="card body${on ? ' on' : ''}" style="--i:${i}" data-slot="body" data-id="${o.id}" aria-pressed="${on}"><span class="thumb wide">${thumb}</span><b>${o.name}</b><small>${o.tag}</small><span class="cost">${euro(BODY_PRICE[o.id])}</span></button>`;
+  }
   const name = locked ? (slot === 'paint' ? 'Secret paint' : 'Secret part') : o.name;
   const sub = locked ? `Hidden ${WHERE[key]}` : cost ? `<span class="cost">+${euro(cost)}</span>` : '<small>Included</small>';
   return `<button type="button" class="card${on ? ' on' : ''}${locked ? ' locked' : ''}" style="--i:${i}" data-slot="${slot}" data-id="${o.id}" aria-pressed="${on}" ${locked ? `aria-label="Locked: ${name}, hidden ${WHERE[key]}"` : ''}>
@@ -140,10 +157,11 @@ const actionsHTML = () => `<div class="actions"><button type="button" class="rev
 
 function partsHTML() {
   if (cat === 'body') {
-    return `<div class="panel-head"><h2>Body</h2><p>One shape for now</p></div>
+    const b = bodyOf(style);
+    return `<div class="panel-head"><h2>Body</h2><p>${BODIES.length} cars</p></div>
       <div class="scroll"><div class="scroll-inner">
-        <div class="body-card">${BODY_ART}<div><b>Tiny Hatch</b><p>Short, chunky and made for jumps. More cars coming soon!</p></div></div>
-        <dl class="specs"><dt>Printed size</dt><dd>about 8 × 4 × 5 cm</dd><dt>Made</dt><dd>3D printed to order, just for you</dd><dt>Base price</dt><dd>${euro(BASE_PRICE)} with paint, cream hubs and a suitcase</dd></dl>
+        ${cardsFor('body', BODIES)}
+        <dl class="specs"><dt>Printed size</dt><dd>about ${b.size} long</dd><dt>Made</dt><dd>3D printed to order, just for you</dd><dt>Price</dt><dd>from ${euro(BODY_PRICE[b.id])} with paint and cream hubs</dd></dl>
       </div></div>`;
   }
   if (cat === 'paint') {
@@ -165,20 +183,20 @@ function partsHTML() {
   }
   return `<div class="panel-head"><h2>Extras</h2><p>Roof and exhaust</p></div>
     <div class="scroll"><div class="scroll-inner">
-      <div class="group-label">On the roof</div>${cardsFor('roof', SLOTS.roof)}
+      <div class="group-label">On the roof</div>${cardsFor('roof', SLOTS.roof)}${noRoof(style) ? '<p class="note">A Formula car has no roof, so roof extras stay in the box.</p>' : ''}
       <div class="group-label">Exhaust</div>${cardsFor('exhaust', SLOTS.exhaust, SLOTS.roof.length)}
     </div></div>`;
 }
 
 function finishHTML() {
-  const chips = [['paint', paintOf(style.paint).name], ['rims', optName('rims', style.rims)], ['spoiler', optName('spoiler', style.spoiler)], ['roof', optName('roof', style.roof)], ['exhaust', optName('exhaust', style.exhaust)]];
+  const chips = [['body', bodyOf(style).name], ['paint', paintOf(style.paint).name], ['rims', optName('rims', style.rims)], ['spoiler', optName('spoiler', style.spoiler)], ...(noRoof(style) ? [] : [['roof', optName('roof', style.roof)]]), ['exhaust', optName('exhaust', style.exhaust)]];
   const col = paintOf(style.paint);
   return `<div class="finish">
     <h2>Ready to roll!</h2>
-    <p class="sub">Your Tiny Hatch, just as you built it.</p>
+    <p class="sub">Your tiny ${bodyOf(style).name}, just as you built it.</p>
     <div class="chips">${chips.map(([k, n], i) => `<span class="chip" style="--i:${i}">${k === 'paint' ? `<i style="background:${col.swatch || col.color}"></i>` : ''}${n}</span>`).join('')}</div>
     ${statsHTML()}
-    <div class="total"><span>Printed size about 8 cm long</span><strong>${euro(priceOf(style))}</strong></div>
+    <div class="total"><span>Printed size about ${bodyOf(style).size} long</span><strong>${euro(priceOf(style))}</strong></div>
     <div class="row"><a class="big" id="drive" href="#" target="_blank" rel="noopener">${ICON.drive}Test drive</a><button type="button" class="big alt" id="buy">${ICON.cart}Buy it</button></div>
     <div class="links"><button type="button" class="link" id="tune">‹ Keep tuning</button><button type="button" class="link" id="share">Copy share link</button></div>
   </div>`;
@@ -199,6 +217,9 @@ function render(animateCards = true) {
     $('ready').addEventListener('click', () => finish(true));
   }
   requestAnimationFrame(frameCar);
+  // (on phones, slide the strip so the picked card is in view)
+  const sc = body.querySelector('.scroll'), on = sc?.querySelector('.card.on');
+  if (sc && on && innerWidth < 900) sc.scrollLeft = Math.max(0, on.offsetLeft - sc.offsetLeft - 14);
 }
 
 body.addEventListener('click', (e) => {
@@ -207,6 +228,12 @@ body.addEventListener('click', (e) => {
   sound.wake();
   greetDone();
   const { slot, id } = c.dataset;
+  if (c.classList.contains('nofit')) {
+    sound.locked();
+    c.classList.remove('nope'); void c.offsetWidth; c.classList.add('nope');
+    toast('A Formula car has no roof. Pick another body to use roof extras.');
+    return;
+  }
   if (!unlocked(slot, id)) {
     sound.locked();
     c.classList.remove('nope'); void c.offsetWidth; c.classList.add('nope');
@@ -214,6 +241,7 @@ body.addEventListener('click', (e) => {
     return;
   }
   stage.flyTo(SLOT_VIEW[slot], 0.9);
+  if (slot === 'body' && style.body !== id) sound.print();
   if (style[slot] === id) { stage.bounce(0.5); return; }
   sound.pick();
   style = { ...style, [slot]: id };
@@ -223,6 +251,7 @@ body.addEventListener('click', (e) => {
   c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop');
   updateStats();
   updatePrice(true);
+  if (slot === 'body') setTimeout(() => render(false), 60);
 });
 
 function updateStats() {
@@ -240,6 +269,7 @@ function updateStats() {
 function updatePrice(tick) {
   const p = $('price');
   p.textContent = euro(priceOf(style));
+  $('size').textContent = bodyOf(style).size + ' toy';
   if (tick) { p.classList.remove('tick'); void p.offsetWidth; p.classList.add('tick'); }
 }
 
@@ -251,7 +281,7 @@ function openCat(id, fly) {
 }
 
 function rev() {
-  sound.wake(); sound.rev();
+  sound.wake(); sound.rev(REV[style.body]);
   greetDone();
   stage.rev();
   const b = $('rev');
@@ -265,7 +295,7 @@ function finish(on) {
     sound.wake(); greetDone();
     stage.flyTo('finish', 1.6);
     sound.fanfare();
-    setTimeout(() => { stage.rev(); sound.rev(); }, 1300);
+    setTimeout(() => { stage.rev(); sound.rev(REV[style.body]); }, 1300);
   } else stage.flyTo(CATS.find((c) => c.id === cat).view);
   render();
 }
@@ -286,7 +316,7 @@ async function share() {
 function openCheckout() {
   save();
   const m = $('checkout');
-  const lines = [['Tiny Hatch, printed and painted', BASE_PRICE], ...KEYS.map((k) => [`${{ paint: 'Paint', rims: 'Rims', spoiler: 'Spoiler', roof: 'Roof', exhaust: 'Exhaust' }[k]}: ${optName(k, style[k])}`, costOf(k, style[k])])];
+  const lines = [[`Tiny ${bodyOf(style).name}, printed and painted`, BODY_PRICE[style.body]], ...KEYS.filter((k) => k !== 'body' && !(k === 'roof' && noRoof(style))).map((k) => [`${{ paint: 'Paint', rims: 'Rims', spoiler: 'Spoiler', roof: 'Roof', exhaust: 'Exhaust' }[k]}: ${optName(k, style[k])}`, costOf(k, style[k])])];
   m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="co-title">
     <h3 id="co-title">Your order</h3>
     <table><tbody>${lines.map(([n, p]) => `<tr><td>${n}</td><td>${p ? euro(p) : 'Included'}</td></tr>`).join('')}</tbody>

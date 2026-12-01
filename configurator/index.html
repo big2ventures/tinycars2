@@ -91,6 +91,9 @@
   .card.locked { cursor: help; border-style: dashed; }
   .card.locked .thumb { filter: brightness(0) opacity(0.5); }
   .card.locked .lock { display: grid; }
+  .card.nofit { cursor: not-allowed; opacity: 0.45; border-style: dashed; }
+  .thumb.wide { width: 100%; height: 64px; } .thumb.wide svg { width: 104px; height: 68px; }
+  .card.body small { min-height: 2.5em; }
   .card.nope { animation: nope .4s; }
   .thumb { width: 64px; height: 64px; display: grid; place-items: center; }
   .thumb svg { width: 60px; height: 60px; }
@@ -185,6 +188,7 @@
     .scroll .group-label { display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; transform: rotate(180deg); margin: 0; padding: 8px 4px; font-size: 11px;
       border-radius: 10px; background: rgba(255, 246, 234, 0.07); color: var(--sun); white-space: nowrap; }
     .card { width: 104px; scroll-snap-align: start; padding: 10px 6px 8px; }
+    .card.body { width: 140px; } .thumb.wide { height: 52px; } .thumb.wide svg { width: 88px; height: 58px; }
     .thumb { width: 52px; height: 52px; } .thumb svg { width: 50px; height: 50px; }
     .swatch { width: 46px; height: 46px; }
     .lock { top: 30px; }

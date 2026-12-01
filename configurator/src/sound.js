@@ -65,9 +65,12 @@ export const sound = {
   clunk: () => { tone({ f: 160, f2: 60, type: 'sine', dur: 0.18, vol: 0.45 }); hiss({ dur: 0.08, vol: 0.12, from: 900, to: 400, q: 1.5 }); tone({ f: 1800, f2: 1500, type: 'triangle', dur: 0.05, vol: 0.05, at: 0.02 }); },
   spray: () => { hiss({ dur: 1.0, vol: 0.16, from: 3000, to: 6000, q: 0.6 }); },
   whoosh: () => { hiss({ dur: 0.45, vol: 0.14, from: 400, to: 2400, q: 1.2 }); },
+  // the printer: a little stepper-motor buzz that climbs while the body prints
+  print: () => { for (let i = 0; i < 10; i++) tone({ f: 220 + i * 40, f2: 260 + i * 40, type: 'square', dur: 0.1, vol: 0.035, at: i * 0.12 }); hiss({ dur: 1.2, vol: 0.05, from: 1500, to: 3000, q: 2 }); },
   fanfare: () => { [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => tone({ f, type: 'triangle', dur: k === 3 ? 0.5 : 0.16, vol: 0.16, at: k * 0.1 })); },
   // a soft little engine: two detuned saws through a low-pass, revving up and settling
-  rev() {
+  // (each body has its own engine for now: a pitch; the sound lab's real ones can replace it later)
+  rev(k = 1) {
     const a = ac(); if (!a) return;
     const t = a.currentTime;
     const out = a.createGain();
@@ -78,7 +81,7 @@ export const sound = {
     const lp = a.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 4;
     lp.frequency.setValueAtTime(420, t); lp.frequency.linearRampToValueAtTime(1600, t + 0.45); lp.frequency.linearRampToValueAtTime(500, t + 1.5);
     lp.connect(out).connect(master);
-    const curve = (p) => { p.setValueAtTime(52, t); p.linearRampToValueAtTime(150, t + 0.42); p.linearRampToValueAtTime(118, t + 0.6); p.linearRampToValueAtTime(165, t + 0.85); p.exponentialRampToValueAtTime(55, t + 1.6); };
+    const curve = (p) => { p.setValueAtTime(52 * k, t); p.linearRampToValueAtTime(150 * k, t + 0.42); p.linearRampToValueAtTime(118 * k, t + 0.6); p.linearRampToValueAtTime(165 * k, t + 0.85); p.exponentialRampToValueAtTime(55 * k, t + 1.6); };
     [0, 7].forEach((det) => {
       const o = a.createOscillator(); o.type = 'sawtooth'; curve(o.frequency); o.detune.value = det;
       o.connect(lp); o.start(t); o.stop(t + 1.75);
