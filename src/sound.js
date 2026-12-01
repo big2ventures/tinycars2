@@ -57,7 +57,7 @@ function noise() {
 export function createCarSound({ car, drive }) {
   let A = null; // (the engine and tyre voices, built once the audio has started)
   const last = { landings: drive.landings, hits: drive.hits, big: drive.bigHits, brush: drive.brushes, kicks: drive.kicks, smashed: drive.smashed };
-  const S = { level: 0, rpm: 0, gear: 0, dip: 0, f: 90, plank: 0, wob: 0, t: 0, pv: 0, cool: 0 };
+  const S = { level: 0, rpm: 0, gear: 0, dip: 0, f: 90, plank: 0, wob: 0, t: 0, pv: 0, cool: 0, acc: 0 };
 
   function build() {
     const c = ctx, now = c.currentTime;
@@ -70,18 +70,24 @@ export function createCarSound({ car, drive }) {
     bus.connect(dry).connect(sfx);
     bus.connect(send).connect(delay).connect(wet).connect(sfx);
     wet.connect(fb).connect(delay);
-    // the engine: a little toy motor, not a big one: a round triangle tone with a soft octave above
-    // it and a touch of square for bite (through a low-pass that follows the pitch, so it never
-    // buzzes), a gentle sine underneath, all put-putting a little (a wobble at the firing rate)
+    // the engine: a little toy motor, soft and round: two sines a few hertz apart (they beat slowly,
+    // a warm purr rather than one steady drone), a quiet triangle an octave up through a low-pass
+    // that follows the pitch (just enough edge to hear it on small speakers), and a soft sine
+    // underneath. No square waves and no fast wobble: those are what buzz. At idle it put-puts
+    // slowly; revving, it gets a gentle toy-like warble instead.
     const eng = P(0), tone = c.createBiquadFilter();
-    tone.type = 'lowpass'; tone.frequency.value = 400; tone.Q.value = 0.6;
+    tone.type = 'lowpass'; tone.frequency.value = 500; tone.Q.value = 0.5;
     const o1 = c.createOscillator(), o2 = c.createOscillator(), o3 = c.createOscillator(), o4 = c.createOscillator(), whine = c.createOscillator();
-    o1.type = 'triangle'; o2.type = 'sine'; o3.type = 'square'; o4.type = 'sine'; whine.type = 'sine';
-    const g1 = P(0.6), g2 = P(0.2), g3 = P(0.1), g4 = P(0.3), gw = P(0);
+    o1.type = 'sine'; o2.type = 'sine'; o3.type = 'triangle'; o4.type = 'sine'; whine.type = 'sine';
+    const g1 = P(0.55), g2 = P(0.38), g3 = P(0.16), g4 = P(0.16), gw = P(0);
     const putt = P(1), lfo = c.createOscillator(), lfoAmt = P(0.25);
-    lfo.type = 'sine'; lfo.frequency.value = 12;
+    lfo.type = 'sine'; lfo.frequency.value = 7;
     lfo.connect(lfoAmt).connect(putt.gain);
-    o1.connect(g1).connect(tone); o2.connect(g2).connect(tone); o3.connect(g3).connect(tone); o4.connect(g4).connect(putt);
+    // (the warble: a slow, small wobble in pitch that comes in as it revs)
+    const warble = c.createOscillator(), warbleAmt = P(0);
+    warble.type = 'sine'; warble.frequency.value = 5.5;
+    warble.connect(warbleAmt); [o1, o2, o3].forEach((o) => warbleAmt.connect(o.detune));
+    o1.connect(g1).connect(putt); o2.connect(g2).connect(putt); o3.connect(g3).connect(tone); o4.connect(g4).connect(putt);
     tone.connect(putt); whine.connect(gw).connect(putt);
     putt.connect(eng).connect(bus);
     // the tyres: rolling noise shaped per surface, and a squeal (a narrow band of noise plus a
@@ -97,8 +103,8 @@ export function createCarSound({ car, drive }) {
     const sqTG = P(0.18), sqG = P(0), vib = c.createOscillator(), vibAmt = P(22);
     vib.frequency.value = 7; vib.connect(vibAmt).connect(sqT.frequency);
     sq.connect(sqF).connect(sqG); sqT.connect(sqTF).connect(sqTG).connect(sqG); sqG.connect(bus);
-    [o1, o2, o3, o4, whine, lfo, roll, sq, sqT, vib].forEach((o) => o.start(now));
-    A = { bus, dry, send, eng, tone, o1, o2, o3, o4, whine, gw, lfo, lfoAmt, rollF, rollG, crackle, sqF, sqT, sqTF, sqG };
+    [o1, o2, o3, o4, whine, lfo, warble, roll, sq, sqT, vib].forEach((o) => o.start(now));
+    A = { bus, dry, send, eng, tone, o1, o2, o3, o4, whine, gw, lfo, lfoAmt, warbleAmt, rollF, rollG, crackle, sqF, sqT, sqTF, sqG };
   }
 
   // one-off sounds: a thud, a knock, a crunch, a whoosh
@@ -173,15 +179,20 @@ export function createCarSound({ car, drive }) {
     const rev = v < -0.3;
     const rpm = rev ? clamp(av / 4.5) * 0.7 : g === 0 && av < 0.4 ? 0 : 0.28 + 0.72 * frac;
     S.rpm += (rpm + thr * 0.08 - S.rpm) * Math.min(1, dt * (rpm > S.rpm ? 7 : 4));
-    const dip = S.dip > 0 ? 0.82 : 1;
-    const f = (rev ? 118 : 104 + g * 14) + S.rpm * (rev ? 90 : 170);
+    const dip = S.dip > 0 ? 0.9 : 1;
+    // (a gentle range: a low purr at idle up to about two and a half times that at the top of a gear)
+    const f = (rev ? 120 : 108 + g * 7) + S.rpm * (rev ? 60 : 118);
     S.f = f * dip;
-    T(A.o1.frequency, S.f, 0.04); T(A.o2.frequency, S.f * 2, 0.04); T(A.o3.frequency, S.f, 0.04); T(A.o4.frequency, S.f / 2, 0.04);
-    T(A.whine.frequency, S.f * 3.02, 0.04); T(A.gw.gain, rev ? 0.06 : 0, 0.1);
-    T(A.lfo.frequency, 9 + S.rpm * 26, 0.05); T(A.lfoAmt.gain, 0.32 - 0.22 * S.rpm, 0.1);
-    T(A.tone.frequency, S.f * (2.4 + 1.8 * thr), 0.06);
-    const eg = S.level * (0.07 + 0.05 * S.rpm + 0.035 * thr) * (S.dip > 0 ? 0.6 : 1);
-    T(A.eng.gain, eg, S.dip > 0 ? 0.02 : 0.08);
+    T(A.o1.frequency, S.f, 0.05); T(A.o2.frequency, S.f + 2.5 + S.rpm * 2, 0.05); T(A.o3.frequency, S.f * 2, 0.05); T(A.o4.frequency, S.f / 2, 0.05);
+    T(A.whine.frequency, S.f * 2.01, 0.05); T(A.gw.gain, rev ? 0.05 : 0, 0.1);
+    // put-put at idle (slow, and fading out as it revs), a toy warble when it's revving
+    T(A.lfo.frequency, 6 + S.rpm * 4, 0.1); T(A.lfoAmt.gain, 0.3 * (1 - clamp(S.rpm / 0.6)), 0.1);
+    T(A.warbleAmt.gain, 14 * clamp(S.rpm * 1.4) * (0.5 + 0.5 * thr), 0.1);
+    T(A.tone.frequency, S.f * (2.2 + 0.8 * thr), 0.08);
+    // (louder pulling away than cruising, so it never drones on at top speed)
+    S.acc += ((thr > 0.3 && av > S.pv - 0.001 && av < 10.5 ? 1 : 0) - S.acc) * Math.min(1, dt * 3);
+    const eg = S.level * (0.055 + 0.02 * S.rpm + 0.03 * S.acc) * (S.dip > 0 ? 0.7 : 1);
+    T(A.eng.gain, eg, S.dip > 0 ? 0.03 : 0.1);
     // the tyres rolling over whatever's underneath
     const x = car.position.x, z = car.position.z;
     const surf = drive.onTrack ? 'road' : surface(world, x, z), s = SURF[surf];
