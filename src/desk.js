@@ -594,6 +594,12 @@ export const deskWorld = {
     for (const p of deskRoad) { const d = Math.hypot(p.x - x, p.z - z); if (d < m) { m = d; best = p; } }
     return { x: best.x + DESK.x, z: best.z + DESK.z, yaw: Math.atan2(-best.tz, best.tx) };
   },
+  // (just out of the printer, the chase camera would be inside it: drive mode rides in Follow till
+  // the car's clear of the bay, then goes back to your camera)
+  followHere(wx, wz) {
+    const [x, z] = L(wx, wz);
+    return x > BAY.x0 - 1.5 && x < BAY.x1 + 1.5 && z > BAY.z0 - 1 && z < BAY.z1 + 2.5;
+  },
   inBay(wx, wz) {
     const [x, z] = L(wx, wz);
     return x > BAY.x0 && x < BAY.x1 && z > BAY.z0 && z < BAY.z1;

@@ -40,6 +40,7 @@ import { createCarStyle, decodeStyle, encodeStyle, BASIC, SPECIAL } from './carS
 import { buildGarages, clearGarages, createGarageVisits, GARAGES } from './garages.js';
 import { createAdmire } from './admire.js';
 import { createCapsules } from './capsules.js';
+import { createCarSound, nextVolume, onVolume, volume, audio as sharedAudio, sfxOut } from './sound.js';
 
 // --- Renderer, scene, camera ------------------------------------------------
 const app = document.getElementById('app');
@@ -484,6 +485,14 @@ const driftScore = createDriftScore({ drive, car });
 const garageVisits = createGarageVisits({ car, camera, controls, drive, board, renderer, style, showToast, fx, app });
 const admire = createAdmire({ scene, car, camera, controls, drive, board, composer, render: () => render(), renderer, style, encode: encodeStyle, showToast, buy: () => buyCar(), lava, app });
 const capsules = createCapsules({ scene, car, drive, board, room, style, fx, showToast, garages: garageVisits });
+// the car's sounds (engine, tyres, knocks; see sound.js), and the sound button: loud, soft, off (M)
+const carSound = createCarSound({ car, drive });
+const soundBtn = document.getElementById('sound-btn');
+const soundLabel = (v) => { soundBtn.querySelector('.ico').textContent = v === 0 ? '🔇' : v < 1 ? '🔉' : '🔊'; soundBtn.setAttribute('aria-label', v === 0 ? 'Sound off' : v < 1 ? 'Sound soft' : 'Sound on'); };
+soundLabel(volume());
+onVolume(soundLabel);
+soundBtn.addEventListener('click', () => { nextVolume(); soundBtn.blur(); });
+window.addEventListener('keydown', (e) => { if ((e.key === 'm' || e.key === 'M') && !e.repeat && !e.target.closest?.('input, textarea')) nextVolume(); });
 const rearWheels = car.wheels.filter((w) => w.position.x < 0);
 const wheelPos = new THREE.Vector3();
 let landings = 0, bounces = 0, kicks = 0;
@@ -578,6 +587,7 @@ function simulate(dt) {
   const admiring = !inGarage && admire.tick(dt, t);
   if (!inGarage && !admiring) drive.update(dt);
   capsules.tick(dt, t);
+  carSound.tick(dt, t, { on: drive.on && !intro.playing, quiet: garageVisits.studio, world: drive.world, inside: Math.max(caveView.see, drive.on ? carSound.inTunnel(car.position.x, car.position.z) : 0) });
   style.tick(t);
   tickBreakables(dt, drive.on && drive.world === board ? car.position : FAR);
   race.tick(dt, t);
@@ -663,4 +673,4 @@ resize();
 }
 
 // handy for poking at the scene from the browser console
-window.tinycars = { tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p), style, admire, garages: garageVisits, capsules, garageSet, GARAGES };
+window.tinycars = { tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p), style, admire, garages: garageVisits, capsules, garageSet, GARAGES, carSound, soundBus: { audio: sharedAudio, out: sfxOut } };

@@ -581,6 +581,10 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       if (e) { state.rail = { s: e.s, v: Math.max(state.speed, 5), lat: e.lateral * 0.5 }; toFollow(); return; }
     }
     if (track) track.tick(dt, false);
+    // (somewhere the chase camera can't go, like right in front of the printer: Follow till it's clear)
+    const holdFollow = !!state.world.followHere?.(car.position.x, car.position.z);
+    if (holdFollow && !state.followHeld) { state.followHeld = true; toFollow(); }
+    else if (!holdFollow && state.followHeld) { state.followHeld = false; camBack(); }
     // (from the room down onto the board, and back: the world the car is in hands it over)
     const next = state.world.handoff?.(car.position.x, car.position.z);
     if (next) state.world = next;
@@ -799,5 +803,5 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     camera.position.add(delta);
   }
 
-  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { if (!state.on || state.rail) return 0; const d = state.yaw - state.dir; return state.slip + Math.atan2(Math.sin(d), Math.cos(d)); }, get ice() { return state.on && !state.rail && state.ice; }, get hits() { return state.hits; }, get smashed() { return state.smashed; }, get drifting() { return !!state.drift && !state.rail; }, get driftT() { return state.drift ? state.driftT : 0; }, get combo() { return state.combo || 0; }, get bigHits() { return state.bigHits || 0; }, get brushes() { return state.brushes || 0; }, get kicks() { return state.kicks; }, get kick() { return state.kickT > 0 ? state.kickT : 0; }, get bounces() { return state.bounces; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get throttle() { return state.on && !state.rail ? state.thr : 0; }, get railSpeed() { return state.rail ? state.rail.v : 0; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { if (!state.on || state.rail) return 0; const d = state.yaw - state.dir; return state.slip + Math.atan2(Math.sin(d), Math.cos(d)); }, get ice() { return state.on && !state.rail && state.ice; }, get hits() { return state.hits; }, get smashed() { return state.smashed; }, get drifting() { return !!state.drift && !state.rail; }, get driftT() { return state.drift ? state.driftT : 0; }, get combo() { return state.combo || 0; }, get bigHits() { return state.bigHits || 0; }, get brushes() { return state.brushes || 0; }, get kicks() { return state.kicks; }, get kick() { return state.kickT > 0 ? state.kickT : 0; }, get bounces() { return state.bounces; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
 }

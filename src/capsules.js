@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { summit, cave, drift, canyon, dunes, roads, nearestSkyRoad, SKY_SECRET, SNOW_ROAD, JRUN, CAVE, DUNES } from './terrain.js';
 import { DESK } from './desk.js';
 import { itemName, ITEMS } from './carStyle.js';
+import { audio as sharedAudio, sfxOut } from './sound.js';
 
 // Ten glowing capsule-toy boxes hidden round the board, one in each area's secret corner. Drive
 // through one and it pops open: a special paint or a part for the car, to fit at a garage. An arrow
@@ -29,17 +30,17 @@ export function capsuleSpots() {
 }
 
 // a little fanfare (made up on the spot: no sound files)
-let audio = null;
 function fanfare() {
+  const audio = sharedAudio(), dest = sfxOut();
+  if (!audio || !dest) return;
   try {
-    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
     const t0 = audio.currentTime + 0.02;
     [523.25, 659.25, 783.99, 1046.5].forEach((f, k) => {
       const o = audio.createOscillator(), g = audio.createGain();
       o.type = 'triangle'; o.frequency.value = f;
       const t = t0 + k * 0.09, len = k === 3 ? 0.45 : 0.14;
       g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.13, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + len);
-      o.connect(g).connect(audio.destination); o.start(t); o.stop(t + len + 0.05);
+      o.connect(g).connect(dest); o.start(t); o.stop(t + len + 0.05);
     });
   } catch { /* (no sound: fine) */ }
 }

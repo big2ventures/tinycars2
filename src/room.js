@@ -3,6 +3,7 @@ import { mat, shadowy, rng } from './props.js';
 import { DESK, canvasTexture, MARKER } from './desk.js';
 import { heightAt } from './terrain.js';
 import { LANDING } from './toytrack.js';
+import { audio as sharedAudio, sfxOut } from './sound.js';
 
 // The kid's bedroom floor around the desk: an open area to explore after the toy track lands,
 // with no fixed road. Warm floorboards, a round woven rug with a sleeping cat on it, letter
@@ -1187,10 +1188,10 @@ export function buildRoom(track, { onHint = () => {}, board }) {
 
   const world = roomWorld(track, board);
   let honkAt = -1, honkPos = null, hinted = false, outside = true, last = null, speed = 0;
-  let audio = null;
   const beep = () => {
+    const audio = sharedAudio(), dest = sfxOut();
+    if (!audio || !dest) return;
     try {
-      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
       const t0 = audio.currentTime;
       [0, 0.17].forEach((dt, k) => {
         const o = audio.createOscillator(), gn = audio.createGain();
@@ -1199,7 +1200,7 @@ export function buildRoom(track, { onHint = () => {}, board }) {
         gn.gain.setValueAtTime(0.0001, t0 + dt);
         gn.gain.exponentialRampToValueAtTime(0.08, t0 + dt + 0.02);
         gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.14);
-        o.connect(gn).connect(audio.destination);
+        o.connect(gn).connect(dest);
         o.start(t0 + dt);
         o.stop(t0 + dt + 0.16);
       });
