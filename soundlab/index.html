@@ -204,6 +204,7 @@ const SECTIONS = [
       ['grit', 'Grit', 0, 0.3, 0.005, 'Rasp in each pulse', { only: ['cyl'] }],
       ['intake', 'Intake whoosh', 0, 1, 0.01, 'Air rushing in, grows with revs and gas', { only: ['cyl'] }],
       ['body', 'Block thump', 0, 1, 0.01, 'A low hum at the firing rate', { only: ['cyl'] }],
+      ['cross', 'Bank burble', 0, 1, 0.01, 'Uneven firing between the two banks: the lumpy V8 rumble (0 = smooth, even)', { only: ['cyl'] }],
       ['clip', 'Recording', 1, 3, 1, '', { main: 1, only: ['rec'], seg: [1, 2, 3], segNames: ['Family car', 'Race car', 'Little motor'] }],
       ['recLow', 'Pitch at idle', 0.3, 1.6, 0.01, 'Playback speed of the recording standing still', { main: 1, only: ['rec'] }],
       ['recHigh', 'Pitch at full revs', 0.8, 3.5, 0.01, 'Playback speed at the top of each gear', { main: 1, only: ['rec'] }],
@@ -238,12 +239,14 @@ const SECTIONS = [
     tests: [['upshift', 'Speed up through the gears'], ['downshift', 'Brake down through the gears'], ['coast', 'Roll to a stop']],
     sliders: [
       ['gears', 'Gears', 1, 8, 1, '', { main: 1, only: ['real', 'step'], seg: [4, 5, 6, 7] }],
-      ['upDrop', 'Upshift rev drop', 0, 0.3, 0.005, 'The little dip as it shifts up', { main: 1, only: ['real', 'step'] }],
+      ['upDrop', 'Upshift dip', 0, 0.3, 0.005, 'An extra little dip in pitch while the clutch is in', { main: 1, only: ['real', 'step'] }],
       ['downBlip', 'Downshift blip', 0, 0.6, 0.005, 'The quick rev-up as it shifts down', { main: 1, only: ['real'] }],
       ['downPops', 'Downshift pops', 0, 0.3, 0.005, 'A couple of soft pops on each downshift', { main: 1, only: ['real'] }],
       ['firstGear', 'Time in 1st gear (s)', 0.2, 1.2, 0.01, 'How long each low gear revs out at full gas before it shifts', { main: 1, only: ['real'] }],
       ['upKick', 'Upshift kick', 0, 0.8, 0.01, 'The shove of power right after each upshift', { main: 1, only: ['real'] }],
       ['upPop', 'Upshift bwap', 0, 0.3, 0.005, 'A soft exhaust pop on each upshift at full gas', { main: 1, only: ['real'] }],
+      ['revDrop', 'Rev drop per upshift', 0.1, 0.5, 0.01, 'How far the revs fall on the 1st to 2nd shift (0.35 = 35%); higher gears drop less', { main: 1, only: ['real'] }],
+      ['dropShrink', 'Closer higher gears', 0.6, 1, 0.01, 'Each next upshift drops the revs this much less (1 = all the same)', { only: ['real'] }],
       ['gearGrow', 'Each gear a bit longer', 1, 1.6, 0.01, '1 = every gear lasts the same time; higher = higher gears last longer', { only: ['real'] }],
       ['topRev', 'Top gear revs at top speed', 0.4, 1, 0.01, 'How far the revs keep climbing in the last gear (1 = right to the top)', { main: 1, only: ['real'] }],
       ['kickTime', 'Kick length (s)', 0.05, 0.6, 0.01, '', { only: ['real'] }],
@@ -311,9 +314,9 @@ const DEFAULTS = {
   engine: { voice: 'cyl', vol: 0.06, idlePitch: 58, revRange: 92, gearStep: 4, shape: 0.55, sub: 0.22, brightIdle: 2.4, brightGas: 2.2,
     chugRate: 3.2, chugDepth: 0.18, revLoud: 0.025, pullLoud: 0.02, revUp: 7, revDown: 4, offQuiet: 0.35, offDull: 0.5, burble: 0.04, burbleRate: 9,
     puttPitch: 150, puttRate: 11, puttRange: 17, rcMul: 4.5, sampleHz: 110, wobble: 1,
-    cylCount: 4, idleRpm: 850, redline: 6500, pipe: 1.2, muffle: 0.45, rough: 0.2, refl: 0.7, width: 0.18, spread: 0.6, grit: 0.06, intake: 0.12, body: 0.3,
+    cylCount: 4, idleRpm: 800, redline: 6500, pipe: 1.2, muffle: 0.45, rough: 0.2, refl: 0.65, width: 0.18, spread: 0.5, grit: 0.06, intake: 0.12, body: 0.3, cross: 0,
     clip: 1, recLow: 0.85, recHigh: 1.7, recBlend: 0.4, recMuffle: 0.5 },
-  shifts: { style: 'real', gears: 6, firstGear: 0.6, gearGrow: 1.12, topRev: 0.85, upKick: 0.35, kickTime: 0.25, upPop: 0.05, upDrop: 0.13, downBlip: 0.28, downPops: 0.05, shortLow: 1.25, downAt: 0.75, snap: 9, shiftTime: 0.26, shiftQuiet: 0.3, blipTime: 0.2, clickVol: 0, clickPitch: 320 },
+  shifts: { style: 'real', gears: 6, revDrop: 0.4, dropShrink: 0.84, firstGear: 0.6, gearGrow: 1.12, topRev: 0.85, upKick: 0.35, kickTime: 0.25, upPop: 0.05, upDrop: 0.13, downBlip: 0.28, downPops: 0.05, shortLow: 1.25, downAt: 0.75, snap: 9, shiftTime: 0.26, shiftQuiet: 0.3, blipTime: 0.2, clickVol: 0, clickPitch: 320 },
   drift: { recipe: 'scrub', scrubPitch: 620, scrubRate: 85, scrubRough: 0.6, scrubBody: 0.6, vol: 0.12, pitch: 1050, rise: 90, angleVol: 0.45, offroad: 0.45, skid: 0.55, interval: 1.19, second: 0.5, jitter: 130, jitterRate: 50,
     rough: 0.35, scrape: 0.55, bandQ: 0.8, chirps: 38, chirpLen: 28, chirpSpread: 0.06, chirpBend: -0.12, sampleRate: 1, skrrt: 0, skrrtLen: 0.18 },
   bumps: { landVol: 0.32, landPitch: 150, knockVol: 0.1, knockPitch: 260, crashVol: 0.34, crashPitch: 110, crunchVol: 0.12, boostVol: 0.14, boostLen: 0.42, boostTone: 0.03,
@@ -323,13 +326,13 @@ const DEFAULTS = {
 const V57 = { engine: { gearStep: 6, pullLoud: 0.03, offQuiet: 0, burble: 0 }, shifts: { style: 'step', gears: 4, shortLow: 1, downAt: 1, snap: 7, shiftTime: 0.16, upDrop: 0.08, shiftQuiet: 0.3 } };
 // car profiles for the Cylinders engine: change only the engine and gear shifts pages, keep everything else
 const PROFILES = [
-  ['Standard car', 'Everyday four-cylinder, 6 gears', { engine: { voice: 'cyl' }, shifts: {} }],
-  ['SUV', 'Big lazy six, long gears, soft and muffled', { engine: { voice: 'cyl', cylCount: 6, idleRpm: 650, redline: 5200, pipe: 2.4, muffle: 0.7, rough: 0.12, refl: 0.6, width: 0.24, spread: 0.4, grit: 0.03, intake: 0.2, body: 0.55, vol: 0.07, revUp: 5, revDown: 4, burble: 0.02 },
-    shifts: { gears: 6, firstGear: 0.75, gearGrow: 1.15, shiftTime: 0.36, snap: 6, upDrop: 0.1, upKick: 0.15, upPop: 0, downBlip: 0.15, downPops: 0, topRev: 0.7 } }],
-  ['Sports car', 'Loud four, short pipe, snappy shifts and pops', { engine: { voice: 'cyl', cylCount: 4, idleRpm: 1000, redline: 8500, pipe: 0.8, muffle: 0.2, rough: 0.3, refl: 0.75, width: 0.14, spread: 0.7, grit: 0.1, intake: 0.45, body: 0.3, vol: 0.08, revUp: 12, revDown: 9, burble: 0.08, burbleRate: 12 },
-    shifts: { gears: 6, firstGear: 0.5, gearGrow: 1.08, shiftTime: 0.12, snap: 16, upDrop: 0.16, upKick: 0.5, upPop: 0.12, downBlip: 0.4, downPops: 0.12, topRev: 0.9 } }],
-  ['Formula race car', 'Screaming 18,000 rpm V8, 7 gears, lightning shifts', { engine: { voice: 'cyl', cylCount: 8, idleRpm: 4000, redline: 18000, pipe: 0.45, muffle: 0.08, rough: 0.05, refl: 0.8, width: 0.11, spread: 0.15, grit: 0.05, intake: 0.35, body: 0.1, vol: 0.075, revUp: 16, revDown: 11, burble: 0.04, burbleRate: 20 },
-    shifts: { gears: 7, firstGear: 0.4, gearGrow: 1.06, shiftTime: 0.05, snap: 30, upDrop: 0.1, upKick: 0.3, upPop: 0.06, downBlip: 0.5, downPops: 0.08, blipTime: 0.12, topRev: 0.95 } }],
+  ['Standard car', 'Everyday 1.6 litre four-cylinder: 800 to 6,500 rpm, 6 gears', { engine: { voice: 'cyl' }, shifts: {} }],
+  ['SUV', 'Big 5.3 litre V8 with lumpy burble, muffled: 600 to 5,500 rpm, lazy 6-speed automatic', { engine: { voice: 'cyl', cylCount: 8, idleRpm: 600, redline: 5500, pipe: 2.2, muffle: 0.55, rough: 0.15, refl: 0.55, width: 0.22, spread: 0.3, cross: 0.5, grit: 0.03, intake: 0.15, body: 0.5, vol: 0.068, revUp: 5, revDown: 3.5, revLoud: 0.02, burble: 0.02, burbleRate: 7, offQuiet: 0.4, offDull: 0.6 },
+    shifts: { gears: 6, revDrop: 0.4, dropShrink: 0.85, firstGear: 0.64, gearGrow: 1.06, shiftTime: 0.3, snap: 8, upDrop: 0.05, upKick: 0.12, kickTime: 0.35, upPop: 0, downBlip: 0.12, downPops: 0, blipTime: 0.3, topRev: 0.62 } }],
+  ['Sports car', 'Open flat-six: 950 to 8,500 rpm, raspy wail, quick 6-speed with crackles', { engine: { voice: 'cyl', cylCount: 6, idleRpm: 950, redline: 8500, pipe: 0.8, muffle: 0.22, rough: 0.12, refl: 0.7, width: 0.15, spread: 0.45, cross: 0.12, grit: 0.08, intake: 0.35, body: 0.25, vol: 0.072, revUp: 14, revDown: 8, burble: 0.08, burbleRate: 12, offQuiet: 0.3 },
+    shifts: { gears: 6, revDrop: 0.34, dropShrink: 0.86, firstGear: 0.52, gearGrow: 1.12, shiftTime: 0.1, snap: 24, upDrop: 0.06, upKick: 0.5, kickTime: 0.2, upPop: 0.12, downBlip: 0.42, downPops: 0.12, blipTime: 0.16, topRev: 0.9 } }],
+  ['Formula race car', 'Screaming 2.4 litre V8: 4,200 to 18,000 rpm, clean whine, 7 gears, 50 ms shifts', { engine: { voice: 'cyl', cylCount: 8, idleRpm: 4200, redline: 18000, pipe: 0.5, muffle: 0.05, rough: 0.2, refl: 0.5, width: 0.11, spread: 0.04, cross: 0, grit: 0.04, intake: 0.3, body: 0.05, vol: 0.068, revUp: 24, revDown: 12, burble: 0.03, burbleRate: 20, offQuiet: 0.4 },
+    shifts: { gears: 7, revDrop: 0.3, dropShrink: 0.86, firstGear: 0.42, gearGrow: 1.1, shiftTime: 0.05, snap: 45, upDrop: 0.04, upKick: 0.3, kickTime: 0.15, upPop: 0.05, downBlip: 0.5, downPops: 0.08, blipTime: 0.1, topRev: 0.95 } }],
 ];
 function applyProfile(i) {
   const [name, , o] = PROFILES[i];
@@ -397,7 +400,11 @@ function build() {
   tone.connect(eng).connect(bus);
   const kart = c.createOscillator(); kart.setPeriodicWave(kartWave(Q.engine.shape));
   const kartG = G(1), sub = c.createOscillator(), subG = G(Q.engine.sub); sub.type = 'sine';
-  kart.connect(kartG).connect(tone); sub.connect(subG).connect(kartG);
+  // kart: a soft tone and a brighter copy (same pitch, locked in phase) that fades in with the gas, plus a slow,
+  // small random swell so the tone is never perfectly static (no pitch wobble)
+  const kart1G = G(1), kart2 = c.createOscillator(), kart2G = G(0); kart2.setPeriodicWave(kartWave(Math.min(0.92, Q.engine.shape + 0.17)));
+  kart.connect(kart1G).connect(kartG).connect(tone); kart2.connect(kart2G).connect(kartG); sub.connect(subG).connect(kartG);
+  const life = c.createBufferSource(), lifeAmt = G(0); life.buffer = gritBuffer(13); life.loop = true; life.connect(lifeAmt).connect(kartG.gain);
   const chug = c.createOscillator(), chugAmt = G(0); chug.frequency.value = Q.engine.chugRate; chug.connect(chugAmt).connect(kartG.gain);
   const putt = c.createBufferSource(); putt.buffer = puttBuffer(Q.engine.puttPitch); putt.loop = true;
   const puttG = G(0); putt.connect(puttG).connect(tone);
@@ -434,8 +441,8 @@ function build() {
   scrA.type = scrB.type = 'bandpass'; scrA.Q.value = 6; scrB.Q.value = 6; scrA.frequency.value = 620; scrB.frequency.value = 960;
   scrLo.type = 'lowpass'; scrLo.frequency.value = 200; scrLo.Q.value = 0.7;
   scrubNode.connect(scrA).connect(scrubG); scrubNode.connect(scrB).connect(scrBG).connect(scrubG); scrubNode.connect(scrLo).connect(scrBodyG).connect(scrubG); scrubG.connect(bus);
-  [kart, sub, chug, putt, rc, rc2, gritF, gritA, scr, sqA, sqB].forEach((o) => o.start(now));
-  A = { out, bus, dry, send, delay, fb, eng, tone, kart, kartG, sub, subG, chug, chugAmt, putt, puttG, rc, rc2, rcG, engSampG, engSamp: null, cylG, cylNode, recLoG, recHiG, recLo: null, recHi: null, recClip: 0,
+  [kart, kart2, life, sub, chug, putt, rc, rc2, gritF, gritA, scr, sqA, sqB].forEach((o) => o.start(now));
+  A = { out, bus, dry, send, delay, fb, eng, tone, kart, kart1G, kart2, kart2G, lifeAmt, kartG, sub, subG, chug, chugAmt, putt, puttG, rc, rc2, rcG, engSampG, engSamp: null, cylG, cylNode, recLoG, recHiG, recLo: null, recHi: null, recClip: 0,
     gritF, gritA, sqA, sqB, sqBG, fmA, fmB, scrF, scrG, band, rough, amAmt, sqG, chirpF, chirpG, drSampG, drSamp: null, scrubNode, scrA, scrB, scrBodyG, scrubG };
   attachSample('engine'); attachSample('drift'); attachRec(Q.engine.clip);
 }
@@ -462,38 +469,47 @@ const CREDITS = [
 // pipe (a waveguide with reflections that rings at its own resonances) and a muffler softens what comes out.
 function CylEngine(sr) {
   const M = 1 << 13, mk = () => new Float32Array(M);
-  const st = { sr, phase: 0, rpm: 800, load: 1, p: null, cyl: [], pipe: mk(), res: mk(), w: 0, lp: 0, lp2: 0, rlp: 0, dc: 0, dcx: 0, mf: 0, mf2: 0, seed: 12345, ang: 0, gn: 0, inl: 0 };
+  const st = { sr, phase: 0, rpm: 800, load: 1, p: null, cyl: [], pipe: mk(), res: mk(), w: 0, lp: 0, rlp: 0, dc: 0, dcx: 0, mf: 0, mf2: 0, seed: 12345, ang: 0, gn: 0, inl: 0, env: 1e-3, g: 1 };
   const rnd = () => { st.seed = (st.seed * 1664525 + 1013904223) >>> 0; return st.seed / 4294967296 * 2 - 1; };
+  // which bank each firing slot belongs to: cross-plane V8 (firing order 1-8-4-3-6-5-7-2) is uneven per bank,
+  // which is the classic V8 burble; other engines alternate banks evenly
+  const XPLANE = [0, 1, 1, 0, 1, 0, 0, 1];
   function setCyl(n) {
-    st.cyl = []; for (let i = 0; i < n; i++) st.cyl.push({ buf: mk(), amp: 1, jit: 0, last: -1, len: 0 });
+    st.cyl = []; for (let i = 0; i < n; i++) st.cyl.push({ buf: mk(), amp: 1, jit: 0, last: -1, bank: n === 8 ? XPLANE[i] : i % 2 });
   }
   st.set = (p) => { if (!st.cyl.length || st.cyl.length !== p.cyl) setCyl(p.cyl); st.p = p; };
   st.run = (out, rpmTo, loadTo) => {
-    const p = st.p, n = st.cyl.length, N = out.length, sr = st.sr;
+    const p = st.p, n = st.cyl.length, N = out.length, sr = st.sr, cross = p.cross || 0;
     const pipeL = Math.max(8, Math.min(M - 2, Math.round(p.pipe / 343 * sr)));
     const resL = Math.max(4, Math.min(M - 2, Math.round(p.pipe * 0.37 / 343 * sr)));
-    const mfA = Math.exp(-2 * Math.PI * (600 + 7000 * (1 - p.muffle) ** 2) / sr);
-    const r0 = st.rpm, l0 = st.load;
+    // muffler: a bit duller off the gas
+    const mfA = Math.exp(-2 * Math.PI * (600 + 7000 * (1 - p.muffle) ** 2) * (0.65 + 0.35 * loadTo) / sr);
+    const fire = Math.max(10, rpmTo / 120 * n), envA = 1 - Math.exp(-1 / (Math.min(0.15, Math.max(0.025, 3 / fire)) * sr)), gA = 1 - Math.exp(-1 / (Math.min(0.05, Math.max(0.012, 1.2 / fire)) * sr));
+    const r0 = st.rpm, l0 = st.load, shelf = sr / (2 * Math.PI * Math.max(60, fire * 2.5));
     for (let i = 0; i < N; i++) {
       const u = i / N, rpm = r0 + (rpmTo - r0) * u, load = l0 + (loadTo - l0) * u;
       st.phase += rpm / 60 / 2 / sr; if (st.phase >= 1) st.phase -= 1; // one 4-stroke cycle = 2 crank turns
+      // under load the pulses are stronger and sharper (brighter); off load softer, rounder and a touch more uneven
+      const wd = p.width * (1.05 - 0.2 * load), rg = p.rough * (1.3 - 0.6 * load);
+      // the pulse front (exhaust valve opening) stays quick even at low revs: that is the 'putt' you hear at idle
+      const xr = Math.max(0.03, Math.min(0.12, 0.002 / (wd * 120 / Math.max(300, rpm))));
       let inP = 0;
       for (let c = 0; c < n; c++) {
         const C = st.cyl[c];
         let th = st.phase - c / n + C.jit; th -= Math.floor(th);
-        if (th < C.last) { C.amp = 1 + p.rough * rnd() * 0.6; C.jit = p.rough * rnd() * 0.006; } // new firing
+        if (th < C.last) { C.amp = 1 + rg * rnd() * 0.6; C.jit = rg * rnd() * 0.006; } // new firing
         C.last = th;
         let s = 0;
         // blowdown pulse: sharp rise, slower decay; each cylinder a touch different
-        if (th < p.width) { const x = th / p.width; s = x < 0.12 ? Math.sin(x / 0.12 * Math.PI / 2) ** 2 : Math.exp(-(x - 0.12) * 4.5) * (1 - x); s *= 1 + p.spread * 0.18 * Math.sin(c * 2.4 + 0.7); st.gn += (rnd() - st.gn) * 0.08; s *= C.amp * (0.45 + 0.55 * load) * (1 + p.grit * st.gn * 2); }
-        // runner pipe for this cylinder: slightly different length each, which gives the uneven burble
-        const len = Math.max(2, Math.round((0.25 + 0.25 * p.spread * ((c * 0.618) % 1)) / 343 * sr));
+        if (th < wd) { const x = th / wd; s = x < xr ? Math.sin(x / xr * Math.PI / 2) ** 2 : Math.exp(-(x - xr) * 4.5) * (1 - x); s *= (1 + p.spread * 0.18 * Math.sin(c * 2.4 + 0.7)) * (1 + cross * 0.45 * (C.bank ? -1 : 1)); st.gn += (rnd() - st.gn) * 0.08; s *= C.amp * (0.35 + 0.65 * load) * (1 + p.grit * st.gn * 2); }
+        // runner pipe for this cylinder: slightly different length each (and per bank), which gives the uneven burble
+        const len = Math.max(2, Math.round((0.25 + 0.25 * p.spread * ((c * 0.618) % 1) + 0.45 * cross * C.bank) / 343 * sr));
         const wr = st.w & (M - 1);
         C.buf[wr] = s;
         inP += C.buf[(wr - len) & (M - 1)];
       }
       // intake whoosh: soft noise that grows with revs and gas
-      st.inl += (rnd() - st.inl) * 0.12; inP += p.intake * st.inl * 0.08 * (rpm / 7000) * (0.3 + 0.7 * load);
+      st.inl += (rnd() - st.inl) * 0.12; inP += p.intake * st.inl * 0.08 * Math.min(2.5, rpm / 7000) * (0.3 + 0.7 * load);
       // exhaust pipe waveguide: wave runs to the open end, part of it reflects back (inverted) through a lowpass
       const wr = st.w & (M - 1), outP = st.pipe[(wr - pipeL) & (M - 1)];
       st.lp += (outP - st.lp) * 0.45;
@@ -503,13 +519,19 @@ function CylEngine(sr) {
       st.rlp += (ro - st.rlp) * 0.5;
       st.res[wr] = outP * 0.5 - 0.6 * st.rlp;
       let y = outP + ro * 0.6;
-      // radiated sound ~ change of flow, with a DC blocker
-      const d = y - st.dcx; st.dcx = y; st.dc = d + 0.995 * st.dc; y = st.dc;
+      // radiated sound: pressure plus some change of flow above a few firing harmonics (keeps the low-rev 'putt' crisp), DC blocked
+      const d = y - st.dcx; st.dcx = y; st.dc = d + 0.995 * st.dc; y = st.dc + d * shelf;
       // muffler: two gentle lowpasses
       st.mf = y + (st.mf - y) * mfA; st.mf2 = st.mf + (st.mf2 - st.mf) * mfA;
+      // level: follow the loudness and pull it most of the way to a target set by the gas, so pipe resonances colour
+      // the tone (and still swell a little) without big boomy jumps; high revs no longer get quieter
+      st.env += (st.mf2 * st.mf2 - st.env) * envA;
+      const rn = Math.min(1.2, Math.max(0, (rpm - (p.idle || 800)) / Math.max(500, (p.red || 6500) - (p.idle || 800))));
+      const tgt = (0.68 + 0.32 * load) * (0.75 + 0.25 * rn);
+      st.g += (Math.min(400, tgt * 0.9 / Math.pow(Math.max(1e-7, st.env), 0.44)) - st.g) * gA;
       // a little engine-block thump at the firing rate
-      st.ang += rpm / 60 * n / 2 / sr * 2 * Math.PI;
-      out[i] = st.mf2 * 2.2 * Math.pow(1500 / Math.max(500, rpm), 0.3) + Math.sin(st.ang) * p.body * 0.25 * (0.4 + 0.6 * load);
+      st.ang += rpm / 60 * n / 2 / sr * 2 * Math.PI; if (st.ang > 6.2832) st.ang -= 6.2832;
+      out[i] = st.mf2 * st.g + Math.sin(st.ang) * p.body * 0.06 * tgt;
       st.w++;
     }
     st.rpm = rpmTo; st.load = loadTo;
@@ -565,7 +587,7 @@ function applyStatic() {
   if (!A) return;
   const now = ctx.currentTime, T = (p, v) => p.setTargetAtTime(v, now, 0.03), E = Q.engine, Dr = Q.drift, R = Q.room;
   const changed = (k, v) => { if (baked[k] === v) return false; baked[k] = v; return true; };
-  if (changed('shape', E.shape)) A.kart.setPeriodicWave(kartWave(E.shape));
+  if (changed('shape', E.shape)) { A.kart.setPeriodicWave(kartWave(E.shape)); A.kart2.setPeriodicWave(kartWave(Math.min(0.92, E.shape + 0.17))); }
   T(A.subG.gain, E.sub); T(A.chug.frequency, E.chugRate);
   if (changed('puttPitch', E.puttPitch) && A.putt.buffer) { const s = ctx.createBufferSource(); s.buffer = puttBuffer(E.puttPitch); s.loop = true; s.playbackRate.value = A.putt.playbackRate.value; s.connect(A.puttG); s.start(); try { A.putt.stop(); } catch {} A.putt = s; }
   T(A.sqBG.gain, 0.7 * Dr.second); T(A.fmA.gain, Dr.jitter); T(A.fmB.gain, Dr.jitter * 0.85); T(A.scrG.gain, Dr.scrape); T(A.band.Q, Dr.bandQ);
@@ -627,7 +649,7 @@ function chirp(f, gain) {
 const keys = { gas: 0, brake: 0, left: 0, right: 0, drift: 0 };
 const D = { speed: 0, heading: -Math.PI / 2, slip: 0, drifting: false, driftT: 0, combo: 0, lastDriftEnd: -9, skid: 0, air: 0, boost: 0,
   throttle: 0, x: 0, y: 0, surf: 'road', inside: 0, caveOn: false, revInPlace: false };
-const S = { level: 0, rpm: 0, gear: 0, dip: 0, snapT: 0, blip: 0, kick: 0, load: 0, f: 58, plank: 0, pv: 0, acc: 0, chirpAcc: 0, burbleAcc: 0, wob: 0 };
+const S = { level: 0, rpm: 0, gear: 0, dip: 0, shiftV: 0, snapT: 0, blip: 0, kick: 0, load: 0, f: 58, plank: 0, pv: 0, acc: 0, chirpAcc: 0, burbleAcc: 0, wob: 0 };
 const SURFS = [['road', 'Road'], ['wood', 'Wood planks'], ['gravel', 'Gravel'], ['sand', 'Sand'], ['ice', 'Snow & ice'], ['grass', 'Grass']];
 const TICKS = { gravel: 1, sand: 0.5 };
 // shift points: n gears spread over the test car's top speed, low gears shorter when "short low gears" is up
@@ -647,7 +669,7 @@ function gearTable(sh = Q.shifts) {
     }
     g.push(...gearCache.pts);
   } else for (let i = 1; i < n; i++) g.push(top * Math.pow(i / n, sh.shortLow));
-  if (sh.style === 'real' && n > 1) { const a = g[g.length - 1]; g.push(a + (LAB.maxSpeed - a) / ((sh.topRev - 0.28) / 0.72)); } // top gear keeps revving up to topRev at top speed
+  if (sh.style === 'real' && n > 1) { const a = g[g.length - 1], lo = gearLow(n - 1, sh); g.push(a + (LAB.maxSpeed - a) / clamp((sh.topRev - lo) / (1 - lo), 0.1, 1)); } // top gear keeps revving up to topRev at top speed
   else g.push(n === 1 ? top : top * 1.3); // (top gear runs past top speed, so it never screams)
   return g;
 }
@@ -734,12 +756,28 @@ function gearIndex(av, g, fresh) {
   while (g > 0 && av < G[g] * down) g--;
   return g;
 }
+// revs (0..1 between idle and the top) at which a pitch/rpm ratio of the top revs sits, for the voice that's on
+function revAt(ratio, g, E = Q.engine) {
+  if (E.voice === 'cyl') return (E.redline * ratio - E.idleRpm) / Math.max(1, E.redline - E.idleRpm);
+  const base = E.idlePitch + g * E.gearStep; return ((base + E.revRange) * ratio - base) / Math.max(1, E.revRange);
+}
+// real gearbox: where the revs land in gear g after the upshift into it. Like real gear ratios, the first upshift
+// drops the revs the most (revDrop) and each higher gear is closer (dropShrink), so later shifts are smaller steps.
+function gearLow(g, sh = Q.shifts) {
+  if (g <= 0) return 0.28; // pulling away: clutch slipping
+  return clamp(revAt(1.04 * (1 - sh.revDrop * Math.pow(sh.dropShrink, g - 1)), g), 0.12, 0.9);
+}
 function rpmFor(av, g) {
-  const G = gearTable();
-  if (Q.shifts.style === 'smooth') return av < 0.4 ? 0 : 0.18 + 0.82 * clamp(av / LAB.maxSpeed);
+  const G = gearTable(), sh = Q.shifts;
+  if (sh.style === 'smooth') return av < 0.4 ? 0 : 0.18 + 0.82 * clamp(av / LAB.maxSpeed);
   if (g === 0 && av < 0.4) return 0;
-  const frac = clamp((av - G[g]) / (G[g + 1] - G[g]), -0.35, 1);
-  return Math.max(0.12, 0.28 + 0.72 * frac);
+  const frac = (av - G[g]) / (G[g + 1] - G[g]);
+  if (sh.style !== 'real') return Math.max(0.12, 0.28 + 0.72 * clamp(frac, -0.35, 1));
+  const lo = gearLow(g, sh);
+  if (frac >= 0) return lo + (1 - lo) * Math.min(1, frac);
+  // slower than this gear's range (rolling off the gas before the downshift): revs fall with the speed, like a real car
+  const r0 = g === 0 ? 0.28 : 1.04 * (1 - sh.revDrop * Math.pow(sh.dropShrink, g - 1));
+  return Math.max(0.1, revAt(r0 * av / Math.max(0.1, G[g]), g));
 }
 
 function sound(dt, t) {
@@ -751,7 +789,7 @@ function sound(dt, t) {
   const now = ctx.currentTime, T = (p, val, k = 0.06) => p.setTargetAtTime(val, now, k);
   // gears and shifts
   const g = gearIndex(av, S.gear);
-  if (g > S.gear) { S.snapT = sh.shiftTime; if (thr > 0.4 && v > 0) { S.dip = sh.shiftTime; if (sh.style === 'real') { S.kick = 1; if (sh.upPop > 0) ONE.pop(sh.upPop * S.level, sh.shiftTime * 0.4); } } ONE.click(); }
+  if (g > S.gear) { S.snapT = sh.shiftTime; if (thr > 0.4 && v > 0) { S.dip = sh.shiftTime; S.shiftV = av; if (sh.style === 'real') { S.kick = 1; if (sh.upPop > 0) ONE.pop(sh.upPop * S.level, sh.shiftTime * 0.4); } } ONE.click(); }
   else if (g < S.gear) {
     S.snapT = sh.style === 'real' ? sh.blipTime : sh.shiftTime;
     if (sh.style === 'real' && av > 2) { S.blip = 1; for (let i = 0; i < 2 + Math.round(Math.random()); i++) ONE.pop(sh.downPops * S.level, 0.04 + i * (0.05 + Math.random() * 0.05)); }
@@ -759,7 +797,8 @@ function sound(dt, t) {
   S.gear = g; if (S.dip <= 0 && S.kick > 0) S.kick = Math.max(0, S.kick - dt / Math.max(0.05, sh.kickTime)); S.dip = Math.max(0, S.dip - dt); S.snapT = Math.max(0, S.snapT - dt);
   S.blip = Math.max(0, S.blip - dt / Math.max(0.05, sh.blipTime));
   const rev = v < -0.3;
-  let rpm = rev ? clamp(av / 4.5) * 0.7 : rpmFor(av, g);
+  // during an upshift the clutch is open: the revs fall to where the new gear picks up, instead of chasing the speed
+  let rpm = rev ? clamp(av / 4.5) * 0.7 : rpmFor(S.dip > 0 && sh.style === 'real' ? Math.min(av, S.shiftV) : av, g);
   if (D.revInPlace || D.air > 0) rpm = Math.max(rpm, thr * 0.95);
   rpm += sh.style === 'real' ? sh.downBlip * Math.sin(Math.PI * Math.min(1, S.blip * 1.4)) * (S.blip > 0 ? 1 : 0) : 0;
   const rate = S.snapT > 0 ? sh.snap : rpm > S.rpm ? E.revUp : E.revDown;
@@ -771,14 +810,15 @@ function sound(dt, t) {
   const f = (rev ? E.idlePitch + 6 : E.idlePitch + g * E.gearStep) + S.rpm * (rev ? E.revRange * 0.43 : E.revRange);
   S.f = f * dip;
   const vo = E.voice;
-  T(A.kart.frequency, S.f, 0.04); T(A.sub.frequency, S.f / 2, 0.04);
+  T(A.kart.frequency, S.f, 0.04); T(A.kart2.frequency, S.f, 0.04); T(A.sub.frequency, S.f / 2, 0.04);
+  T(A.kart1G.gain, 0.7 - 0.25 * S.load, 0.06); T(A.kart2G.gain, 0.75 * S.load, 0.06); T(A.lifeAmt.gain, vo === 'kart' ? 0.06 : 0, 0.2);
   T(A.rc.frequency, S.f * E.rcMul, 0.04); T(A.rc2.frequency, S.f * E.rcMul * 2, 0.04);
   T(A.putt.playbackRate, (E.puttRate + S.rpm * E.puttRange + thr * 2) / 12, 0.06);
   if (A.engSamp) T(A.engSamp.playbackRate, S.f / E.sampleHz, 0.05);
   if (A.recClip !== E.clip) attachRec(E.clip);
   cylOn = vo === 'cyl'; T(A.cylG.gain, cylOn ? 1.5 : 0, 0.05);
   if (cylOn) {
-    cylP = { cyl: E.cylCount, pipe: E.pipe, muffle: E.muffle, refl: E.refl, width: E.width, rough: E.rough, grit: E.grit, spread: E.spread, intake: E.intake, body: E.body };
+    cylP = { cyl: E.cylCount, pipe: E.pipe, muffle: E.muffle, refl: E.refl, width: E.width, rough: E.rough, grit: E.grit, spread: E.spread, intake: E.intake, body: E.body, cross: E.cross, idle: E.idleRpm, red: E.redline };
     cylRpm = (E.idleRpm + clamp(S.rpm, 0, 1.15) * (E.redline - E.idleRpm)) * dip * (rev ? 0.95 : 1); cylLoad = S.load;
   }
   { // real recording: playback speed follows the revs, idle layer hands over to the revving layer
