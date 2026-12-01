@@ -193,8 +193,8 @@ const SECTIONS = [
     sliders: [
       ['vol', 'Loudness', 0, 0.2, 0.002, '', { main: 1 }],
       ['cylCount', 'Cylinders', 2, 8, 1, '', { main: 1, only: ['cyl'], seg: [2, 3, 4, 6, 8], segNames: ['Twin', 'Three', 'Four', 'Six', 'V8'] }],
-      ['idleRpm', 'Idle revs (rpm)', 400, 1500, 10, 'How fast it ticks over standing still', { main: 1, only: ['cyl'] }],
-      ['redline', 'Top revs (rpm)', 3000, 10000, 50, 'How high it revs at the top of each gear', { main: 1, only: ['cyl'] }],
+      ['idleRpm', 'Idle revs (rpm)', 400, 5000, 10, 'How fast it ticks over standing still', { main: 1, only: ['cyl'] }],
+      ['redline', 'Top revs (rpm)', 3000, 19000, 50, 'How high it revs at the top of each gear', { main: 1, only: ['cyl'] }],
       ['pipe', 'Exhaust length (m)', 0.3, 3, 0.01, 'Short = raspy and tinny, long = deep and boomy', { main: 1, only: ['cyl'] }],
       ['muffle', 'Muffler', 0, 1, 0.01, 'Low = loud open pipe, high = soft and polite', { main: 1, only: ['cyl'] }],
       ['rough', 'Lumpy', 0, 1, 0.01, 'How uneven each firing is: smooth vs lumpy idle and burble', { main: 1, only: ['cyl'] }],
@@ -256,11 +256,15 @@ const SECTIONS = [
       ['clickVol', 'Gear click', 0, 0.3, 0.005, 'A tiny click on each upshift (0 = off)', { only: ['real', 'step'] }],
       ['clickPitch', 'Gear click pitch', 100, 900, 5, '', { only: ['real', 'step'] }],
     ] },
-  { id: 'drift', name: 'Drift', note: 'The tyres sliding. "Rubber squeak" is many tiny chirps, like sneakers on a gym floor. "My recording" plays a sound file you drop in.',
-    choice: { k: 'recipe', label: 'Recipe', opts: [['screech', 'Screech (world v57)'], ['squeak', 'Rubber squeak'], ['sample', 'My recording'], ['off', 'Off']] },
+  { id: 'drift', name: 'Drift', note: 'The tyres sliding. "Tyre scrub" is low gritty rubber grinding on the road. "Rubber squeak" is many tiny chirps, like sneakers on a gym floor. "My recording" plays a sound file you drop in.',
+    choice: { k: 'recipe', label: 'Recipe', opts: [['scrub', 'Tyre scrub'], ['screech', 'Screech (world v57)'], ['squeak', 'Rubber squeak'], ['sample', 'My recording'], ['off', 'Off']] },
     tests: [['drift1', 'Short drift'], ['drift3', 'Long drift'], ['combo', 'Drift combo'], ['skid', 'Hard brake']],
     sliders: [
       ['vol', 'Loudness', 0, 0.4, 0.002, '', { main: 1 }],
+      ['scrubPitch', 'Pitch', 250, 1400, 5, 'Low = deep rubber grind, high = closer to a squeal', { main: 1, only: ['scrub'] }],
+      ['scrubRate', 'Grind speed', 30, 220, 1, 'How many times a second the rubber grabs and slips', { main: 1, only: ['scrub'] }],
+      ['scrubRough', 'Grit', 0, 1, 0.01, 'Smooth buzz vs uneven gritty grind', { main: 1, only: ['scrub'] }],
+      ['scrubBody', 'Low rumble', 0, 1, 0.01, 'The low part you feel through the car', { main: 1, only: ['scrub'] }],
       ['pitch', 'Pitch', 300, 2500, 5, '', { main: 1, only: ['screech', 'squeak'] }],
       ['jitter', 'Roughness', 0, 400, 1, '', { main: 1, only: ['screech'] }],
       ['scrape', 'Scrape', 0, 1, 0.01, 'A thin breath of noise on top', { main: 1, only: ['screech'] }],
@@ -268,7 +272,7 @@ const SECTIONS = [
       ['chirpLen', 'Chirp length (ms)', 5, 120, 1, '', { main: 1, only: ['squeak'] }],
       ['sampleRate', 'Recording speed', 0.4, 2, 0.01, '', { main: 1, only: ['sample'] }],
       ['skrrt', 'Skrrt at the start', 0, 0.4, 0.005, 'A short chirp as each drift begins (0 = off)', { main: 1 }],
-      ['rise', 'Rises during long drifts (Hz)', 0, 300, 5, '', { only: ['screech', 'squeak'] }],
+      ['rise', 'Rises during long drifts (Hz)', 0, 300, 5, '', { only: ['scrub', 'screech', 'squeak'] }],
       ['angleVol', 'Grows during a drift', 0, 1, 0.01],
       ['offroad', 'Loudness off the road', 0, 1, 0.01, 'On sand, grass and snow'],
       ['skid', 'Hard-brake screech', 0, 1, 0.01],
@@ -310,13 +314,28 @@ const DEFAULTS = {
     cylCount: 4, idleRpm: 850, redline: 6500, pipe: 1.2, muffle: 0.45, rough: 0.2, refl: 0.7, width: 0.18, spread: 0.6, grit: 0.06, intake: 0.12, body: 0.3,
     clip: 1, recLow: 0.85, recHigh: 1.7, recBlend: 0.4, recMuffle: 0.5 },
   shifts: { style: 'real', gears: 6, firstGear: 0.6, gearGrow: 1.12, topRev: 0.85, upKick: 0.35, kickTime: 0.25, upPop: 0.05, upDrop: 0.13, downBlip: 0.28, downPops: 0.05, shortLow: 1.25, downAt: 0.75, snap: 9, shiftTime: 0.26, shiftQuiet: 0.3, blipTime: 0.2, clickVol: 0, clickPitch: 320 },
-  drift: { recipe: 'screech', vol: 0.12, pitch: 1050, rise: 90, angleVol: 0.45, offroad: 0.45, skid: 0.55, interval: 1.19, second: 0.5, jitter: 130, jitterRate: 50,
+  drift: { recipe: 'scrub', scrubPitch: 620, scrubRate: 85, scrubRough: 0.6, scrubBody: 0.6, vol: 0.12, pitch: 1050, rise: 90, angleVol: 0.45, offroad: 0.45, skid: 0.55, interval: 1.19, second: 0.5, jitter: 130, jitterRate: 50,
     rough: 0.35, scrape: 0.55, bandQ: 0.8, chirps: 38, chirpLen: 28, chirpSpread: 0.06, chirpBend: -0.12, sampleRate: 1, skrrt: 0, skrrtLen: 0.18 },
   bumps: { landVol: 0.32, landPitch: 150, knockVol: 0.1, knockPitch: 260, crashVol: 0.34, crashPitch: 110, crunchVol: 0.12, boostVol: 0.14, boostLen: 0.42, boostTone: 0.03,
     plankVol: 0.07, plankGap: 0.32, tickVol: 0.025, tickRate: 1.1 },
   room: { master: 0.9, echoTime: 0.11, echoFb: 0.38, echoMix: 0.5, muffle: 2400 },
 };
 const V57 = { engine: { gearStep: 6, pullLoud: 0.03, offQuiet: 0, burble: 0 }, shifts: { style: 'step', gears: 4, shortLow: 1, downAt: 1, snap: 7, shiftTime: 0.16, upDrop: 0.08, shiftQuiet: 0.3 } };
+// car profiles for the Cylinders engine: change only the engine and gear shifts pages, keep everything else
+const PROFILES = [
+  ['Current car', 'Cute four-cylinder, 6 gears', { engine: { voice: 'cyl' }, shifts: {} }],
+  ['SUV', 'Big lazy six, long gears, soft and muffled', { engine: { voice: 'cyl', cylCount: 6, idleRpm: 650, redline: 5200, pipe: 2.4, muffle: 0.7, rough: 0.12, refl: 0.6, width: 0.24, spread: 0.4, grit: 0.03, intake: 0.2, body: 0.55, vol: 0.07, revUp: 5, revDown: 4, burble: 0.02 },
+    shifts: { gears: 6, firstGear: 0.75, gearGrow: 1.15, shiftTime: 0.36, snap: 6, upDrop: 0.1, upKick: 0.15, upPop: 0, downBlip: 0.15, downPops: 0, topRev: 0.7 } }],
+  ['Race car', 'Loud turbo four, short pipe, snappy shifts and pops', { engine: { voice: 'cyl', cylCount: 4, idleRpm: 1000, redline: 8500, pipe: 0.8, muffle: 0.2, rough: 0.3, refl: 0.75, width: 0.14, spread: 0.7, grit: 0.1, intake: 0.45, body: 0.3, vol: 0.08, revUp: 12, revDown: 9, burble: 0.08, burbleRate: 12 },
+    shifts: { gears: 6, firstGear: 0.5, gearGrow: 1.08, shiftTime: 0.12, snap: 16, upDrop: 0.16, upKick: 0.5, upPop: 0.12, downBlip: 0.4, downPops: 0.12, topRev: 0.9 } }],
+  ['Formula 1 V8', 'Screaming 18,000 rpm V8, 7 gears, lightning shifts', { engine: { voice: 'cyl', cylCount: 8, idleRpm: 4000, redline: 18000, pipe: 0.45, muffle: 0.08, rough: 0.05, refl: 0.8, width: 0.11, spread: 0.15, grit: 0.05, intake: 0.35, body: 0.1, vol: 0.075, revUp: 16, revDown: 11, burble: 0.04, burbleRate: 20 },
+    shifts: { gears: 7, firstGear: 0.4, gearGrow: 1.06, shiftTime: 0.05, snap: 30, upDrop: 0.1, upKick: 0.3, upPop: 0.06, downBlip: 0.5, downPops: 0.08, blipTime: 0.12, topRev: 0.95 } }],
+];
+function applyProfile(i) {
+  const [name, , o] = PROFILES[i];
+  P.engine = Object.assign(clone(DEFAULTS.engine), o.engine); P.shifts = Object.assign(clone(DEFAULTS.shifts), o.shifts);
+  P.profile = name; saveDraft(); setAB('A'); renderTabs(); renderPanel(); toast('Car: ' + name);
+}
 const PRESETS = [
   ['Real car, 6 gears', {}],
   ['Real car, 5 gears', { shifts: { gears: 5 } }],
@@ -336,7 +355,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 function merged(...overs) { const s = clone(DEFAULTS); for (const over of overs) for (const k in over || {}) if (s[k]) Object.assign(s[k], over[k]); return s; }
 const DRAFT_KEY = 'tinycars.soundlab.v2';
 let P = merged();
-try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { if (d.shifts && d.shifts.style === 'real' && d.shifts.topRev == null) Object.assign(d.shifts, { gears: 6, upDrop: DEFAULTS.shifts.upDrop, firstGear: DEFAULTS.shifts.firstGear, gearGrow: DEFAULTS.shifts.gearGrow, snap: DEFAULTS.shifts.snap, shiftTime: DEFAULTS.shifts.shiftTime }); P = merged(d); } } catch { /* fresh start */ }
+try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { if (d.shifts && d.shifts.style === 'real' && d.shifts.topRev == null) Object.assign(d.shifts, { gears: 6, upDrop: DEFAULTS.shifts.upDrop, firstGear: DEFAULTS.shifts.firstGear, gearGrow: DEFAULTS.shifts.gearGrow, snap: DEFAULTS.shifts.snap, shiftTime: DEFAULTS.shifts.shiftTime }); if (d.drift && d.drift.scrubPitch == null) d.drift.recipe = 'scrub'; P = merged(d); } } catch { /* fresh start */ }
 const saveDraft = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(P)); } catch { /* fine */ } };
 // Q is what you hear: your settings (A), or with B on, the page you're on swapped for the locked (or world) version
 let Q = P, ab = 'A', refMix = null;
@@ -412,9 +431,16 @@ function build() {
   const chirpF = c.createBiquadFilter(); chirpF.type = 'bandpass'; chirpF.Q.value = 0.9; chirpF.frequency.value = 1400;
   const chirpG = G(0); chirpF.connect(chirpG).connect(bus);
   const drSampG = G(0); drSampG.connect(bus);
+  scrubDsp = ScrubDsp(c.sampleRate);
+  const scrubNode = c.createScriptProcessor(1024, 1, 1);
+  scrubNode.onaudioprocess = (ev) => { const o = ev.outputBuffer.getChannelData(0); if (!scrubOn) { o.fill(0); return; } scrubDsp.run(o, scrubRate, scrubRough, true); };
+  const scrA = c.createBiquadFilter(), scrB = c.createBiquadFilter(), scrLo = c.createBiquadFilter(), scrBodyG = G(0.6), scrubG = G(0), scrBG = G(0.5);
+  scrA.type = scrB.type = 'bandpass'; scrA.Q.value = 6; scrB.Q.value = 6; scrA.frequency.value = 620; scrB.frequency.value = 960;
+  scrLo.type = 'lowpass'; scrLo.frequency.value = 200; scrLo.Q.value = 0.7;
+  scrubNode.connect(scrA).connect(scrubG); scrubNode.connect(scrB).connect(scrBG).connect(scrubG); scrubNode.connect(scrLo).connect(scrBodyG).connect(scrubG); scrubG.connect(bus);
   [kart, sub, chug, putt, rc, rc2, gritF, gritA, scr, sqA, sqB].forEach((o) => o.start(now));
   A = { out, bus, dry, send, delay, fb, eng, tone, kart, kartG, sub, subG, chug, chugAmt, putt, puttG, rc, rc2, rcG, engSampG, engSamp: null, cylG, cylNode, recLoG, recHiG, recLo: null, recHi: null, recClip: 0,
-    gritF, gritA, sqA, sqB, sqBG, fmA, fmB, scrF, scrG, band, rough, amAmt, sqG, chirpF, chirpG, drSampG, drSamp: null };
+    gritF, gritA, sqA, sqB, sqBG, fmA, fmB, scrF, scrG, band, rough, amAmt, sqG, chirpF, chirpG, drSampG, drSamp: null, scrubNode, scrA, scrB, scrBodyG, scrubG };
   attachSample('engine'); attachSample('drift'); attachRec(Q.engine.clip);
 }
 function attachSample(which) {
@@ -494,6 +520,28 @@ function CylEngine(sr) {
   return st;
 }
 // idea from Antonio-R1's engine-sound-generator (MIT, github.com/Antonio-R1/engine-sound-generator); written fresh for the lab
+// Tyre scrub: rubber sticks and slips against the road many times a second. Each slip is a little snap of
+// rubber; their irregular rhythm is the grit. Snaps ring through two body resonators (in Web Audio after this).
+function ScrubDsp(sr) {
+  const st = { sr, t: 0, next: 0, env: 0, amp: 0, seed: 777, lp: 0 };
+  const rnd = () => { st.seed = (st.seed * 1664525 + 1013904223) >>> 0; return st.seed / 4294967296; };
+  st.run = (out, rate, rough, on) => {
+    const sr = st.sr, dec = Math.exp(-1 / (sr * 0.0025));
+    for (let i = 0; i < out.length; i++) {
+      if (on && --st.next <= 0) {
+        // next slip: average period 1/rate, randomised by rough
+        st.next = Math.max(8, sr / rate * (1 + rough * (rnd() * 0.16 - 0.08)));
+        st.env = 0.4 + 0.6 * (1 - rough * rnd()); st.amp = 1;
+      }
+      // a short soft snap: half-cosine onset then decay, with a touch of grain
+      st.lp += ((rnd() * 2 - 1) - st.lp) * 0.35;
+      out[i] = st.env * st.amp * (1 + 0.6 * st.lp * rough);
+      st.env *= dec;
+    }
+  };
+  return st;
+}
+let scrubDsp = null, scrubOn = false, scrubRate = 85, scrubRough = 0.6;
 let cylDsp = null, cylOn = false, cylRpm = 850, cylLoad = 0, cylP = null;
 const recBufs = {};
 function recBuf(name) {
@@ -772,6 +820,12 @@ function sound(dt, t) {
   T(A.sqA.frequency, pf, 0.05); T(A.sqB.frequency, pf * dr.interval, 0.05);
   T(A.band.frequency, pf * 1.4, 0.05); T(A.scrF.frequency, pf * 2.4, 0.05); T(A.chirpF.frequency, pf * 1.2, 0.05);
   T(A.sqG.gain, dr.recipe === 'screech' ? dg : 0, squeal > 0.05 ? 0.03 : 0.07);
+  { // tyre scrub
+    const sp = dr.scrubPitch + tier * dr.rise * 0.5 + slide * 60 + clamp(av / 10) * 40;
+    scrubOn = dr.recipe === 'scrub' && dg > 0.0005; scrubRate = dr.scrubRate * (0.8 + 0.4 * slide + clamp(av / 10) * 0.3); scrubRough = dr.scrubRough;
+    T(A.scrA.frequency, sp, 0.05); T(A.scrB.frequency, sp * 1.55, 0.05); T(A.scrBodyG.gain, dr.scrubBody, 0.1);
+    T(A.scrubG.gain, dr.recipe === 'scrub' ? dg * 3.2 : 0, squeal > 0.05 ? 0.03 : 0.07);
+  }
   T(A.chirpG.gain, dr.recipe === 'squeak' ? dg * 4 : 0, 0.04);
   T(A.drSampG.gain, dr.recipe === 'sample' && A.drSamp ? dg * 5 : 0, squeal > 0.05 ? 0.03 : 0.07);
   if (A.drSamp) T(A.drSamp.playbackRate, dr.sampleRate * (1 + slide * 0.08 + tier * 0.04), 0.05);
@@ -891,6 +945,13 @@ function renderPanel() {
       b.onclick = () => { P[s.id][s.choice.k] = v; saveDraft(); setAB('A'); renderTabs(); renderPanel(); };
       row.append(b);
     }
+    el.append(row);
+  }
+  if (s.id === 'engine' || s.id === 'shifts') {
+    const row = document.createElement('div'); row.className = 'row'; row.style.marginBottom = '10px';
+    row.innerHTML = '<b>Car:</b>';
+    PROFILES.forEach(([name, what], i) => { const b = document.createElement('button'); b.className = 'tbtn' + (P.profile === name ? ' sel' : ''); b.textContent = name; b.title = what; b.onclick = () => applyProfile(i); row.append(b); });
+    const h = document.createElement('span'); h.className = 'sec-note'; h.style.margin = '0'; h.textContent = 'Sets the Cylinders engine and gear shifts for that car. Lock in both pages to keep it.'; row.append(h);
     el.append(row);
   }
   // test bar: manoeuvres for this sound, repeat, and A/B
