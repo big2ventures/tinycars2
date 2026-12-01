@@ -2,8 +2,8 @@ import { toTunnel, LEN2 } from './mountain.js';
 import { deckAt } from './terrain.js';
 
 // The car's sounds, all made up on the spot with Web Audio (no sound files): a little toy engine
-// that purrs at idle and revs up through its gears (three voices to pick from), tyres that squeal
-// softly in a drift and clack or tick over planks and gravel, thuds and bonks for landings and
+// that purrs at idle and revs up through its gears (three voices to pick from), tyres that screech
+// in a drift and clack or tick over planks and gravel, thuds and bonks for landings and
 // knocks, and a muffled echo in the cave and the tunnel. One volume for everything (the capsule
 // fanfare and the honk too), remembered in the browser. Browsers only allow sound after a key press
 // or a tap, so it all starts then.
@@ -69,7 +69,7 @@ export function nextVoice() {
 export function createCarSound({ car, drive }) {
   let A = null; // (the engine and tyre voices, built once the audio has started)
   const last = { landings: drive.landings, hits: drive.hits, big: drive.bigHits, brush: drive.brushes, kicks: drive.kicks, smashed: drive.smashed };
-  const S = { level: 0, rpm: 0, gear: 0, dip: 0, f: 90, plank: 0, wob: 0, t: 0, pv: 0, cool: 0, acc: 0, sqr: 0.8 };
+  const S = { level: 0, rpm: 0, gear: 0, dip: 0, f: 90, plank: 0, wob: 0, t: 0, pv: 0, cool: 0, acc: 0 };
 
   function build() {
     const c = ctx, now = c.currentTime;
@@ -105,15 +105,31 @@ export function createCarSound({ car, drive }) {
     const putt = c.createBufferSource(); putt.buffer = pop; putt.loop = true;
     const puttG = P(0);
     putt.connect(puttG).connect(tone);
-    // the tyres: no hiss at all now. Planks clack and gravel ticks (one-offs, below); the squeal
-    // for drifts and hard stops is a soft rubbery tone, not a band of noise
-    const sqA = c.createOscillator(), sqB = c.createOscillator(), sqAG = P(0.8), sqBG = P(0.12);
-    sqA.type = 'triangle'; sqB.type = 'sine'; sqA.frequency.value = 1000; sqB.frequency.value = 2000;
-    const sqF = c.createBiquadFilter(); sqF.type = 'lowpass'; sqF.frequency.value = 2400; sqF.Q.value = 0.5;
+    // the tyres: no rolling hiss. Planks clack and gravel ticks (one-offs, below). The drift
+    // screech: two bright tones that clash a little (rubber screeches on two notes at once, never a
+    // chord), made rough by
+    // a jittery wobble in pitch and loudness (the stick-and-slip of a tyre skating over the road),
+    // with a thin breath of scrape on top, all through a band that sits where tyre squeal does
+    const GR = 2, grit = c.createBuffer(1, c.sampleRate * GR, c.sampleRate), gd = grit.getChannelData(0);
+    { const step = Math.round(c.sampleRate / 50); let a0 = 0, a1 = Math.random() * 2 - 1;
+      for (let i = 0; i < gd.length; i++) { if (i % step === 0) { a0 = a1; a1 = Math.random() * 2 - 1; } const u = (i % step) / step; gd[i] = a0 + (a1 - a0) * (0.5 - 0.5 * Math.cos(Math.PI * u)); } }
+    const gritF = c.createBufferSource(), gritA = c.createBufferSource();
+    gritF.buffer = grit; gritA.buffer = grit; gritF.loop = gritA.loop = true; gritA.playbackRate.value = 1.37;
+    const sqA = c.createOscillator(), sqB = c.createOscillator(), sqAG = P(0.7), sqBG = P(0.35);
+    sqA.type = 'sawtooth'; sqB.type = 'sawtooth'; sqA.frequency.value = 1100; sqB.frequency.value = 1310;
+    const fmAmt = P(130), fmAmtB = P(110); gritF.connect(fmAmt).connect(sqA.detune); gritA.connect(fmAmtB).connect(sqB.detune);
+    const scr = c.createBufferSource(); scr.buffer = noise(); scr.loop = true;
+    const scrF = c.createBiquadFilter(); scrF.type = 'bandpass'; scrF.frequency.value = 2600; scrF.Q.value = 3;
+    const scrG = P(0.55);
+    const band = c.createBiquadFilter(); band.type = 'bandpass'; band.frequency.value = 1600; band.Q.value = 0.8;
+    const sqF = c.createBiquadFilter(); sqF.type = 'lowpass'; sqF.frequency.value = 4800; sqF.Q.value = 0.5;
+    const rough = P(0.65), amAmt = P(0.35); gritA.connect(amAmt).connect(rough.gain);
     const sqG = P(0);
-    sqA.connect(sqAG).connect(sqF); sqB.connect(sqBG).connect(sqF); sqF.connect(sqG).connect(bus);
+    sqA.connect(sqAG).connect(band); sqB.connect(sqBG).connect(band); scr.connect(scrF).connect(scrG).connect(sqF);
+    band.connect(sqF).connect(rough).connect(sqG).connect(bus);
+    [gritF, gritA, scr].forEach((o) => o.start(now));
     [kart, sub, chug, putt, sqA, sqB].forEach((o) => o.start(now));
-    A = { bus, dry, send, eng, tone, kart, kartG, sub, chugAmt, putt, puttG, sqA, sqB, sqG };
+    A = { bus, dry, send, eng, tone, kart, kartG, sub, chugAmt, putt, puttG, sqA, sqB, band, scrF, sqG };
   }
 
   // one-off sounds: a thud, a knock, a crunch, a whoosh
@@ -205,17 +221,16 @@ export function createCarSound({ car, drive }) {
     const grounded = on && !drive.air;
     if (surf === 'wood' && grounded && av > 0.5) { S.plank += av * dt / 0.32; if (S.plank >= 1) { S.plank %= 1; plank(clamp(av / 8, 0.3, 1)); } }
     else if (TICKS[surf] && grounded && av > 0.8 && Math.random() < dt * Math.min(9, av * 1.1) * TICKS[surf]) tick1(TICKS[surf] * clamp(av / 6, 0.4, 1));
-    // the squeal: a soft rubbery "eee", louder the further it's sliding and a little higher the longer
-    // the drift goes on (in step with the sparks' colours), and a short chirp in a hard stop
+    // the screech: louder the further it's sliding and a little higher the longer the drift goes on
+    // (in step with the sparks' colours), and a short one in a hard stop
     const tier = Math.min(3, Math.floor((drive.driftT || 0) / 1.1) + Math.max(0, (drive.combo || 0) - 1));
     const slide = drive.drifting ? clamp(Math.abs(drive.slip) / 0.55) * (0.55 + 0.45 * clamp((drive.driftT || 0) / 2)) : 0;
     const skid = clamp((drive.skid || 0) * 1.2) * (surf === 'road' || surf === 'wood' ? 1 : 0.35);
     const squeal = grounded ? Math.max(slide, skid * 0.55) * clamp(av / 3) : 0;
-    // (a slow, gentle drift in pitch and loudness, so it sounds like rubber rather than a beep)
-    S.sqr += ((0.75 + 0.25 * Math.random()) - S.sqr) * Math.min(1, dt * 6);
-    const pf = (880 + tier * 110 + slide * 90) * (0.985 + 0.03 * S.sqr);
-    T(A.sqA.frequency, pf, 0.06); T(A.sqB.frequency, pf * 2, 0.06);
-    T(A.sqG.gain, S.level * squeal * S.sqr * (surf === 'road' || surf === 'wood' ? 0.07 : 0.035), squeal > 0.05 ? 0.04 : 0.08);
+    const pf = 1050 + tier * 90 + slide * 120 + clamp(av / 10) * 60;
+    T(A.sqA.frequency, pf, 0.05); T(A.sqB.frequency, pf * 1.19, 0.05);
+    T(A.band.frequency, pf * 1.4, 0.05); T(A.scrF.frequency, pf * 2.4, 0.05);
+    T(A.sqG.gain, S.level * squeal * (surf === 'road' || surf === 'wood' ? 0.12 : 0.055), squeal > 0.05 ? 0.03 : 0.07);
     // the cave and the tunnel: muffled, with a short echo
     const k = clamp(inside);
     T(A.dry.frequency, 18000 * (1 - k) + 2400 * k, 0.15);
