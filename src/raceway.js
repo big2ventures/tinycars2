@@ -472,6 +472,12 @@ function buildJump(group) {
     const p = track[i];
     paintArrow(group, p.x, p.z, p.y + 0.07, Math.atan2(-p.tz, p.tx), 1.1, '#ffd35a');
   }
+  // (and up the landing ramp the other way: it's a jump both ways)
+  for (const x of [JUMP.land + 1.2, JUMP.land + 2.6]) {
+    const i = nearestIndex(track, x, JUMP.z);
+    const p = track[i];
+    paintArrow(group, p.x, p.z, p.y + 0.07, Math.atan2(p.tz, -p.tx), 0.9, '#ffd35a');
+  }
   shadowy(group);
 }
 

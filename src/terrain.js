@@ -782,7 +782,7 @@ export const road = makeRoad([
 const BANK_C = { x: 74, z: -24, r: 7.4 };
 export const BRIDGE = { i: 0, low: 0, top: 0 };
 // the jump along the southern straight (by x): ramp up from up0 to the lip, the gap, landing ramp
-export const JUMP = { up0: 65.4, lip: 68.6, land: 71.2, down1: 75.8, h: 0.95, hl: 0.75, boost: 12, z: 8.6, y: 0, yaw: 0 };
+export const JUMP = { up0: 65.4, lip: 68.6, land: 71.2, down1: 75.8, h: 0.95, hl: 0.95, boost: 12, z: 8.6, y: 0, yaw: 0 }; // (the landing ramp is as high as the take-off: it's a jump both ways)
 const arcPt = (deg) => { const a = (deg * Math.PI) / 180; return [BANK_C.x + BANK_C.r * Math.sin(a), BANK_C.z - BANK_C.r * Math.cos(a)]; };
 export const CROSS = { x: 69.9, z: -10.53 }; // where the eight crosses itself
 export const track = makeRoad([
@@ -1061,7 +1061,8 @@ dropShortSpans(desert);
 export const CJUMP = { ox: 0, oz: -67.2, ux: -1, uz: 0, up0: -4.0, land: 0, down1: 0, h: 1.4, hl: 0.8, boost: 14, gapBoost: true, y: 0, yaw: Math.PI, hw: 2.3 };
 CJUMP.ox = crackX(CJUMP.oz) + CRACK.top + 0.6;
 CJUMP.land = 2 * CRACK.top + 1.2;
-CJUMP.down1 = CJUMP.land + 5;
+CJUMP.down1 = CJUMP.land - CJUMP.up0; // (the landing ramp is the take-off ramp's mirror image: it's a jump both ways)
+CJUMP.hl = CJUMP.h;
 const CANYON_PTS = [
   [59.8, -36], [59.9, -38.6], [60.6, -41.5], [62.6, -44.3], [66.3, -46.2], [70.8, -46.8], [74.4, -49], [76.2, -52.8], [76, -57],
   [74.8, -61], [73.0, -64.8], [69.8, -68.2], [66.0, -69.6], [62.6, -68.6], [60, -67.4], [57, -67.2], // round the butte
@@ -1234,13 +1235,13 @@ cutsAndFills(cave);
 // sample clear of the drift road
 export const SUMMIT_MOUTH = { a: drift.findIndex((p) => Math.abs(p.x - SUMMIT_X) < 3.0 && p.z < -23), b: drift.findLastIndex((p) => Math.abs(p.x - SUMMIT_X) < 3.0 && p.z < -23), i0: summit.findIndex((p) => p.z < -26.9), in: summit.findIndex((p) => p.z < -25 - drift.width / 2) };
 // Flat spots cut into the mountain beside the drift road, level with it: the summit lookout's
-// parking spot (on the valley side, for the view) and the niche at the foot of the shrine's steps
+// parking spot (on the valley side, for the view: the admire spot) and the temple garage's courtyard
 function flatBeside(i, side, depth, half) {
   const p = drift[i];
   return { i, side, cx: p.x, cz: p.z, ux: p.tx, uz: p.tz, vx: p.nx * side, vz: p.nz * side, hl: half, d0: p.hw - 0.05, d1: p.hw + depth, y: p.y };
 }
 export const LOOKOUT = flatBeside(nearIx(drift, -13.2, -24.9), 1, 3.7, 3.3);
-export const SHRINE = flatBeside(nearIx(drift, -25.6, -22.35), -1, 2.3, 2.1);
+export const SHRINE = flatBeside(nearIx(drift, -25.6, -22.35), -1, 5.55, 3.1); // (carved deep into the cliff: the temple garage's courtyard, see garages.js)
 const FLATS = [LOOKOUT, SHRINE];
 export const flatLocal = (f, x, z) => ({ u: (x - f.cx) * f.ux + (z - f.cz) * f.uz, v: (x - f.cx) * f.vx + (z - f.cz) * f.vz });
 export const inFlat = (f, x, z, m = 0) => { const { u, v } = flatLocal(f, x, z); return Math.abs(u) < f.hl - m && v > 0 && v < f.d1 - m; };
@@ -1523,7 +1524,7 @@ export function ridgeBlocks(x, z, deep = false) {
   // (the saddle over to the tunnel mountain is rock and forest, off the road like the ridge's)
   if (x > 6 && x < 21.5 && z < -16 && z > -40 && saddleHeight(x, z) > 0.9 && nearestRoad(x, z).d > ROAD_W / 2 - 0.12) return !deep; // (right up to the road's own edge, like the rails)
   if ((x > 12 && !inIsland(x, z)) || z > 6) return false;
-  if (inFlat(LOOKOUT, x, z, 0.6)) return false;
+  if (inFlat(LOOKOUT, x, z, 0.6) || inFlat(SHRINE, x, z, 0.6)) return false;
   // Lava Island's summit plaza is open (a low wall round it), and so is the stretch of road it
   // opens off (the road runs into it)
   if (inIsland(x, z) && Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r - 0.35) return false;

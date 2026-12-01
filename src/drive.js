@@ -14,9 +14,14 @@ const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a
 // A "world" tells drive mode where the ground is and what's in the way.
 // The board world is the diorama; the desk has its own (desk.js).
 // a jump's own frame: s along it from the lip (the ramp is before 0), t across it
+// (the raceway's jump over the creek and the canyon's over the gap go both ways: the landing ramp is a
+// take-off ramp for a car coming the other way, so each also has a mirror image, turned round)
+const RJUMP = { ox: JUMP.lip, oz: JUMP.z, ux: 1, uz: 0, up0: JUMP.up0 - JUMP.lip, land: JUMP.land - JUMP.lip, down1: JUMP.down1 - JUMP.lip, boost: JUMP.boost, both: true, get y() { return JUMP.y; }, get yaw() { return JUMP.yaw; } };
+const mirror = (j) => ({ ox: j.ox + j.ux * j.land, oz: j.oz + j.uz * j.land, ux: -j.ux, uz: -j.uz, up0: j.land - j.down1, land: j.land, down1: j.land - j.up0, boost: j.boost, gapBoost: j.gapBoost, both: true, get y() { return j.y; }, get yaw() { return j.yaw + Math.PI; } });
+CJUMP.both = true;
 const JUMPS = [
-  { ox: JUMP.lip, oz: JUMP.z, ux: 1, uz: 0, up0: JUMP.up0 - JUMP.lip, land: JUMP.land - JUMP.lip, down1: JUMP.down1 - JUMP.lip, boost: JUMP.boost, get y() { return JUMP.y; }, get yaw() { return JUMP.yaw; } },
-  CJUMP,
+  RJUMP, mirror(RJUMP),
+  CJUMP, mirror(CJUMP),
   SJUMP,
   KICK, // (the snow road's little ski jump)
   DHOP, // (the hop over the first dune crest on the dunes road)
@@ -153,7 +158,7 @@ export function boardWorld(footprints) {
     airYaw: (x, z, yaw) => { for (const j of JUMPS) { const [s, t] = jl(j, x, z); if (s > -0.5 && s < j.down1 && Math.abs(t) < 3.5 && !(j.both && Math.cos(yaw - j.yaw) < 0.3)) return j.yaw; } return undefined; },
     // the boost strips up the jumps' ramps (and over the canyon's gap, so the car isn't slowed to its
     // top speed in the air and always makes the landing)
-    boost: (x, z) => { for (const j of JUMPS) { const [s, t] = jl(j, x, z); if (s > j.up0 - 1.5 && s < (j.gapBoost ? j.land : 0) && Math.abs(t) < 2 && ref > j.y - 2.5) return j.boost; } return 0; },
+    boost: (x, z, yaw) => { for (const j of JUMPS) { const [s, t] = jl(j, x, z); if (s > j.up0 - 1.5 && s < (j.gapBoost ? j.land : 0) && Math.abs(t) < 2 && ref > j.y - 2.5 && !(j.both && yaw !== undefined && Math.cos(yaw - j.yaw) < 0.3)) return j.boost; } return 0; },
     // the Sky Fair's cloud sea is bouncy: a car that falls into it springs back out, and is put back
     // on the jump's run-up (the only place it can leave the road)
     // (anywhere in the column well below the road: the cloud, or an island's rocky side)
@@ -600,7 +605,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     // a bit slower on grass than on the road; boost strips (up the jumps' ramps) hold the speed up,
     // and so does the little kick after a long clean drift
     const offRoad = w.offRoad(px, pz);
-    const boost = w.boost?.(px, pz);
+    const boost = w.boost?.(px, pz, state.yaw);
     if (state.kickT > 0) state.kickT -= dt;
     const kick = state.kickT > 0 && !offRoad ? state.kickV : 0;
     const top = Math.max((offRoad ? MAX * 0.6 : MAX) + kick, boost || 0);

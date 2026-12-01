@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, LOOKOUT } from './terrain.js';
+import { heightAt, SHRINE } from './terrain.js';
 import { glow } from './glow.js';
 import { neon } from './neon.js';
 import { BASIC, SPECIAL, SLOTS } from './carStyle.js';
@@ -9,7 +9,7 @@ import { BASIC, SPECIAL, SLOTS } from './carStyle.js';
 // paints you've found in the hidden capsule boxes (the ones still to find are dark silhouettes),
 // then it rolls back out restyled.
 //   the meadow's red barn, the harbor's neon pit garage, the desert motel's garage and gas pump,
-//   a Japanese-style garage on Lantern Ridge's lookout, and a candy-striped tent at the Sky Fair
+//   a Japanese temple garage carved into Lantern Ridge's cliff, and a candy-striped tent at the Sky Fair
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.75, metalness: 0, ...extra });
 const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); return b; };
@@ -37,13 +37,14 @@ function sign(text, w, h, opts = {}) {
 }
 
 // --- where they stand: centre, the way the door faces (out), and the size --------------------------------
-const L = LOOKOUT;
-const lookAt = (u, v) => ({ x: L.cx + L.ux * u * L.side + L.vx * v, z: L.cz + L.uz * u * L.side + L.vz * v });
+// (the temple garage stands at the back of its courtyard, carved into Lantern Ridge's cliff beside the drift road)
+const S = SHRINE, TEMPLE = { w: 3.6, d: 3.2 };
+const onShrine = (u, v) => ({ x: S.cx + S.ux * u * S.side + S.vx * v, z: S.cz + S.uz * u * S.side + S.vz * v });
 export const GARAGES = [
   { id: 'barn', name: 'Red Barn Workshop', area: 'Meadow Road', x: 16.0, z: 5.3, ox: 0, oz: -1, w: 3.2, d: 3.0 },
   { id: 'pit', name: 'Neon Pit Garage', area: 'Neon Harbor', x: 69.6, z: -19.6, ox: -1, oz: 0, w: 3.2, d: 3.0 },
   { id: 'motel', name: 'Motel & Garage', area: 'Desert Canyon', x: 72.6, z: -35.6, ox: 0, oz: 1, w: 3.0, d: 2.6 },
-  { id: 'shrine', name: 'Lantern Ridge Garage', area: 'Lantern Ridge', ...lookAt(1.8, L.d1 - 1.4), ox: -L.vx, oz: -L.vz, w: 2.9, d: 2.6, y: L.y },
+  { id: 'shrine', name: 'Lantern Ridge Temple Garage', area: 'Lantern Ridge', ...onShrine(0, S.d1 - 0.3 - TEMPLE.d / 2), ox: -S.vx, oz: -S.vz, w: TEMPLE.w, d: TEMPLE.d, h: 2.0, dw: 2.0, y: S.y },
   { id: 'tent', name: 'Candy Tent Garage', area: 'Sky Fair', x: 92.5, z: -23.2, ox: 0, oz: 0, w: 3.0, d: 3.0, round: true },
 ];
 {
@@ -217,36 +218,68 @@ function motel(G) {
   return { g, door, pump: { x: W / 2 + 0.95, z: D / 2 + 0.6 } };
 }
 function shrineGarage(G) {
+  // a little temple: white plaster walls in a dark timber frame on a stone plinth, a red gate framing
+  // the wide doorway, two tiers of sweeping roof with a golden finial, lanterns and a noren curtain
   const g = new THREE.Group();
-  const wood = mat('#5a3a28'), plaster = mat('#f4ecdc'), roofM = mat('#3b3f55'), dark = mat('#221a18'), red = mat('#c8433a');
-  const W = G.w, D = G.d, H = 1.6;
+  const wood = mat('#5a3a28'), plaster = mat('#f4ecdc'), roofM = mat('#3b3f55'), dark = mat('#221a18'), red = mat('#c8433a'), stone = mat('#a9a49a'), gold = mat('#e8b84a', { metalness: 0.3, roughness: 0.45 });
+  const W = G.w, D = G.d, H = G.h ?? 1.6, DW = G.dw ?? 1.6, DH = Math.min(H - 0.2, 1.7);
+  // the stone plinth (round the walls; the doorway's floor is level with the courtyard)
+  for (const s of [-1, 1]) g.add(box((W - DW) / 2 + 0.2, 0.14, D + 0.3, stone, s * (DW / 2 + (W - DW) / 4 + 0.1), 0.07, 0));
+  g.add(box(DW, 0.14, D / 2, stone, 0, 0.07, -D / 4));
   g.add(box(W, H, 0.1, plaster, 0, H / 2, -D / 2 + 0.05));
   for (const s of [-1, 1]) g.add(box(0.1, H, D, plaster, s * (W / 2 - 0.05), H / 2, 0));
-  for (const s of [-1, 1]) g.add(box((W - 1.6) / 2, H, 0.1, plaster, s * (W / 4 + 0.4), H / 2, D / 2 - 0.05));
-  g.add(box(1.6, H - 1.45, 0.1, plaster, 0, 1.45 + (H - 1.45) / 2, D / 2 - 0.05));
+  for (const s of [-1, 1]) g.add(box((W - DW) / 2, H, 0.1, plaster, s * (DW / 2 + (W - DW) / 4), H / 2, D / 2 - 0.05));
+  g.add(box(DW, H - DH, 0.1, plaster, 0, DH + (H - DH) / 2, D / 2 - 0.05));
   g.add(box(W - 0.3, 0.02, D - 0.3, dark, 0, 0.02, 0));
   // dark wooden posts and beams over the white walls
-  for (const s of [-1, 1]) for (const z of [-1, 1]) g.add(box(0.14, H + 0.1, 0.14, wood, s * (W / 2), (H + 0.1) / 2, z * (D / 2)));
-  for (const s of [-1, 1]) g.add(box(0.12, 1.5, 0.14, wood, s * 0.82, 0.75, D / 2 + 0.01));
-  g.add(box(W + 0.14, 0.14, 0.16, wood, 0, H, D / 2), box(W + 0.14, 0.14, 0.16, wood, 0, H, -D / 2), box(W + 0.14, 0.08, 0.15, wood, 0, 0.55, D / 2 + 0.005));
+  for (const s of [-1, 1]) for (const z of [-1, 0, 1]) g.add(box(0.15, H + 0.1, 0.15, wood, s * (W / 2), (H + 0.1) / 2, z * (D / 2)));
+  for (const s of [-1, 1]) g.add(box(0.12, H, 0.14, wood, s * (W / 4 + DW / 4), H / 2, D / 2 + 0.01));
+  g.add(box(W + 0.14, 0.14, 0.16, wood, 0, H, D / 2), box(W + 0.14, 0.14, 0.16, wood, 0, H, -D / 2), box(W + 0.14, 0.08, 0.15, wood, 0, 0.62, D / 2 + 0.005));
   for (const s of [-1, 1]) g.add(box(0.16, 0.14, D + 0.14, wood, s * W / 2, H, 0));
   // the curved roof: a gentle hip, sweeping up at the eaves, with a ridge
-  const roof = new THREE.Group();
-  const span = W / 2 + 0.45, rise = 0.75, N = 6;
-  for (const s of [-1, 1]) for (let k = 0; k < N; k++) {
-    const u0 = k / N, u1 = (k + 1) / N;
-    const f = (u) => [s * span * (1 - u), rise * Math.pow(u, 1.7) + 0.16 * Math.pow(1 - u, 7)]; // (sweeping down from the ridge, flattening out, the tips turned up)
-    const [x0, y0] = f(u0), [x1, y1] = f(u1), len = Math.hypot(x1 - x0, y1 - y0);
-    const t = box(len + 0.02, 0.09, D + 0.75, roofM, (x0 + x1) / 2, (y0 + y1) / 2, 0);
-    t.rotation.z = Math.atan2(y1 - y0, x1 - x0);
-    roof.add(t);
-  }
-  roof.add(box(0.22, 0.16, D + 0.85, wood, 0, rise + 0.05, 0));
-  for (const s of [-1, 1]) { const tip = box(0.12, 0.2, 0.12, roofM, 0, rise + 0.1, s * (D / 2 + 0.42)); tip.rotation.x = s * 0.4; roof.add(tip); }
-  // the gable ends: dark wood triangles
-  for (const s of [-1, 1]) { const sh = new THREE.Shape([new THREE.Vector2(-W / 2, 0), new THREE.Vector2(W / 2, 0), new THREE.Vector2(0, rise - 0.05)]); const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), wood); m.position.set(0, 0, s * (D / 2 + 0.01)); if (s < 0) m.rotation.y = Math.PI; roof.add(m); }
+  const roofOf = (W, D, over = 0.5, rise = 0.85) => {
+    const roof = new THREE.Group();
+    const span = W / 2 + over, N = 6;
+    for (const s of [-1, 1]) for (let k = 0; k < N; k++) {
+      const u0 = k / N, u1 = (k + 1) / N;
+      const f = (u) => [s * span * (1 - u), rise * Math.pow(u, 1.7) + 0.18 * Math.pow(1 - u, 7)]; // (sweeping down from the ridge, flattening out, the tips turned up)
+      const [x0, y0] = f(u0), [x1, y1] = f(u1), len = Math.hypot(x1 - x0, y1 - y0);
+      const t = box(len + 0.02, 0.1, D + over * 1.7, roofM, (x0 + x1) / 2, (y0 + y1) / 2, 0);
+      t.rotation.z = Math.atan2(y1 - y0, x1 - x0);
+      roof.add(t);
+    }
+    roof.add(box(0.24, 0.18, D + over * 1.9, wood, 0, rise + 0.05, 0));
+    for (const s of [-1, 1]) { const tip = box(0.14, 0.24, 0.14, roofM, 0, rise + 0.12, s * (D / 2 + over * 0.95)); tip.rotation.x = s * 0.4; roof.add(tip); }
+    // the gable ends: dark wood triangles
+    for (const s of [-1, 1]) { const sh = new THREE.Shape([new THREE.Vector2(-W / 2, 0), new THREE.Vector2(W / 2, 0), new THREE.Vector2(0, rise - 0.05)]); const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), wood); m.position.set(0, 0, s * (D / 2 + 0.01)); if (s < 0) m.rotation.y = Math.PI; roof.add(m); }
+    return roof;
+  };
+  const roof = roofOf(W, D);
   roof.position.y = H + 0.06;
   g.add(roof);
+  // the upper tier: a small white storey with its own roof, and a golden finial on top
+  const W2 = W * 0.5, D2 = D * 0.55, H2 = 0.55, y2 = H + 0.06 + 0.5;
+  g.add(box(W2, H2, D2, plaster, 0, y2 + H2 / 2, 0));
+  for (const s of [-1, 1]) for (const z of [-1, 1]) g.add(box(0.1, H2, 0.1, wood, s * W2 / 2, y2 + H2 / 2, z * D2 / 2));
+  const roof2 = roofOf(W2, D2, 0.4, 0.6);
+  roof2.position.y = y2 + H2;
+  g.add(roof2);
+  const fin = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.5, 6), gold);
+  fin.position.y = y2 + H2 + 0.6 + 0.25;
+  g.add(fin);
+  for (let k = 0; k < 3; k++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.025, 5, 10), gold); ring.rotation.x = Math.PI / 2; ring.position.y = y2 + H2 + 0.68 + k * 0.1; g.add(ring); }
+  // the red gate round the doorway
+  const gx = DW / 2 + 0.22, gz = D / 2 + 0.3, gh = DH + 0.45;
+  for (const s of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, gh, 8), red);
+    post.position.set(s * gx, gh / 2, gz);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.12, 8), dark);
+    foot.position.set(s * gx, 0.06, gz);
+    g.add(post, foot);
+  }
+  g.add(box(2 * gx + 0.2, 0.1, 0.1, red, 0, gh - 0.28, gz));
+  g.add(box(2 * gx + 0.6, 0.13, 0.22, red, 0, gh, gz), box(2 * gx + 0.8, 0.08, 0.28, dark, 0, gh + 0.1, gz));
+  for (const s of [-1, 1]) { const tip = box(0.34, 0.08, 0.28, dark, s * (gx + 0.5), gh + 0.14, gz); tip.rotation.z = s * 0.3; g.add(tip); }
   // the noren curtain over the doorway: indigo, split in three, with a white wheel on it
   const norenTex = (() => {
     const c = document.createElement('canvas'); c.width = 256; c.height = 128;
@@ -258,28 +291,29 @@ function shrineGarage(G) {
     x.fillStyle = '#e8eef9'; x.fillRect(0, 118, 256, 10);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
+  const pw = DW / 3;
   for (let k = 0; k < 3; k++) {
-    const geo = new THREE.PlaneGeometry(0.5, 0.48);
+    const geo = new THREE.PlaneGeometry(pw * 0.96, 0.46);
     const uv = geo.attributes.uv;
     for (let j = 0; j < uv.count; j++) uv.setX(j, (k + uv.getX(j)) / 3);
     const p = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: norenTex, side: THREE.DoubleSide, roughness: 0.9 }));
-    p.position.set(-0.52 + k * 0.52, 1.24, D / 2 + 0.1);
+    p.position.set(-pw + k * pw, DH - 0.25, D / 2 + 0.1);
     g.add(p);
   }
-  g.add(box(1.7, 0.04, 0.04, wood, 0, 1.49, D / 2 + 0.1));
-  // paper lanterns either side, and a little wooden sign
+  g.add(box(DW + 0.1, 0.04, 0.04, wood, 0, DH - 0.01, D / 2 + 0.1));
+  // paper lanterns hanging from the eaves either side, and the sign
   for (const s of [-1, 1]) {
-    const lan = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.36, 10), glow.lantern);
-    lan.scale.set(1, 1, 1);
-    lan.position.set(s * (W / 2 + 0.16), 1.22, D / 2 + 0.16);
-    g.add(lan, box(0.2, 0.04, 0.2, dark, s * (W / 2 + 0.16), 1.42, D / 2 + 0.16), box(0.2, 0.04, 0.2, dark, s * (W / 2 + 0.16), 1.02, D / 2 + 0.16), box(0.02, 0.2, 0.02, dark, s * (W / 2 + 0.16), 1.54, D / 2 + 0.16));
-    g.add(box(0.03, 0.03, 0.2, wood, s * (W / 2 + 0.16), 1.62, D / 2 + 0.06));
+    const lx = s * (W / 2 - 0.35), lz = D / 2 + 0.38;
+    const lan = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.42, 10), glow.lantern);
+    lan.position.set(lx, H - 0.45, lz);
+    g.add(lan, box(0.22, 0.04, 0.22, dark, lx, H - 0.22, lz), box(0.22, 0.04, 0.22, dark, lx, H - 0.68, lz), box(0.02, 0.24, 0.02, dark, lx, H - 0.08, lz));
   }
-  const s = sign('ガレージ', 0.9, 0.3, { bg: '#f4ecdc', fg: '#c8433a', edge: '#5a3a28', font: '600 120px sans-serif' }); s.position.set(0, H + 0.24, D / 2 + 0.12); g.add(s);
-  g.add(box(0.5, 0.06, 0.4, red, W / 2 + 0.5, 0.03, D / 2 - 0.6)); // (a red mat with a bonsai on it)
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.09, 0.12, 8), mat('#7a5a48')); pot.position.set(W / 2 + 0.5, 0.12, D / 2 - 0.6); g.add(pot);
-  const tree = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), mat('#4f9a4a')); tree.scale.set(1.3, 0.7, 1); tree.position.set(W / 2 + 0.5, 0.38, D / 2 - 0.6); g.add(tree);
-  const door = slideDoor(1.6, 1.42, wood, mat('#fbf6ea', { roughness: 0.95 }));
+  const sg = sign('ガレージ', 1.1, 0.34, { bg: '#f4ecdc', fg: '#c8433a', edge: '#5a3a28', font: '600 120px sans-serif' }); sg.position.set(0, H - (H - DH) / 2 + 0.02, D / 2 + 0.08); g.add(sg);
+  // a bonsai on a red mat beside the door
+  g.add(box(0.5, 0.06, 0.4, red, W / 2 + 0.45, 0.03, D / 2 - 0.4));
+  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.09, 0.12, 8), mat('#7a5a48')); pot.position.set(W / 2 + 0.45, 0.12, D / 2 - 0.4); g.add(pot);
+  const tree = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2, 0), mat('#4f9a4a')); tree.scale.set(1.3, 0.7, 1); tree.position.set(W / 2 + 0.45, 0.38, D / 2 - 0.4); g.add(tree);
+  const door = slideDoor(DW, DH - 0.03, wood, mat('#fbf6ea', { roughness: 0.95 }));
   door.position.set(0, 0, D / 2 - 0.12);
   g.add(door);
   return { g, door, lights: [] };

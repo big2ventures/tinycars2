@@ -123,16 +123,17 @@ function wallsAndRails(ctx) {
   // (open where the cave road joins, the old temple's walls instead of rails, Lava Island's bridges
   // have their own parapets (lava.js), and open into the plaza)
   // (the volcano climb and the spiral: no wall where one runs into the other, only along the gore between them)
-  const over = (r, a, b, p, side) => { const [x, z] = off(p, side, p.hw + 0.3); for (let k = a; k < b; k++) { const q = r[k]; if ((q.x - x) ** 2 + (q.z - z) ** 2 < (q.hw + 0.35) ** 2) return true; } return false; };
+  // (m: how far clear of the other road a wall has to be; where two roads merge the wall between them stops well short of the tip, so it never pokes out into the road)
+  const over = (r, a, b, p, side, m = 0.35) => { const [x, z] = off(p, side, p.hw + 0.3); for (let k = a; k < b; k++) { const q = r[k]; if ((q.x - x) ** 2 + (q.z - z) ** 2 < (q.hw + m) ** 2) return true; } return false; };
   const nearPlaza = (p, side) => { const [x, z] = off(p, side, p.hw + 0.3); return Math.hypot(x - PLAZA.x, z - PLAZA.z) < PLAZA.r + 0.25; };
   roadSides(walls, rails, summit, M.i0, (p, side, i) => (side < 0 && i > SNOW_ROAD.iJoin - 45 && i < SNOW_ROAD.iJoin + 4) || Math.abs(i - JRUN.temple) < 24 ||
-    p.span || (side > 0 && i > DESERT_UP.iM - 90 && i < DESERT_UP.iM + 40 && over(desertUp, 0, desertUp.length, p, side)) || (i > summit.length - 80 && nearPlaza(p, side)));
-  roadSides(walls, rails, desertUp, 0, (p, side, i) => p.span || !p.lava || i < 4 || i > desertUp.length - 6 || over(summit, DESERT.iF, DESERT_UP.iM + 40, p, side));
+    p.span || (side > 0 && i > DESERT_UP.iM - 90 && i < DESERT_UP.iM + 40 && over(desertUp, 0, desertUp.length, p, side, 1.6)) || (i > summit.length - 80 && nearPlaza(p, side)));
+  roadSides(walls, rails, desertUp, 0, (p, side, i) => p.span || !p.lava || i < 4 || i > desertUp.length - 6 || over(summit, DESERT.iF, DESERT_UP.iM + 40, p, side, 1.6));
   // the cave road outside the range: up to the cave mouth, and out of the monster head (not where
   // it runs alongside the jungle road at the meeting point)
   roadSides(walls, rails, cave, 0, (p, side, i) => (i > CAVE.iE - 2 && i < CAVE.iH + 2) || (i > cave.length - 40 && side > 0));
   void HALF;
-  // rails round the lookout and walls round the shrine's niche
+  // rails round the lookout and stone walls round the temple garage's courtyard
   const L = LOOKOUT, S = SHRINE;
   const lw = (f, u, v) => [f.cx + f.ux * u + f.vx * v, f.cz + f.uz * u + f.vz * v];
   const railRun = (f, pts) => {
@@ -150,7 +151,7 @@ function wallsAndRails(ctx) {
       const n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / 0.6));
       for (let j = 0; j < n; j++) {
         const x0 = ax + ((bx - ax) * j) / n, z0 = az + ((bz - az) * j) / n, x1 = ax + ((bx - ax) * (j + 1)) / n, z1 = az + ((bz - az) * (j + 1)) / n;
-        const h = Math.min(1.7, Math.max(0.4, heightAt((x0 + x1) / 2 + f.vx * 0.5, (z0 + z1) / 2 + f.vz * 0.5) - f.y)) + 0.06;
+        const h = Math.min(f === S ? 3.2 : 1.7, Math.max(0.4, heightAt((x0 + x1) / 2 + f.vx * 0.5, (z0 + z1) / 2 + f.vz * 0.5) - f.y)) + 0.06;
         for (let r = 0; r < Math.ceil(h / 0.36); r++) {
           const y0 = f.y - 0.15 + r * 0.36, y1 = Math.min(f.y + h, y0 + 0.36);
           walls.quad([x0, y0, z0], [x1, y0, z1], [x1, y1, z1], [x0, y1, z0], y1 >= f.y + h - 0.01 && hash(j, r) < 0.6 ? P.moss : P.wallStone[Math.floor(hash(j + k * 7 + (r % 2) * 0.5, r) * 3)]);
@@ -158,8 +159,7 @@ function wallsAndRails(ctx) {
       }
     }
   };
-  wallRun(S, [[-S.hl - 0.05, S.d0 + 0.3], [-S.hl - 0.05, S.d1 + 0.05], [-0.62, S.d1 + 0.05]]);
-  wallRun(S, [[0.62, S.d1 + 0.05], [S.hl + 0.05, S.d1 + 0.05], [S.hl + 0.05, S.d0 + 0.3]]);
+  wallRun(S, [[-S.hl - 0.05, S.d0 + 0.3], [-S.hl - 0.05, S.d1 + 0.05], [S.hl + 0.05, S.d1 + 0.05], [S.hl + 0.05, S.d0 + 0.3]]);
   const wm = walls.mesh(), rm = rails.mesh({ roughness: 0.75 });
   seeThrough(wm, onRange, -0.5); // (the range's roads fade with it while you're in the cave)
   seeThrough(rm, onRange, -0.5);
@@ -483,31 +483,43 @@ export function buildRidge() {
     ctx.group.add(g);
   }
 
-  // the shrine: a gate at the back of a little niche, steps up to a tiny shrine, lanterns either side
+  // the temple garage's courtyard, carved into the cliff (the garage itself: see garages.js): a
+  // stone lantern either side of the way in, a red gate up on the cliff top behind, and the old
+  // little shrine up there too
   {
     const S = SHRINE, g = flatFrame(S);
-    const gate = shrineGate();
-    gate.position.set(0, 0, S.d1 - 0.35);
-    g.add(gate);
     [-1, 1].forEach((s) => {
-      const l = stoneLantern(0.95);
-      l.position.set(s * 1.45, 0, S.d0 + 0.75);
+      const l = stoneLantern(1.05);
+      l.position.set(s * (S.hl - 0.45), 0, S.d0 + 0.55);
       g.add(l);
       ctx.lights.push(l.userData.light);
+      const w = toWorld(S, s * (S.hl - 0.45), S.d0 + 0.55);
+      ctx.taken.push([w.x, w.z, 0.3]);
     });
-    // steps up the slope behind the gate, to the shrine on the hillside
-    const w = toWorld(S, 0, S.d1 + 2.6);
-    const topY = heightAt(w.x, w.z) - S.y;
-    const steps = 7;
-    for (let k = 0; k < steps; k++) {
-      const st = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.2 + (topY * (k + 1)) / steps, 0.36), k % 2 ? stoneMat : stoneDark);
-      st.position.set(0, (0.2 + (topY * (k + 1)) / steps) / 2 - 0.1, S.d1 + 0.1 + k * 0.34);
-      g.add(shadowy(st));
+    // gravel raked round the stones of the courtyard
+    const gravel = new THREE.Mesh(new THREE.PlaneGeometry(S.hl * 2, S.d1 - S.d0 + 0.1), mat('#d9cfbb', { roughness: 0.95 }));
+    gravel.rotation.x = -Math.PI / 2;
+    gravel.position.set(0, 0.03, (S.d0 + S.d1) / 2);
+    gravel.receiveShadow = true;
+    g.add(gravel);
+    const stones = new THREE.Mesh(new THREE.BufferGeometry(), stoneMat);
+    const pv = [];
+    for (let k = 0; k < 5; k++) { // stepping stones up to the garage's door
+      const v = S.d0 + 0.45 + k * 0.42, u = (k % 2 ? 0.18 : -0.18), r = 0.2;
+      for (let j = 0; j < 6; j++) { const a0 = (j / 6) * Math.PI * 2, a1 = ((j + 1) / 6) * Math.PI * 2; pv.push(u, 0.045, v, u + Math.cos(a1) * r, 0.045, v + Math.sin(a1) * r, u + Math.cos(a0) * r, 0.045, v + Math.sin(a0) * r); }
     }
+    stones.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pv, 3));
+    stones.geometry.computeVertexNormals();
+    stones.receiveShadow = true;
+    g.add(stones);
+    // up on the cliff top behind: the red gate and the little shrine
+    const top = toWorld(S, 0, S.d1 + 1.4), topY = heightAt(top.x, top.z) - S.y;
+    const gate = shrineGate();
+    gate.position.set(-1.6, heightAt(toWorld(S, -1.6, S.d1 + 1.0).x, toWorld(S, -1.6, S.d1 + 1.0).z) - S.y, S.d1 + 1.0);
+    g.add(gate);
     const house = shrineHouse();
-    house.position.set(0, topY - 0.05, S.d1 + 2.85);
+    house.position.set(1.2, topY - 0.05, S.d1 + 1.6);
     g.add(house);
-    ctx.taken.push([w.x, w.z, 1.4]);
     ctx.group.add(g);
   }
 

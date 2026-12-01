@@ -76,18 +76,18 @@ function jumpRamps(ctx) {
       ctx.group.add(shadowy(post));
     }
   }
-  // yellow chevrons on the boost strip up the ramp
-  for (const s of [J.up0 - 1.3, J.up0 + 0.3, J.up0 + 1.9]) {
+  // yellow chevrons on the boost strips up both ramps (it's a jump both ways)
+  for (const back of [false, true]) for (const s0 of [J.up0 - 1.3, J.up0 + 0.3, J.up0 + 1.9]) {
+    const s = back ? J.land - s0 : s0;
     const i = nearIx(canyon, J.ox + J.ux * s, J.oz + J.uz * s), p = canyon[i];
     const m = new THREE.Mesh(arrowShape, mat('#ffd35a', { side: THREE.DoubleSide }));
     m.position.set(p.x, p.y + 0.07, p.z);
-    m.rotation.y = yawOf(p);
+    m.rotation.y = yawOf(p) + (back ? Math.PI : 0);
     m.scale.setScalar(1.1);
     ctx.group.add(m);
   }
-  // pennant flags each side of the lip, so you can see it coming
-  const lip = canyon[ramps[0][ramps[0].length - 1]];
-  for (const sgn of [1, -1]) {
+  // pennant flags each side of both lips, so you can see them coming
+  for (const lip of [canyon[ramps[0][ramps[0].length - 1]], canyon[ramps[1][0]]]) for (const sgn of [1, -1]) {
     const [x, , z] = edgePt(lip, sgn * (lip.dw + 0.35));
     const g = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.9, 5), metalM);

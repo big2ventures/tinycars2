@@ -191,6 +191,14 @@ function spanRuns(r) {
   }
   return runs;
 }
+// (is this spot by the side of road r on, or right beside, a different road?)
+function onOther(r, x, z) {
+  for (const o of [summit, desertUp]) {
+    if (o === r) continue;
+    for (const q of o) if ((q.x - x) ** 2 + (q.z - z) ** 2 < (q.hw + 1.0) ** 2) return true;
+  }
+  return false;
+}
 function stoneBridge(ctx, r, k0, k1) {
   const g = new THREE.Group();
   const a = Math.max(0, k0 - 8), b = Math.min(r.length - 1, k1 + 8);
@@ -201,6 +209,7 @@ function stoneBridge(ctx, r, k0, k1) {
       const yaw = Math.atan2(-(q.z - p.z), q.x - p.x);
       const o = p.hw + 0.3;
       const x = mx + p.nx * side * o, z = mz + p.nz * side * o;
+      if (onOther(r, x, z)) continue; // (where the two island roads meet, the parapet stops short of the other road)
       // the side: a wall of stone from the lava up to the parapet's top
       const over = i >= k0 - 2 && i <= k1 + 2;
       const bottom = over ? LAVA.y - 0.3 : Math.min(my - 0.4, heightAt(x, z) - 0.2);
@@ -220,7 +229,10 @@ function stoneBridge(ctx, r, k0, k1) {
     arch.position.set(mid.x + mid.nx * side * (mid.hw + 0.5), LAVA.y - 0.05, mid.z + mid.nz * side * (mid.hw + 0.5));
     arch.rotation.y = Math.atan2(-mid.tz, mid.tx);
     g.add(arch);
-    for (const e of [r[Math.max(0, k0 - 8)], r[Math.min(r.length - 1, k1 + 8)]]) lantern(ctx, e.x + e.nx * side * (e.hw + 0.32), e.y + 0.52, e.z + e.nz * side * (e.hw + 0.32), 0.8);
+    for (const e of [r[Math.max(0, k0 - 8)], r[Math.min(r.length - 1, k1 + 8)]]) {
+      const x = e.x + e.nx * side * (e.hw + 0.32), z = e.z + e.nz * side * (e.hw + 0.32);
+      if (!onOther(r, x, z)) lantern(ctx, x, e.y + 0.52, z, 0.8);
+    }
   }
   ctx.group.add(shadowy(g));
 }

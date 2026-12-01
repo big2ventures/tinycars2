@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { SHRINE, summit, nearestSkyRoad, DUNES } from './terrain.js';
+import { LOOKOUT, summit, nearestSkyRoad, DUNES } from './terrain.js';
 
 // Admire spots: a few scenic parking bays round the board. Roll into one slowly and press Enter
 // (or tap the button): the car glides into a pose, the camera circles it, and the photo mode opens
@@ -29,11 +29,10 @@ function spotList(world, lava) {
     const [px, pz] = opts.exact ? [x, z] : near(x, z, yaw, opts.R);
     list.push({ id, name, x: px, z: pz, yaw, ...opts });
   };
-  // the shrine on Lantern Ridge: in its niche, side on, with the red gate behind
+  // Lantern Ridge's lookout: in the parking bay beside the vending machine, nose to the view
   {
-    const S = SHRINE, u = 0, v = (S.d0 + S.d1) / 2 + 0.15;
-    const x = S.cx + S.ux * u * S.side + S.vx * v, z = S.cz + S.uz * u * S.side + S.vz * v;
-    add('shrine', 'Lantern Ridge shrine', x, z, yawTo(S.ux * S.side, S.uz * S.side), { R: 1.0 });
+    const L = LOOKOUT, u = 0.8, v = L.d0 + 1.5;
+    add('lookout', 'Lantern Ridge lookout', L.cx + L.ux * u * L.side + L.vx * v, L.cz + L.uz * u * L.side + L.vz * v, yawTo(L.vx, L.vz), { R: 0.6 });
   }
   // the summit of Lava Island: its photo spot (already painted on the paving)
   if (lava?.plaza?.spot) { const s = lava.plaza.spot; add('volcano', 'Lava Island summit', s.x, s.z, s.yaw ?? 0, { exact: true, painted: true }); }

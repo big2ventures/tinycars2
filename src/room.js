@@ -1111,7 +1111,7 @@ export function roomWorld(track, board) {
       return x >= RAMP.x1 ? board.ground(wx, wz) : DESK.top + groundLocal(x, z);
     },
     setRef: (y) => board.setRef(y),
-    boost(wx, wz) { return wx - DESK.x > RAMP.x1 + 2 ? board.boost(wx, wz) : 0; },
+    boost(wx, wz, yaw) { return wx - DESK.x > RAMP.x1 + 2 ? board.boost(wx, wz, yaw) : 0; },
     air: (wx, wz) => board.air(wx, wz),
     launch: (fromX, fromZ, wx, wz) => board.launch(fromX, fromZ, wx, wz),
     airYaw: (wx, wz) => board.airYaw(wx, wz),
