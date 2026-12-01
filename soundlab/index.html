@@ -233,6 +233,7 @@ const SECTIONS = [
       ['upKick', 'Upshift kick', 0, 0.8, 0.01, 'The shove of power right after each upshift', { main: 1, only: ['real'] }],
       ['upPop', 'Upshift bwap', 0, 0.3, 0.005, 'A soft exhaust pop on each upshift at full gas', { main: 1, only: ['real'] }],
       ['gearGrow', 'Each gear a bit longer', 1, 1.6, 0.01, '1 = every gear lasts the same time; higher = higher gears last longer', { only: ['real'] }],
+      ['topRev', 'Top gear revs at top speed', 0.4, 1, 0.01, 'How far the revs keep climbing in the last gear (1 = right to the top)', { main: 1, only: ['real'] }],
       ['kickTime', 'Kick length (s)', 0.05, 0.6, 0.01, '', { only: ['real'] }],
       ['shortLow', 'Short low gears', 0.6, 1.8, 0.01, '1 = all gears equal; higher = short low gears and long high ones', { only: ['step'] }],
       ['downAt', 'Downshift point', 0.5, 1, 0.01, 'Lower = holds each gear longer while slowing (1 = shifts back at the same speed)', { only: ['real', 'step'] }],
@@ -295,7 +296,7 @@ const DEFAULTS = {
     chugRate: 3.2, chugDepth: 0.18, revLoud: 0.025, pullLoud: 0.02, revUp: 7, revDown: 4, offQuiet: 0.35, offDull: 0.5, burble: 0.04, burbleRate: 9,
     puttPitch: 150, puttRate: 11, puttRange: 17, rcMul: 4.5, sampleHz: 110, wobble: 1,
     clip: 1, recLow: 0.85, recHigh: 1.7, recBlend: 0.4, recMuffle: 0.5 },
-  shifts: { style: 'real', gears: 6, firstGear: 0.55, gearGrow: 1.1, upKick: 0.35, kickTime: 0.25, upPop: 0.05, upDrop: 0.13, downBlip: 0.28, downPops: 0.05, shortLow: 1.25, downAt: 0.75, snap: 16, shiftTime: 0.14, shiftQuiet: 0.3, blipTime: 0.2, clickVol: 0, clickPitch: 320 },
+  shifts: { style: 'real', gears: 6, firstGear: 0.6, gearGrow: 1.12, topRev: 0.85, upKick: 0.35, kickTime: 0.25, upPop: 0.05, upDrop: 0.13, downBlip: 0.28, downPops: 0.05, shortLow: 1.25, downAt: 0.75, snap: 9, shiftTime: 0.26, shiftQuiet: 0.3, blipTime: 0.2, clickVol: 0, clickPitch: 320 },
   drift: { recipe: 'screech', vol: 0.12, pitch: 1050, rise: 90, angleVol: 0.45, offroad: 0.45, skid: 0.55, interval: 1.19, second: 0.5, jitter: 130, jitterRate: 50,
     rough: 0.35, scrape: 0.55, bandQ: 0.8, chirps: 38, chirpLen: 28, chirpSpread: 0.06, chirpBend: -0.12, sampleRate: 1, skrrt: 0, skrrtLen: 0.18 },
   bumps: { landVol: 0.32, landPitch: 150, knockVol: 0.1, knockPitch: 260, crashVol: 0.34, crashPitch: 110, crunchVol: 0.12, boostVol: 0.14, boostLen: 0.42, boostTone: 0.03,
@@ -319,7 +320,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 function merged(...overs) { const s = clone(DEFAULTS); for (const over of overs) for (const k in over || {}) if (s[k]) Object.assign(s[k], over[k]); return s; }
 const DRAFT_KEY = 'tinycars.soundlab.v2';
 let P = merged();
-try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { if (d.shifts && d.shifts.firstGear == null && d.shifts.style === 'real') Object.assign(d.shifts, { gears: 6, upDrop: DEFAULTS.shifts.upDrop }); P = merged(d); } } catch { /* fresh start */ }
+try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { if (d.shifts && d.shifts.style === 'real' && d.shifts.topRev == null) Object.assign(d.shifts, { gears: 6, upDrop: DEFAULTS.shifts.upDrop, firstGear: DEFAULTS.shifts.firstGear, gearGrow: DEFAULTS.shifts.gearGrow, snap: DEFAULTS.shifts.snap, shiftTime: DEFAULTS.shifts.shiftTime }); P = merged(d); } } catch { /* fresh start */ }
 const saveDraft = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(P)); } catch { /* fine */ } };
 // Q is what you hear: your settings (A), or with B on, the page you're on swapped for the locked (or world) version
 let Q = P, ab = 'A', refMix = null;
@@ -521,7 +522,8 @@ function gearTable(sh = Q.shifts) {
     }
     g.push(...gearCache.pts);
   } else for (let i = 1; i < n; i++) g.push(top * Math.pow(i / n, sh.shortLow));
-  g.push(n === 1 ? top : top * (sh.style === 'real' ? 1.15 : 1.3)); // (top gear runs past top speed, so it never screams)
+  if (sh.style === 'real' && n > 1) { const a = g[g.length - 1]; g.push(a + (LAB.maxSpeed - a) / ((sh.topRev - 0.28) / 0.72)); } // top gear keeps revving up to topRev at top speed
+  else g.push(n === 1 ? top : top * 1.3); // (top gear runs past top speed, so it never screams)
   return g;
 }
 
