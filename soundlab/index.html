@@ -229,7 +229,12 @@ const SECTIONS = [
       ['upDrop', 'Upshift rev drop', 0, 0.3, 0.005, 'The little dip as it shifts up', { main: 1, only: ['real', 'step'] }],
       ['downBlip', 'Downshift blip', 0, 0.6, 0.005, 'The quick rev-up as it shifts down', { main: 1, only: ['real'] }],
       ['downPops', 'Downshift pops', 0, 0.3, 0.005, 'A couple of soft pops on each downshift', { main: 1, only: ['real'] }],
-      ['shortLow', 'Short low gears', 0.6, 1.8, 0.01, '1 = all gears equal; higher = short low gears and long high ones, like a real gearbox', { only: ['real', 'step'] }],
+      ['firstGear', 'Time in 1st gear (s)', 0.2, 1.2, 0.01, 'How long each low gear revs out at full gas before it shifts', { main: 1, only: ['real'] }],
+      ['upKick', 'Upshift kick', 0, 0.8, 0.01, 'The shove of power right after each upshift', { main: 1, only: ['real'] }],
+      ['upPop', 'Upshift bwap', 0, 0.3, 0.005, 'A soft exhaust pop on each upshift at full gas', { main: 1, only: ['real'] }],
+      ['gearGrow', 'Each gear a bit longer', 1, 1.6, 0.01, '1 = every gear lasts the same time; higher = higher gears last longer', { only: ['real'] }],
+      ['kickTime', 'Kick length (s)', 0.05, 0.6, 0.01, '', { only: ['real'] }],
+      ['shortLow', 'Short low gears', 0.6, 1.8, 0.01, '1 = all gears equal; higher = short low gears and long high ones', { only: ['step'] }],
       ['downAt', 'Downshift point', 0.5, 1, 0.01, 'Lower = holds each gear longer while slowing (1 = shifts back at the same speed)', { only: ['real', 'step'] }],
       ['snap', 'Rev snap', 4, 40, 1, 'How fast the revs jump to the new gear', { only: ['real', 'step'] }],
       ['shiftTime', 'Shift length (s)', 0.04, 0.4, 0.01, '', { only: ['real', 'step'] }],
@@ -290,7 +295,7 @@ const DEFAULTS = {
     chugRate: 3.2, chugDepth: 0.18, revLoud: 0.025, pullLoud: 0.02, revUp: 7, revDown: 4, offQuiet: 0.35, offDull: 0.5, burble: 0.04, burbleRate: 9,
     puttPitch: 150, puttRate: 11, puttRange: 17, rcMul: 4.5, sampleHz: 110, wobble: 1,
     clip: 1, recLow: 0.85, recHigh: 1.7, recBlend: 0.4, recMuffle: 0.5 },
-  shifts: { style: 'real', gears: 5, upDrop: 0.08, downBlip: 0.28, downPops: 0.05, shortLow: 1.25, downAt: 0.75, snap: 16, shiftTime: 0.14, shiftQuiet: 0.3, blipTime: 0.2, clickVol: 0, clickPitch: 320 },
+  shifts: { style: 'real', gears: 6, firstGear: 0.55, gearGrow: 1.1, upKick: 0.35, kickTime: 0.25, upPop: 0.05, upDrop: 0.13, downBlip: 0.28, downPops: 0.05, shortLow: 1.25, downAt: 0.75, snap: 16, shiftTime: 0.14, shiftQuiet: 0.3, blipTime: 0.2, clickVol: 0, clickPitch: 320 },
   drift: { recipe: 'screech', vol: 0.12, pitch: 1050, rise: 90, angleVol: 0.45, offroad: 0.45, skid: 0.55, interval: 1.19, second: 0.5, jitter: 130, jitterRate: 50,
     rough: 0.35, scrape: 0.55, bandQ: 0.8, chirps: 38, chirpLen: 28, chirpSpread: 0.06, chirpBend: -0.12, sampleRate: 1, skrrt: 0, skrrtLen: 0.18 },
   bumps: { landVol: 0.32, landPitch: 150, knockVol: 0.1, knockPitch: 260, crashVol: 0.34, crashPitch: 110, crunchVol: 0.12, boostVol: 0.14, boostLen: 0.42, boostTone: 0.03,
@@ -299,8 +304,8 @@ const DEFAULTS = {
 };
 const V57 = { engine: { gearStep: 6, pullLoud: 0.03, offQuiet: 0, burble: 0 }, shifts: { style: 'step', gears: 4, shortLow: 1, downAt: 1, snap: 7, shiftTime: 0.16, upDrop: 0.08, shiftQuiet: 0.3 } };
 const PRESETS = [
-  ['Real car, 5 gears', {}],
-  ['Real car, 6 gears', { shifts: { gears: 6 } }],
+  ['Real car, 6 gears', {}],
+  ['Real car, 5 gears', { shifts: { gears: 5 } }],
   ['World v57 (in the game now)', V57],
   ['Kart + rubber squeak', { drift: { recipe: 'squeak', vol: 0.1, pitch: 1350, skrrt: 0.08 } }],
   ['Chunky toy truck', { engine: { idlePitch: 42, revRange: 70, shape: 0.7, sub: 0.5, brightGas: 1.4, chugRate: 2.4, chugDepth: 0.28, burble: 0.08 }, shifts: { gears: 5, downBlip: 0.35, downPops: 0.1, clickVol: 0.04 } }],
@@ -314,7 +319,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 function merged(...overs) { const s = clone(DEFAULTS); for (const over of overs) for (const k in over || {}) if (s[k]) Object.assign(s[k], over[k]); return s; }
 const DRAFT_KEY = 'tinycars.soundlab.v2';
 let P = merged();
-try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) P = merged(d); } catch { /* fresh start */ }
+try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { if (d.shifts && d.shifts.firstGear == null && d.shifts.style === 'real') Object.assign(d.shifts, { gears: 6, upDrop: DEFAULTS.shifts.upDrop }); P = merged(d); } } catch { /* fresh start */ }
 const saveDraft = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(P)); } catch { /* fine */ } };
 // Q is what you hear: your settings (A), or with B on, the page you're on swapped for the locked (or world) version
 let Q = P, ab = 'A', refMix = null;
@@ -496,14 +501,27 @@ function chirp(f, gain) {
 const keys = { gas: 0, brake: 0, left: 0, right: 0, drift: 0 };
 const D = { speed: 0, heading: -Math.PI / 2, slip: 0, drifting: false, driftT: 0, combo: 0, lastDriftEnd: -9, skid: 0, air: 0, boost: 0,
   throttle: 0, x: 0, y: 0, surf: 'road', inside: 0, caveOn: false, revInPlace: false };
-const S = { level: 0, rpm: 0, gear: 0, dip: 0, snapT: 0, blip: 0, load: 0, f: 58, plank: 0, pv: 0, acc: 0, chirpAcc: 0, burbleAcc: 0, wob: 0 };
+const S = { level: 0, rpm: 0, gear: 0, dip: 0, snapT: 0, blip: 0, kick: 0, load: 0, f: 58, plank: 0, pv: 0, acc: 0, chirpAcc: 0, burbleAcc: 0, wob: 0 };
 const SURFS = [['road', 'Road'], ['wood', 'Wood planks'], ['gravel', 'Gravel'], ['sand', 'Sand'], ['ice', 'Snow & ice'], ['grass', 'Grass']];
 const TICKS = { gravel: 1, sand: 0.5 };
 // shift points: n gears spread over the test car's top speed, low gears shorter when "short low gears" is up
+const gearCache = { key: '', pts: [] };
 function gearTable(sh = Q.shifts) {
   const n = sh.style === 'smooth' ? 1 : Math.max(1, Math.round(sh.gears)), top = LAB.maxSpeed * 1.02, g = [0];
-  for (let i = 1; i < n; i++) g.push(top * Math.pow(i / n, sh.shortLow));
-  g.push(n === 1 ? top : top * 1.3); // (top gear runs past top speed, so it never screams)
+  if (sh.style === 'real') {
+    // shift points by time at full gas, so 1st gear revs out for firstGear seconds and each next gear a bit longer
+    const key = [n, sh.firstGear, sh.gearGrow].join();
+    if (gearCache.key !== key) {
+      const vt = []; let v = 0; for (let t = 0; t < 12; t += 0.01) { vt.push(v); v += 6.5 * (1 - clamp(v / LAB.maxSpeed) ** 1.6) * 0.01; }
+      const at = (t) => vt[Math.min(vt.length - 1, Math.round(t * 100))];
+      const pts = []; let t = 0;
+      for (let i = 1; i < n; i++) { t += sh.firstGear * Math.pow(sh.gearGrow, i - 1); pts.push(Math.min(at(t), top * (0.6 + 0.4 * i / n))); }
+      for (let i = 1; i < pts.length; i++) pts[i] = Math.max(pts[i], pts[i - 1] + 0.4);
+      gearCache.key = key; gearCache.pts = pts;
+    }
+    g.push(...gearCache.pts);
+  } else for (let i = 1; i < n; i++) g.push(top * Math.pow(i / n, sh.shortLow));
+  g.push(n === 1 ? top : top * (sh.style === 'real' ? 1.15 : 1.3)); // (top gear runs past top speed, so it never screams)
   return g;
 }
 
@@ -606,12 +624,12 @@ function sound(dt, t) {
   const now = ctx.currentTime, T = (p, val, k = 0.06) => p.setTargetAtTime(val, now, k);
   // gears and shifts
   const g = gearIndex(av, S.gear);
-  if (g > S.gear) { S.snapT = sh.shiftTime; if (thr > 0.4 && v > 0) S.dip = sh.shiftTime; ONE.click(); }
+  if (g > S.gear) { S.snapT = sh.shiftTime; if (thr > 0.4 && v > 0) { S.dip = sh.shiftTime; if (sh.style === 'real') { S.kick = 1; if (sh.upPop > 0) ONE.pop(sh.upPop * S.level, sh.shiftTime * 0.4); } } ONE.click(); }
   else if (g < S.gear) {
     S.snapT = sh.style === 'real' ? sh.blipTime : sh.shiftTime;
     if (sh.style === 'real' && av > 2) { S.blip = 1; for (let i = 0; i < 2 + Math.round(Math.random()); i++) ONE.pop(sh.downPops * S.level, 0.04 + i * (0.05 + Math.random() * 0.05)); }
   }
-  S.gear = g; S.dip = Math.max(0, S.dip - dt); S.snapT = Math.max(0, S.snapT - dt);
+  S.gear = g; if (S.dip <= 0 && S.kick > 0) S.kick = Math.max(0, S.kick - dt / Math.max(0.05, sh.kickTime)); S.dip = Math.max(0, S.dip - dt); S.snapT = Math.max(0, S.snapT - dt);
   S.blip = Math.max(0, S.blip - dt / Math.max(0.05, sh.blipTime));
   const rev = v < -0.3;
   let rpm = rev ? clamp(av / 4.5) * 0.7 : rpmFor(av, g);
@@ -645,7 +663,7 @@ function sound(dt, t) {
   T(A.tone.frequency, vo === 'rec' ? 6000 * (1 - E.recMuffle * (1 - S.load) * 0.85) * dull : Math.min(16000, vo === 'sample' ? 16000 * dull : toneF * dull), 0.06);
   S.acc += ((thr > 0.3 && av > S.pv - 0.001 && av < LAB.maxSpeed - 0.5 ? 1 : 0) - S.acc) * Math.min(1, dt * 3);
   const quiet = 1 - offAmt * (1 - E.offDull * 0.5) * 0.8;
-  const eg = vo === 'off' ? 0 : S.level * (E.vol + E.revLoud * S.rpm + E.pullLoud * S.acc) * quiet * (S.dip > 0 ? 1 - sh.shiftQuiet : 1);
+  const eg = vo === 'off' ? 0 : S.level * (E.vol + E.revLoud * S.rpm + E.pullLoud * S.acc) * quiet * (S.dip > 0 ? 1 - sh.shiftQuiet : 1 + sh.upKick * S.kick * S.kick);
   T(A.eng.gain, eg, S.dip > 0 ? 0.03 : 0.08);
   // coasting burble
   if (vo !== 'off' && E.burble > 0 && S.load < 0.25 && S.rpm > 0.35 && av > 1 && !D.revInPlace) {
