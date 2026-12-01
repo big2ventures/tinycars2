@@ -94,6 +94,24 @@ kbd { font-family: var(--f-mono); font-size: 11px; background: var(--pad); borde
 .hist div { display: flex; gap: 8px; align-items: center; font-size: 13px; background: var(--pad); border-radius: 10px; padding: 5px 8px; flex-wrap: wrap; }
 .hist div span { flex: 1 1 150px; min-width: 0; }
 select { font: inherit; border-radius: 10px; border: 2px solid var(--line); background: var(--pad); color: var(--ink); padding: 4px 8px; }
+.knobs { display: grid; gap: 6px 18px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.knobs .sl label { font-size: 16px; font-family: var(--f-display); font-weight: 800; }
+.knobs .sl input[type=range] { height: 26px; }
+details.fine { margin-top: 14px; border-top: 2px dashed var(--line); padding-top: 8px; }
+details.fine summary { cursor: pointer; font-weight: 800; color: var(--sky); padding: 4px 0; }
+details.fine .sliders { margin-top: 8px; }
+.testbar { background: var(--pad); border-radius: 14px; padding: 10px; margin: 6px 0 12px; display: grid; gap: 8px; }
+.testbar .row b { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); }
+.tbtn.play::before { content: "▶ "; }
+.tbtn.playing { background: var(--mint); border-color: var(--mint); color: #fff; }
+.ab { display: inline-flex; border-radius: 999px; overflow: hidden; border: 2px solid var(--line); }
+.ab button { border: 0; background: transparent; color: var(--ink); font-weight: 800; padding: 5px 12px; font-size: 14px; }
+.ab button.sel { background: var(--grape); color: #fff; }
+.bcards { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+.bcard { background: var(--pad); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+.bcard .row { justify-content: space-between; }
+.bcard h3 { font-size: 18px; }
+.seg { display: inline-flex; gap: 4px; }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
 </style>
 
@@ -135,14 +153,11 @@ select { font: inherit; border-radius: 10px; border: 2px solid var(--line); back
       <div class="sub">Quick tests</div>
       <div class="row">
         <button class="tbtn" id="demo">▶ Demo lap (hands free)</button>
-        <button class="tbtn" id="rev">Rev in place <small>(hold gas + brake)</small></button>
         <button class="tbtn" id="cave">In the cave: off</button>
         <label class="row" style="gap:6px;font-weight:700;font-size:14px">Drift angle
           <input type="range" id="angle" min="0.2" max="1" step="0.01" value="0.6" style="accent-color:var(--sun)"></label>
       </div>
-      <div class="sub">Bumps</div>
-      <div class="oneshots" id="bumpBtns"></div>
-      <p class="keys">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive, <kbd>Space</kbd> drift, <kbd>J</kbd> jump, <kbd>B</kbd> boost, <kbd>E</kbd> next engine, <kbd>1</kbd>–<kbd>6</kbd> surfaces, <kbd>P</kbd> demo lap. Gas and brake together revs on the spot.</p>
+      <p class="keys">Keys: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive, <kbd>Space</kbd> drift, <kbd>J</kbd> jump, <kbd>B</kbd> boost, <kbd>E</kbd> next engine, <kbd>1</kbd>–<kbd>6</kbd> surfaces, <kbd>P</kbd> demo lap. Gas and brake together revs on the spot. Each tuning page has its own Listen buttons.</p>
     </section>
 
     <section class="card" aria-label="Tuning">
@@ -160,115 +175,136 @@ const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const $ = (id) => document.getElementById(id);
 
 // ---------------------------------------------------------------- the settings
-// Every number the sound uses, grouped by sound. "World v57" values are the ones in the world's sound.js today.
+// Slider rows: [key, label, min, max, step, hint, opts]. opts.main puts it on the page; everything else goes
+// under "Fine tune". opts.only hides a slider unless the page's choice (voice, style, recipe) is one of the listed.
 const SECTIONS = [
-  { id: 'engine', name: 'Engine & idle', note: 'The motor: its voice, how low it hums at idle, how high it revs, and how bright it gets when you press the gas.',
+  { id: 'engine', name: 'Engine', note: 'The motor itself: how big it sounds, how high it revs, and how it changes when you let go of the gas.',
     choice: { k: 'voice', label: 'Voice', opts: [['kart', 'Kart brrm'], ['putt', 'Putt-putt'], ['rc', 'RC buggy whine'], ['sample', 'My recording'], ['off', 'Off']] },
+    tests: [['idle', 'Idle'], ['revs', 'Rev on the spot'], ['pull', 'Pull away'], ['lift', 'Gas on, gas off']],
     sliders: [
-      ['vol', 'Loudness', 0, 0.2, 0.002],
-      ['idlePitch', 'Idle pitch (Hz)', 30, 130, 1, 'How low it hums standing still'],
-      ['revRange', 'Rev range (Hz)', 20, 260, 1, 'How far the pitch climbs in each gear'],
+      ['vol', 'Loudness', 0, 0.2, 0.002, '', { main: 1 }],
+      ['idlePitch', 'Size', 30, 130, 1, 'Low = big chunky motor, high = tiny motor', { main: 1 }],
+      ['revRange', 'Rev range', 20, 260, 1, 'How far the pitch climbs as it revs', { main: 1 }],
+      ['shape', 'Grit', 0.15, 0.9, 0.01, 'Low = round and soft, high = buzzier', { main: 1, only: ['kart', 'rc'] }],
+      ['offQuiet', 'Off-gas drop', 0, 1, 0.01, 'How much quieter and duller it gets when you let go', { main: 1 }],
+      ['puttPitch', 'Pop pitch', 60, 400, 1, '', { main: 1, only: ['putt'] }],
+      ['puttRate', 'Pops at idle', 3, 25, 0.5, 'Pops per second standing still', { main: 1, only: ['putt'] }],
+      ['rcMul', 'Whine height', 2, 10, 0.1, 'Times the kart pitch', { main: 1, only: ['rc'] }],
+      ['sampleHz', 'Recording base pitch (Hz)', 30, 400, 1, 'The pitch it was recorded at', { main: 1, only: ['sample'] }],
+      ['burble', 'Coasting burble', 0, 0.3, 0.005, 'Soft pops while rolling off the gas (0 = off)'],
+      ['burbleRate', 'Burble pops per second', 2, 30, 0.5],
+      ['offDull', 'Off-gas dullness', 0, 1, 0.01, 'Share of the off-gas drop that is muffling rather than volume'],
       ['gearStep', 'Pitch per gear (Hz)', 0, 30, 0.5, 'Higher gears start a bit higher'],
-      ['shape', 'Richness', 0.15, 0.9, 0.01, 'Low = round and soft, high = buzzier'],
-      ['sub', 'Low rumble', 0, 1, 0.01, 'A soft tone an octave below'],
+      ['sub', 'Low rumble', 0, 1, 0.01, 'A soft tone an octave below', { only: ['kart'] }],
       ['brightIdle', 'Brightness', 1, 6, 0.05, 'How open the tone is'],
       ['brightGas', 'Gas brightness', 0, 6, 0.05, 'Extra "vroom" while the gas is down'],
-      ['chugRate', 'Idle chug speed', 0, 10, 0.1, 'The slow swell at idle (per second)'],
-      ['chugDepth', 'Idle chug depth', 0, 0.6, 0.01],
+      ['chugRate', 'Idle chug speed', 0, 10, 0.1, 'The slow swell at idle (per second)', { only: ['kart'] }],
+      ['chugDepth', 'Idle chug depth', 0, 0.6, 0.01, '', { only: ['kart'] }],
       ['revLoud', 'Louder when revving', 0, 0.1, 0.001],
       ['pullLoud', 'Louder pulling away', 0, 0.1, 0.001, 'Fades back when cruising, so it never drones'],
       ['revUp', 'Rev-up speed', 1, 20, 0.5],
       ['revDown', 'Rev-down speed', 1, 20, 0.5],
-      ['puttPitch', 'Putt-putt pop pitch', 60, 400, 1, 'Putt-putt voice only'],
-      ['puttRate', 'Putt-putt pops at idle', 3, 25, 0.5, 'Putt-putt voice only'],
-      ['puttRange', 'Putt-putt extra pops', 0, 40, 0.5, 'Putt-putt voice only'],
-      ['rcMul', 'RC whine height', 2, 10, 0.1, 'RC voice only: times the kart pitch'],
-      ['sampleHz', 'Recording base pitch (Hz)', 30, 400, 1, '"My recording" voice: pitch it was recorded at'],
+      ['puttRange', 'Extra pops when revving', 0, 40, 0.5, '', { only: ['putt'] }],
       ['wobble', 'Idle body wobble', 0, 2, 0.05, 'How much the car shakes at idle (looks only)'],
     ] },
-  { id: 'gears', name: 'Gears', note: 'Shifting up: how many gears, how far the revs drop at each shift, and an optional little pop.',
+  { id: 'shifts', name: 'Gear shifts', note: 'What happens between gears. A real car drops its revs when it shifts up, and blips them back up when it shifts down.',
+    choice: { k: 'style', label: 'Style', opts: [['real', 'Real car'], ['step', 'Simple steps (world v57)'], ['smooth', 'No gears']] },
+    tests: [['upshift', 'Speed up through the gears'], ['downshift', 'Brake down through the gears'], ['coast', 'Roll to a stop']],
     sliders: [
-      ['gears', 'Gears', 1, 6, 1],
-      ['gearSpan', 'Speed per gear (m/s)', 1.5, 6, 0.1, 'World v57 shifts at about 3, 5.8 and 8.4'],
-      ['dipPitch', 'Rev drop at a shift', 0, 0.3, 0.005, 'Fraction the pitch dips'],
-      ['dipLoud', 'Quieter at a shift', 0, 0.8, 0.01],
-      ['dipTime', 'Shift length (s)', 0.04, 0.4, 0.01],
-      ['popVol', 'Shift pop', 0, 0.3, 0.005, 'A tiny blip on each upshift (0 = off)'],
-      ['popPitch', 'Shift pop pitch', 100, 900, 5],
-      ['maxSpeed', 'Test car top speed', 6, 16, 0.1, 'Lab only: how fast the test car goes'],
+      ['gears', 'Gears', 1, 8, 1, '', { main: 1, only: ['real', 'step'], seg: [4, 5, 6, 7] }],
+      ['upDrop', 'Upshift rev drop', 0, 0.3, 0.005, 'The little dip as it shifts up', { main: 1, only: ['real', 'step'] }],
+      ['downBlip', 'Downshift blip', 0, 0.6, 0.005, 'The quick rev-up as it shifts down', { main: 1, only: ['real'] }],
+      ['downPops', 'Downshift pops', 0, 0.3, 0.005, 'A couple of soft pops on each downshift', { main: 1, only: ['real'] }],
+      ['shortLow', 'Short low gears', 0.6, 1.8, 0.01, '1 = all gears equal; higher = short low gears and long high ones, like a real gearbox', { only: ['real', 'step'] }],
+      ['downAt', 'Downshift point', 0.5, 1, 0.01, 'Lower = holds each gear longer while slowing (1 = shifts back at the same speed)', { only: ['real', 'step'] }],
+      ['snap', 'Rev snap', 4, 40, 1, 'How fast the revs jump to the new gear', { only: ['real', 'step'] }],
+      ['shiftTime', 'Shift length (s)', 0.04, 0.4, 0.01, '', { only: ['real', 'step'] }],
+      ['shiftQuiet', 'Quieter during a shift', 0, 0.8, 0.01, '', { only: ['real', 'step'] }],
+      ['blipTime', 'Blip length (s)', 0.05, 0.6, 0.01, '', { only: ['real'] }],
+      ['clickVol', 'Gear click', 0, 0.3, 0.005, 'A tiny click on each upshift (0 = off)', { only: ['real', 'step'] }],
+      ['clickPitch', 'Gear click pitch', 100, 900, 5, '', { only: ['real', 'step'] }],
     ] },
-  { id: 'drift', name: 'Drift', note: 'The tyres sliding. Pick a recipe, then tune it. "Rubber squeak" is new: many tiny chirps, like sneakers on a gym floor. "My recording" plays a sound file you drop in below.',
+  { id: 'drift', name: 'Drift', note: 'The tyres sliding. "Rubber squeak" is many tiny chirps, like sneakers on a gym floor. "My recording" plays a sound file you drop in.',
     choice: { k: 'recipe', label: 'Recipe', opts: [['screech', 'Screech (world v57)'], ['squeak', 'Rubber squeak'], ['sample', 'My recording'], ['off', 'Off']] },
+    tests: [['drift1', 'Short drift'], ['drift3', 'Long drift'], ['combo', 'Drift combo'], ['skid', 'Hard brake']],
     sliders: [
-      ['vol', 'Loudness', 0, 0.4, 0.002],
-      ['pitch', 'Pitch (Hz)', 300, 2500, 5],
-      ['rise', 'Rises during long drifts (Hz)', 0, 300, 5],
-      ['angleVol', 'Louder at bigger angles', 0, 1, 0.01],
+      ['vol', 'Loudness', 0, 0.4, 0.002, '', { main: 1 }],
+      ['pitch', 'Pitch', 300, 2500, 5, '', { main: 1, only: ['screech', 'squeak'] }],
+      ['jitter', 'Roughness', 0, 400, 1, '', { main: 1, only: ['screech'] }],
+      ['scrape', 'Scrape', 0, 1, 0.01, 'A thin breath of noise on top', { main: 1, only: ['screech'] }],
+      ['chirps', 'Chirps per second', 5, 90, 1, '', { main: 1, only: ['squeak'] }],
+      ['chirpLen', 'Chirp length (ms)', 5, 120, 1, '', { main: 1, only: ['squeak'] }],
+      ['sampleRate', 'Recording speed', 0.4, 2, 0.01, '', { main: 1, only: ['sample'] }],
+      ['skrrt', 'Skrrt at the start', 0, 0.4, 0.005, 'A short chirp as each drift begins (0 = off)', { main: 1 }],
+      ['rise', 'Rises during long drifts (Hz)', 0, 300, 5, '', { only: ['screech', 'squeak'] }],
+      ['angleVol', 'Grows during a drift', 0, 1, 0.01],
       ['offroad', 'Loudness off the road', 0, 1, 0.01, 'On sand, grass and snow'],
       ['skid', 'Hard-brake screech', 0, 1, 0.01],
-      ['interval', 'Screech: second tone', 1, 1.6, 0.005, 'Ratio to the first tone (1 = none)'],
-      ['second', 'Screech: second tone level', 0, 1, 0.01],
-      ['jitter', 'Screech: roughness', 0, 400, 1, 'Pitch jitter in cents'],
-      ['jitterRate', 'Screech: jitter speed', 5, 120, 1],
-      ['rough', 'Screech: stutter', 0, 1, 0.01],
-      ['scrape', 'Screech: scrape', 0, 1, 0.01, 'A thin breath of noise on top'],
-      ['bandQ', 'Screech: focus', 0.3, 6, 0.05],
-      ['chirps', 'Squeak: chirps per second', 5, 90, 1],
-      ['chirpLen', 'Squeak: chirp length (ms)', 5, 120, 1],
-      ['chirpSpread', 'Squeak: pitch spread', 0, 0.5, 0.005],
-      ['chirpBend', 'Squeak: chirp bend', -0.5, 0.5, 0.01, 'Each chirp slides down (−) or up (+)'],
-      ['sampleRate', 'Recording speed', 0.4, 2, 0.01, '"My recording" only'],
-      ['skrrt', 'Skrrt at the start', 0, 0.4, 0.005, 'A short chirp as each drift begins (0 = off)'],
+      ['interval', 'Second tone', 1, 1.6, 0.005, 'Ratio to the first tone (1 = none)', { only: ['screech'] }],
+      ['second', 'Second tone level', 0, 1, 0.01, '', { only: ['screech'] }],
+      ['jitterRate', 'Jitter speed', 5, 120, 1, '', { only: ['screech'] }],
+      ['rough', 'Stutter', 0, 1, 0.01, '', { only: ['screech'] }],
+      ['bandQ', 'Focus', 0.3, 6, 0.05, '', { only: ['screech'] }],
+      ['chirpSpread', 'Chirp pitch spread', 0, 0.5, 0.005, '', { only: ['squeak'] }],
+      ['chirpBend', 'Chirp bend', -0.5, 0.5, 0.01, 'Each chirp slides down (−) or up (+)', { only: ['squeak'] }],
       ['skrrtLen', 'Skrrt length (s)', 0.05, 0.6, 0.01],
     ] },
-  { id: 'bumps', name: 'Bumps & boost', note: 'One-off sounds: landings, knocks, crashes, smashing a crate, the boost whoosh, wooden planks and gravel ticks. Use the buttons on the left to hear each one.',
+  { id: 'bumps', name: 'Bumps & boost', note: 'One-off sounds. Each card has its own play button.',
+    groups: [['land', 'Landing'], ['knock', 'Knock'], ['crash', 'Crash'], ['crunch', 'Crate smash'], ['boost', 'Boost'], ['plank', 'Wooden planks'], ['tick', 'Gravel']],
     sliders: [
-      ['landVol', 'Landing thud', 0, 0.8, 0.01], ['landPitch', 'Landing pitch (Hz)', 50, 400, 1],
-      ['knockVol', 'Knock', 0, 0.4, 0.005], ['knockPitch', 'Knock pitch (Hz)', 100, 800, 5],
-      ['crashVol', 'Crash', 0, 0.8, 0.01], ['crashPitch', 'Crash pitch (Hz)', 50, 300, 1],
-      ['crunchVol', 'Crate smash', 0, 0.4, 0.005],
-      ['boostVol', 'Boost whoosh', 0, 0.4, 0.005], ['boostLen', 'Boost length (s)', 0.15, 1.5, 0.01],
-      ['boostTone', 'Boost zing', 0, 0.2, 0.002, 'A rising tone inside the whoosh'],
-      ['plankVol', 'Plank clack', 0, 0.3, 0.005], ['plankGap', 'Plank spacing (m)', 0.1, 1, 0.01],
-      ['tickVol', 'Gravel ticks', 0, 0.12, 0.002], ['tickRate', 'Gravel ticks per m/s', 0, 3, 0.05],
+      ['landVol', 'Loudness', 0, 0.8, 0.01, '', { g: 'land' }], ['landPitch', 'Pitch (Hz)', 50, 400, 1, '', { g: 'land' }],
+      ['knockVol', 'Loudness', 0, 0.4, 0.005, '', { g: 'knock' }], ['knockPitch', 'Pitch (Hz)', 100, 800, 5, '', { g: 'knock' }],
+      ['crashVol', 'Loudness', 0, 0.8, 0.01, '', { g: 'crash' }], ['crashPitch', 'Pitch (Hz)', 50, 300, 1, '', { g: 'crash' }],
+      ['crunchVol', 'Loudness', 0, 0.4, 0.005, '', { g: 'crunch' }],
+      ['boostVol', 'Loudness', 0, 0.4, 0.005, '', { g: 'boost' }], ['boostLen', 'Length (s)', 0.15, 1.5, 0.01, '', { g: 'boost' }],
+      ['boostTone', 'Zing', 0, 0.2, 0.002, 'A rising tone inside the whoosh', { g: 'boost' }],
+      ['plankVol', 'Loudness', 0, 0.3, 0.005, '', { g: 'plank' }], ['plankGap', 'Plank spacing (m)', 0.1, 1, 0.01, '', { g: 'plank' }],
+      ['tickVol', 'Loudness', 0, 0.12, 0.002, '', { g: 'tick' }], ['tickRate', 'Ticks per m/s', 0, 3, 0.05, '', { g: 'tick' }],
     ] },
-  { id: 'room', name: 'Cave & mix', note: 'The echo in the pirate cave and tunnel, and the overall level.',
+  { id: 'room', name: 'Cave & mix', note: 'The echo in the pirate cave and the tunnel, and the overall level.',
+    tests: [['cave', 'Drive into the cave']],
     sliders: [
-      ['master', 'Master volume', 0, 1.5, 0.01],
+      ['master', 'Master volume', 0, 1.5, 0.01, '', { main: 1 }],
+      ['echoMix', 'Echo amount', 0, 1, 0.01, '', { main: 1 }],
+      ['muffle', 'Cave muffle (Hz)', 500, 8000, 50, 'Lower = more muffled', { main: 1 }],
       ['echoTime', 'Echo delay (s)', 0.03, 0.45, 0.005],
       ['echoFb', 'Echo repeats', 0, 0.85, 0.01],
-      ['echoMix', 'Echo amount', 0, 1, 0.01],
-      ['muffle', 'Cave muffle (Hz)', 500, 8000, 50, 'Lower = more muffled'],
     ] },
 ];
 const DEFAULTS = {
-  engine: { voice: 'kart', vol: 0.06, idlePitch: 58, revRange: 92, gearStep: 6, shape: 0.55, sub: 0.22, brightIdle: 2.4, brightGas: 2.2,
-    chugRate: 3.2, chugDepth: 0.18, revLoud: 0.025, pullLoud: 0.03, revUp: 7, revDown: 4, puttPitch: 150, puttRate: 11, puttRange: 17, rcMul: 4.5, sampleHz: 110, wobble: 1 },
-  gears: { gears: 4, gearSpan: 2.8, dipPitch: 0.08, dipLoud: 0.3, dipTime: 0.16, popVol: 0, popPitch: 320, maxSpeed: 11 },
+  engine: { voice: 'kart', vol: 0.06, idlePitch: 58, revRange: 92, gearStep: 4, shape: 0.55, sub: 0.22, brightIdle: 2.4, brightGas: 2.2,
+    chugRate: 3.2, chugDepth: 0.18, revLoud: 0.025, pullLoud: 0.02, revUp: 7, revDown: 4, offQuiet: 0.35, offDull: 0.5, burble: 0.04, burbleRate: 9,
+    puttPitch: 150, puttRate: 11, puttRange: 17, rcMul: 4.5, sampleHz: 110, wobble: 1 },
+  shifts: { style: 'real', gears: 5, upDrop: 0.08, downBlip: 0.28, downPops: 0.05, shortLow: 1.25, downAt: 0.75, snap: 16, shiftTime: 0.14, shiftQuiet: 0.3, blipTime: 0.2, clickVol: 0, clickPitch: 320 },
   drift: { recipe: 'screech', vol: 0.12, pitch: 1050, rise: 90, angleVol: 0.45, offroad: 0.45, skid: 0.55, interval: 1.19, second: 0.5, jitter: 130, jitterRate: 50,
     rough: 0.35, scrape: 0.55, bandQ: 0.8, chirps: 38, chirpLen: 28, chirpSpread: 0.06, chirpBend: -0.12, sampleRate: 1, skrrt: 0, skrrtLen: 0.18 },
   bumps: { landVol: 0.32, landPitch: 150, knockVol: 0.1, knockPitch: 260, crashVol: 0.34, crashPitch: 110, crunchVol: 0.12, boostVol: 0.14, boostLen: 0.42, boostTone: 0.03,
     plankVol: 0.07, plankGap: 0.32, tickVol: 0.025, tickRate: 1.1 },
   room: { master: 0.9, echoTime: 0.11, echoFb: 0.38, echoMix: 0.5, muffle: 2400 },
 };
+const V57 = { engine: { gearStep: 6, pullLoud: 0.03, offQuiet: 0, burble: 0 }, shifts: { style: 'step', gears: 4, shortLow: 1, downAt: 1, snap: 7, shiftTime: 0.16, upDrop: 0.08, shiftQuiet: 0.3 } };
 const PRESETS = [
-  ['World v57 (now)', {}],
-  ['Kart + rubber squeak', { drift: { recipe: 'squeak', vol: 0.1, pitch: 1350, chirps: 38, chirpLen: 28, chirpSpread: 0.06, chirpBend: -0.12, skrrt: 0.08 } }],
-  ['Chunky toy truck', { engine: { idlePitch: 42, revRange: 70, shape: 0.7, sub: 0.5, brightGas: 1.4, chugRate: 2.4, chugDepth: 0.28 }, gears: { gears: 3, gearSpan: 3.6, dipPitch: 0.12, popVol: 0.05 } }],
-  ['Zippy RC buggy', { engine: { voice: 'rc', vol: 0.045, idlePitch: 60, revRange: 120, shape: 0.3, sub: 0, brightIdle: 3, brightGas: 2, chugDepth: 0 }, gears: { gears: 1, gearSpan: 6, dipPitch: 0 }, drift: { recipe: 'squeak', pitch: 1700, chirps: 55, chirpLen: 18 } }],
-  ['Putt-putt scooter', { engine: { voice: 'putt', puttPitch: 170, puttRate: 9, puttRange: 22 }, drift: { recipe: 'squeak', pitch: 1200, vol: 0.09 } }],
+  ['Real car, 5 gears', {}],
+  ['Real car, 6 gears', { shifts: { gears: 6 } }],
+  ['World v57 (in the game now)', V57],
+  ['Kart + rubber squeak', { drift: { recipe: 'squeak', vol: 0.1, pitch: 1350, skrrt: 0.08 } }],
+  ['Chunky toy truck', { engine: { idlePitch: 42, revRange: 70, shape: 0.7, sub: 0.5, brightGas: 1.4, chugRate: 2.4, chugDepth: 0.28, burble: 0.08 }, shifts: { gears: 5, downBlip: 0.35, downPops: 0.1, clickVol: 0.04 } }],
+  ['Zippy RC buggy', { engine: { voice: 'rc', vol: 0.045, idlePitch: 60, revRange: 120, shape: 0.3, sub: 0, brightIdle: 3, brightGas: 2, chugDepth: 0, burble: 0 }, shifts: { style: 'smooth' }, drift: { recipe: 'squeak', pitch: 1700, chirps: 55, chirpLen: 18 } }],
+  ['Putt-putt scooter', { engine: { voice: 'putt', puttPitch: 170, puttRate: 9, puttRange: 22, burble: 0 }, shifts: { style: 'smooth' }, drift: { recipe: 'squeak', pitch: 1200, vol: 0.09 } }],
 ];
-
+const LAB = { maxSpeed: 11 };
 const clone = (o) => JSON.parse(JSON.stringify(o));
-function merged(over) { const s = clone(DEFAULTS); for (const k in over || {}) Object.assign(s[k] || (s[k] = {}), over[k]); return s; }
-const DRAFT_KEY = 'tinycars.soundlab.draft';
+function merged(...overs) { const s = clone(DEFAULTS); for (const over of overs) for (const k in over || {}) if (s[k]) Object.assign(s[k], over[k]); return s; }
+const DRAFT_KEY = 'tinycars.soundlab.v2';
 let P = merged();
 try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) P = merged(d); } catch { /* fresh start */ }
 const saveDraft = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(P)); } catch { /* fine */ } };
+// Q is what you hear: your settings (A), or with B on, the page you're on swapped for the locked (or world) version
+let Q = P, ab = 'A', refMix = null;
 
 // ---------------------------------------------------------------- audio
 let ctx = null, A = null, analyser = null;
-const samples = { engine: null, drift: null }; // decoded AudioBuffers the viewer dropped in (this browser only)
+const samples = { engine: null, drift: null };
 let noiseBuf = null;
 const noise = () => {
   if (noiseBuf) return noiseBuf;
@@ -278,7 +314,7 @@ const noise = () => {
 };
 function kartWave(shape) {
   const n = 9, re = new Float32Array(n), im = new Float32Array(n);
-  for (let i = 1; i < n; i++) im[i] = Math.pow(shape, i - 1) * (i === 1 ? 1 : 1);
+  for (let i = 1; i < n; i++) im[i] = Math.pow(shape, i - 1);
   return ctx.createPeriodicWave(re, im);
 }
 function puttBuffer(f) {
@@ -294,49 +330,46 @@ function gritBuffer(rate) {
 }
 function build() {
   const c = ctx, now = c.currentTime, G = (v) => { const g = c.createGain(); g.gain.value = v; return g; };
-  const out = G(P.room.master);
+  const out = G(Q.room.master);
   const comp = c.createDynamicsCompressor();
   comp.threshold.value = -14; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
   analyser = c.createAnalyser(); analyser.fftSize = 1024;
   out.connect(comp).connect(analyser).connect(c.destination);
   const bus = G(1), dry = c.createBiquadFilter(); dry.type = 'lowpass'; dry.frequency.value = 18000;
-  const send = G(0), delay = c.createDelay(0.5), fb = G(P.room.echoFb), wet = c.createBiquadFilter();
-  delay.delayTime.value = P.room.echoTime; wet.type = 'lowpass'; wet.frequency.value = 1400;
+  const send = G(0), delay = c.createDelay(0.5), fb = G(Q.room.echoFb), wet = c.createBiquadFilter();
+  delay.delayTime.value = Q.room.echoTime; wet.type = 'lowpass'; wet.frequency.value = 1400;
   bus.connect(dry).connect(out); bus.connect(send).connect(delay).connect(wet).connect(out); wet.connect(fb).connect(delay);
-  // engine
   const eng = G(0), tone = c.createBiquadFilter(); tone.type = 'lowpass'; tone.frequency.value = 300; tone.Q.value = 0.7;
   tone.connect(eng).connect(bus);
-  const kart = c.createOscillator(); kart.setPeriodicWave(kartWave(P.engine.shape));
-  const kartG = G(1), sub = c.createOscillator(), subG = G(P.engine.sub); sub.type = 'sine';
+  const kart = c.createOscillator(); kart.setPeriodicWave(kartWave(Q.engine.shape));
+  const kartG = G(1), sub = c.createOscillator(), subG = G(Q.engine.sub); sub.type = 'sine';
   kart.connect(kartG).connect(tone); sub.connect(subG).connect(kartG);
-  const chug = c.createOscillator(), chugAmt = G(0); chug.frequency.value = P.engine.chugRate; chug.connect(chugAmt).connect(kartG.gain);
-  const putt = c.createBufferSource(); putt.buffer = puttBuffer(P.engine.puttPitch); putt.loop = true;
+  const chug = c.createOscillator(), chugAmt = G(0); chug.frequency.value = Q.engine.chugRate; chug.connect(chugAmt).connect(kartG.gain);
+  const putt = c.createBufferSource(); putt.buffer = puttBuffer(Q.engine.puttPitch); putt.loop = true;
   const puttG = G(0); putt.connect(puttG).connect(tone);
   const rc = c.createOscillator(), rc2 = c.createOscillator(), rcG = G(0), rc2G = G(0.22); rc.type = 'sine'; rc2.type = 'sine';
   rc.connect(rcG).connect(tone); rc2.connect(rc2G).connect(rcG);
   const engSampG = G(0); engSampG.connect(tone);
-  // drift: screech (the world v57 recipe)
-  const gritF = c.createBufferSource(), gritA = c.createBufferSource(), grit = gritBuffer(P.drift.jitterRate);
+  const gritF = c.createBufferSource(), gritA = c.createBufferSource(), grit = gritBuffer(Q.drift.jitterRate);
   gritF.buffer = grit; gritA.buffer = grit; gritF.loop = gritA.loop = true; gritA.playbackRate.value = 1.37;
-  const sqA = c.createOscillator(), sqB = c.createOscillator(), sqAG = G(0.7), sqBG = G(0.7 * P.drift.second);
+  const sqA = c.createOscillator(), sqB = c.createOscillator(), sqAG = G(0.7), sqBG = G(0.7 * Q.drift.second);
   sqA.type = 'sawtooth'; sqB.type = 'sawtooth'; sqA.frequency.value = 1100; sqB.frequency.value = 1310;
-  const fmA = G(P.drift.jitter), fmB = G(P.drift.jitter * 0.85); gritF.connect(fmA).connect(sqA.detune); gritA.connect(fmB).connect(sqB.detune);
+  const fmA = G(Q.drift.jitter), fmB = G(Q.drift.jitter * 0.85); gritF.connect(fmA).connect(sqA.detune); gritA.connect(fmB).connect(sqB.detune);
   const scr = c.createBufferSource(); scr.buffer = noise(); scr.loop = true;
   const scrF = c.createBiquadFilter(); scrF.type = 'bandpass'; scrF.frequency.value = 2600; scrF.Q.value = 3;
-  const scrG = G(P.drift.scrape);
-  const band = c.createBiquadFilter(); band.type = 'bandpass'; band.frequency.value = 1600; band.Q.value = P.drift.bandQ;
+  const scrG = G(Q.drift.scrape);
+  const band = c.createBiquadFilter(); band.type = 'bandpass'; band.frequency.value = 1600; band.Q.value = Q.drift.bandQ;
   const sqF = c.createBiquadFilter(); sqF.type = 'lowpass'; sqF.frequency.value = 4800; sqF.Q.value = 0.5;
-  const rough = G(1 - P.drift.rough), amAmt = G(P.drift.rough); gritA.connect(amAmt).connect(rough.gain);
+  const rough = G(1 - Q.drift.rough), amAmt = G(Q.drift.rough); gritA.connect(amAmt).connect(rough.gain);
   const sqG = G(0);
   sqA.connect(sqAG).connect(band); sqB.connect(sqBG).connect(band); scr.connect(scrF).connect(scrG).connect(sqF);
   band.connect(sqF).connect(rough).connect(sqG).connect(bus);
-  // drift: squeak chirps go through their own band into this gain
   const chirpF = c.createBiquadFilter(); chirpF.type = 'bandpass'; chirpF.Q.value = 0.9; chirpF.frequency.value = 1400;
   const chirpG = G(0); chirpF.connect(chirpG).connect(bus);
   const drSampG = G(0); drSampG.connect(bus);
   [kart, sub, chug, putt, rc, rc2, gritF, gritA, scr, sqA, sqB].forEach((o) => o.start(now));
   A = { out, bus, dry, send, delay, fb, eng, tone, kart, kartG, sub, subG, chug, chugAmt, putt, puttG, rc, rc2, rcG, engSampG, engSamp: null,
-    gritF, gritA, sqA, sqB, sqBG, fmA, fmB, scrF, scrG, band, rough, amAmt, sqG, chirpF, chirpG, drSampG, drSamp: null, G };
+    gritF, gritA, sqA, sqB, sqBG, fmA, fmB, scrF, scrG, band, rough, amAmt, sqG, chirpF, chirpG, drSampG, drSamp: null };
   attachSample('engine'); attachSample('drift');
 }
 function attachSample(which) {
@@ -347,36 +380,25 @@ function attachSample(which) {
   s.connect(which === 'engine' ? A.engSampG : A.drSampG); s.start();
   A[key] = s;
 }
-// settings that live inside built nodes: push them in when a slider moves
-function applyStatic(sec, k) {
+// settings baked into built nodes: push them in when they change
+const baked = {};
+function applyStatic() {
   if (!A) return;
-  const now = ctx.currentTime;
-  if (sec === 'engine') {
-    if (k === 'shape') A.kart.setPeriodicWave(kartWave(P.engine.shape));
-    if (k === 'sub') A.subG.gain.setTargetAtTime(P.engine.sub, now, 0.03);
-    if (k === 'chugRate') A.chug.frequency.setTargetAtTime(P.engine.chugRate, now, 0.03);
-    if (k === 'puttPitch') { const s = ctx.createBufferSource(); s.buffer = puttBuffer(P.engine.puttPitch); s.loop = true; s.playbackRate.value = A.putt.playbackRate.value; s.connect(A.puttG); s.start(); try { A.putt.stop(); } catch {} A.putt = s; }
+  const now = ctx.currentTime, T = (p, v) => p.setTargetAtTime(v, now, 0.03), E = Q.engine, Dr = Q.drift, R = Q.room;
+  const changed = (k, v) => { if (baked[k] === v) return false; baked[k] = v; return true; };
+  if (changed('shape', E.shape)) A.kart.setPeriodicWave(kartWave(E.shape));
+  T(A.subG.gain, E.sub); T(A.chug.frequency, E.chugRate);
+  if (changed('puttPitch', E.puttPitch) && A.putt.buffer) { const s = ctx.createBufferSource(); s.buffer = puttBuffer(E.puttPitch); s.loop = true; s.playbackRate.value = A.putt.playbackRate.value; s.connect(A.puttG); s.start(); try { A.putt.stop(); } catch {} A.putt = s; }
+  T(A.sqBG.gain, 0.7 * Dr.second); T(A.fmA.gain, Dr.jitter); T(A.fmB.gain, Dr.jitter * 0.85); T(A.scrG.gain, Dr.scrape); T(A.band.Q, Dr.bandQ);
+  T(A.rough.gain, 1 - Dr.rough); T(A.amAmt.gain, Dr.rough);
+  if (changed('jitterRate', Dr.jitterRate)) {
+    const grit = gritBuffer(Dr.jitterRate), f = ctx.createBufferSource(), a = ctx.createBufferSource();
+    f.buffer = a.buffer = grit; f.loop = a.loop = true; a.playbackRate.value = 1.37;
+    f.connect(A.fmA); a.connect(A.fmB); a.connect(A.amAmt); f.start(); a.start();
+    try { A.gritF.stop(); A.gritA.stop(); } catch {} A.gritF = f; A.gritA = a;
   }
-  if (sec === 'drift') {
-    if (k === 'second') A.sqBG.gain.setTargetAtTime(0.7 * P.drift.second, now, 0.03);
-    if (k === 'jitter') { A.fmA.gain.setTargetAtTime(P.drift.jitter, now, 0.03); A.fmB.gain.setTargetAtTime(P.drift.jitter * 0.85, now, 0.03); }
-    if (k === 'scrape') A.scrG.gain.setTargetAtTime(P.drift.scrape, now, 0.03);
-    if (k === 'bandQ') A.band.Q.setTargetAtTime(P.drift.bandQ, now, 0.03);
-    if (k === 'rough') { A.rough.gain.setTargetAtTime(1 - P.drift.rough, now, 0.03); A.amAmt.gain.setTargetAtTime(P.drift.rough, now, 0.03); }
-    if (k === 'jitterRate') {
-      const grit = gritBuffer(P.drift.jitterRate), f = ctx.createBufferSource(), a = ctx.createBufferSource();
-      f.buffer = a.buffer = grit; f.loop = a.loop = true; a.playbackRate.value = 1.37;
-      f.connect(A.fmA); a.connect(A.fmB); a.connect(A.amAmt); f.start(); a.start();
-      try { A.gritF.stop(); A.gritA.stop(); } catch {} A.gritF = f; A.gritA = a;
-    }
-  }
-  if (sec === 'room') {
-    if (k === 'master') A.out.gain.setTargetAtTime(P.room.master, now, 0.03);
-    if (k === 'echoTime') A.delay.delayTime.setTargetAtTime(P.room.echoTime, now, 0.03);
-    if (k === 'echoFb') A.fb.gain.setTargetAtTime(P.room.echoFb, now, 0.03);
-  }
+  T(A.out.gain, R.master); T(A.delay.delayTime, R.echoTime); T(A.fb.gain, R.echoFb);
 }
-const applyAll = () => { for (const s of SECTIONS) for (const [k] of s.sliders) applyStatic(s.id, k); };
 
 // one-off sounds
 function blip({ f0, f1, len, type = 'sine', gain = 0.2, at = 0 }) {
@@ -394,28 +416,30 @@ function burst({ f0, f1 = f0, len, q = 1, gain = 0.15, type = 'bandpass', attack
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
   s.connect(f).connect(g).connect(A.bus); s.start(t, Math.random() * 0.5); s.stop(t + len + 0.05);
 }
-const B = () => P.bumps;
+const B = () => Q.bumps;
 const ONE = {
   land: (k = 1) => { blip({ f0: B().landPitch, f1: B().landPitch * 0.3, len: 0.22, gain: B().landVol * k }); burst({ f0: 500, f1: 120, len: 0.16, type: 'lowpass', gain: B().landVol * 0.38 * k }); },
   knock: (k = 1) => { blip({ f0: B().knockPitch, f1: B().knockPitch * 0.46, len: 0.09, type: 'triangle', gain: B().knockVol * k }); burst({ f0: 900, len: 0.05, q: 2, gain: B().knockVol * 0.5 * k }); },
   crash: () => { const p = B().crashPitch, v = B().crashVol; blip({ f0: p, f1: p * 0.36, len: 0.3, gain: v }); burst({ f0: 1400, f1: 300, len: 0.26, type: 'lowpass', gain: v * 0.65 }); blip({ f0: p * 3.8, f1: p * 1.7, len: 0.16, type: 'triangle', gain: v * 0.2, at: 0.05 }); },
   crunch: () => { burst({ f0: 2600, f1: 1200, len: 0.16, q: 1.5, gain: B().crunchVol }); blip({ f0: 330, f1: 160, len: 0.08, type: 'triangle', gain: B().crunchVol * 0.4 }); },
   boost: () => { const L = B().boostLen; burst({ f0: 350, f1: 3200, len: L, q: 2.5, gain: B().boostVol, attack: L * 0.28 }); blip({ f0: 520, f1: 1040, len: L * 0.52, type: 'triangle', gain: B().boostTone, at: 0.04 }); },
-  plank: (k = 1) => { blip({ f0: 210 + Math.random() * 40, f1: 120, len: 0.06, type: 'triangle', gain: B().plankVol * k }); },
-  tick: (k = 1) => { blip({ f0: 1500 + Math.random() * 900, f1: 700, len: 0.025, type: 'triangle', gain: B().tickVol * k }); },
-  pop: () => { blip({ f0: P.gears.popPitch, f1: P.gears.popPitch * 0.6, len: 0.05, type: 'triangle', gain: P.gears.popVol }); },
-  skrrt: (k = 1) => { if (!A || P.drift.skrrt <= 0) return; const t = ctx.currentTime, L = P.drift.skrrtLen, f = P.drift.pitch;
+  plank: (k = 1, at = 0) => { blip({ f0: 210 + Math.random() * 40, f1: 120, len: 0.06, type: 'triangle', gain: B().plankVol * k, at }); },
+  tick: (k = 1, at = 0) => { blip({ f0: 1500 + Math.random() * 900, f1: 700, len: 0.025, type: 'triangle', gain: B().tickVol * k, at }); },
+  click: () => { blip({ f0: Q.shifts.clickPitch, f1: Q.shifts.clickPitch * 0.6, len: 0.05, type: 'triangle', gain: Q.shifts.clickVol }); },
+  // a soft engine pop: what you hear coasting and on a downshift
+  pop: (k, at = 0) => { const f = S.f * (1.8 + Math.random() * 0.8); blip({ f0: f, f1: f * 0.45, len: 0.045 + Math.random() * 0.03, gain: k * (0.6 + Math.random() * 0.4), at }); },
+  skrrt: (k = 1) => { if (!A || Q.drift.skrrt <= 0) return; const t = ctx.currentTime, L = Q.drift.skrrtLen, f = Q.drift.pitch;
     const o = ctx.createOscillator(), bp = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = 'sawtooth';
     o.frequency.setValueAtTime(f * 1.45, t); o.frequency.exponentialRampToValueAtTime(f * 0.95, t + L);
     bp.type = 'bandpass'; bp.frequency.value = f * 1.5; bp.Q.value = 1.2;
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(P.drift.skrrt * k, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + L);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Q.drift.skrrt * k, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + L);
     o.connect(bp).connect(g).connect(A.bus); o.start(t); o.stop(t + L + 0.05); },
 };
 function chirp(f, gain) {
-  const t = ctx.currentTime + 0.01 + Math.random() * 0.01, L = P.drift.chirpLen / 1000, o = ctx.createOscillator(), g = ctx.createGain();
+  const t = ctx.currentTime + 0.01 + Math.random() * 0.01, L = Q.drift.chirpLen / 1000, o = ctx.createOscillator(), g = ctx.createGain();
   o.type = 'triangle';
-  const f0 = f * (1 + (Math.random() * 2 - 1) * P.drift.chirpSpread);
-  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(50, f0 * (1 + P.drift.chirpBend)), t + L);
+  const f0 = f * (1 + (Math.random() * 2 - 1) * Q.drift.chirpSpread);
+  o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(50, f0 * (1 + Q.drift.chirpBend)), t + L);
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + Math.min(0.006, L * 0.3)); g.gain.exponentialRampToValueAtTime(0.0001, t + L);
   o.connect(g).connect(A.chirpF); o.start(t); o.stop(t + L + 0.03);
 }
@@ -423,46 +447,78 @@ function chirp(f, gain) {
 // ---------------------------------------------------------------- the test car
 const keys = { gas: 0, brake: 0, left: 0, right: 0, drift: 0 };
 const D = { speed: 0, heading: -Math.PI / 2, slip: 0, drifting: false, driftT: 0, combo: 0, lastDriftEnd: -9, skid: 0, air: 0, boost: 0,
-  throttle: 0, x: 0, y: 0, surf: 'road', inside: 0, caveOn: false, landings: 0, revInPlace: false };
-const S = { level: 0, rpm: 0, gear: 0, dip: 0, f: 58, plank: 0, t: 0, pv: 0, acc: 0, chirpAcc: 0, wob: 0 };
+  throttle: 0, x: 0, y: 0, surf: 'road', inside: 0, caveOn: false, revInPlace: false };
+const S = { level: 0, rpm: 0, gear: 0, dip: 0, snapT: 0, blip: 0, load: 0, f: 58, plank: 0, pv: 0, acc: 0, chirpAcc: 0, burbleAcc: 0, wob: 0 };
 const SURFS = [['road', 'Road'], ['wood', 'Wood planks'], ['gravel', 'Gravel'], ['sand', 'Sand'], ['ice', 'Snow & ice'], ['grass', 'Grass']];
 const TICKS = { gravel: 1, sand: 0.5 };
-const gearTable = () => { const g = [0]; for (let i = 1; i < P.gears.gears; i++) g.push(i * P.gears.gearSpan); g.push(30); return g; };
-
-let demo = null;
-const DEMO = [ // [seconds, controls]
-  [0, {}], [1.6, { gas: 1 }], [5.2, { gas: 1, left: 1, drift: 1 }], [7.4, { gas: 1 }], [8.6, { gas: 1, jump: 1 }], [8.7, { gas: 1 }],
-  [10, { gas: 1, right: 1, drift: 1 }], [12.6, { gas: 1 }], [13.4, { boost: 1, gas: 1 }], [13.5, { gas: 1 }], [15, { brake: 1 }], [16.6, {}], [18.5, 'end'],
-];
-function runDemo(t) {
-  let cur = null;
-  for (const step of DEMO) if (step[0] <= t - demo.t0) cur = step;
-  if (cur !== demo.cur) {
-    demo.cur = cur;
-    if (cur[1] === 'end') { stopDemo(); return; }
-    for (const k in keys) keys[k] = cur[1][k] ? 1 : 0;
-    if (cur[1].jump) jump(); if (cur[1].boost) boost();
-  }
+// shift points: n gears spread over the test car's top speed, low gears shorter when "short low gears" is up
+function gearTable(sh = Q.shifts) {
+  const n = sh.style === 'smooth' ? 1 : Math.max(1, Math.round(sh.gears)), top = LAB.maxSpeed * 1.02, g = [0];
+  for (let i = 1; i < n; i++) g.push(top * Math.pow(i / n, sh.shortLow));
+  g.push(n === 1 ? top : top * 1.3); // (top gear runs past top speed, so it never screams)
+  return g;
 }
-function stopDemo() { demo = null; for (const k in keys) keys[k] = 0; $('demo').textContent = '▶ Demo lap (hands free)'; syncPads(); }
+
+// scripted manoeuvres: [seconds, controls]; 'end' finishes. init sets the car's speed first.
+const TESTS = {
+  idle: { init: 0, steps: [[0, {}], [3, 'end']] },
+  revs: { init: 0, steps: [[0, {}], [0.6, { gas: 1, brake: 1 }], [1.5, {}], [2.4, { gas: 1, brake: 1 }], [2.7, {}], [3.1, { gas: 1, brake: 1 }], [3.4, {}], [4.6, 'end']] },
+  pull: { init: 0, steps: [[0, {}], [0.6, { gas: 1 }], [5.5, {}], [7, 'end']] },
+  lift: { init: 5, steps: [[0, { gas: 1 }], [1.6, {}], [3.4, { gas: 1 }], [4.8, {}], [6.6, 'end']] },
+  upshift: { init: 0, steps: [[0, {}], [0.5, { gas: 1 }], [8, {}], [8.6, 'end']] },
+  downshift: { init: 'top', steps: [[0, { brake: 0.28 }], [4.4, {}], [5.6, 'end']] },
+  coast: { init: 'top', steps: [[0, {}], [7, 'end']] },
+  drift1: { init: 8, steps: [[0, { gas: 1 }], [0.4, { gas: 1, left: 1, drift: 1 }], [1.5, { gas: 1 }], [2.6, 'end']] },
+  drift3: { init: 8, steps: [[0, { gas: 1 }], [0.4, { gas: 1, left: 1, drift: 1 }], [4, { gas: 1 }], [5, 'end']] },
+  combo: { init: 8, steps: [[0, { gas: 1 }], [0.3, { gas: 1, left: 1, drift: 1 }], [1.3, { gas: 1 }], [1.7, { gas: 1, right: 1, drift: 1 }], [2.8, { gas: 1 }], [3.2, { gas: 1, left: 1, drift: 1 }], [4.6, { gas: 1 }], [5.4, 'end']] },
+  skid: { init: 10, steps: [[0, { brake: 1 }], [1.6, {}], [2.4, 'end']] },
+  cave: { init: 6, steps: [[0, { gas: 1 }], [1, { gas: 1, cave: 1 }], [5, { gas: 1 }], [7, 'end']] },
+  demo: { init: 0, steps: [[0, {}], [1.6, { gas: 1 }], [6, { gas: 1, left: 1, drift: 1 }], [8.2, { gas: 1 }], [9.4, { gas: 1, jump: 1 }], [9.5, { gas: 1 }],
+    [10.8, { gas: 1, right: 1, drift: 1 }], [13.4, { gas: 1 }], [14.2, { boost: 1, gas: 1 }], [14.3, { gas: 1 }], [16, { brake: 0.3 }], [19.5, {}], [21, 'end']] },
+};
+let run = null, repeat = false;
+function startTest(id) {
+  start();
+  if (run && run.id === id) { stopTest(); return; }
+  const T = TESTS[id];
+  D.speed = T.init === 'top' ? LAB.maxSpeed * 0.97 : T.init; D.slip = 0; D.drifting = false; D.caveOn = false; D.boost = 0;
+  S.gear = gearIndex(Math.abs(D.speed), 0, true); S.rpm = rpmFor(Math.abs(D.speed), S.gear);
+  run = { id, t0: performance.now() / 1000, cur: null };
+  markPlaying();
+}
+function stopTest() { run = null; for (const k in keys) keys[k] = 0; D.caveOn = false; syncPads(); markPlaying(); }
+function runScript(t) {
+  const T = TESTS[run.id]; let cur = null;
+  for (const st of T.steps) if (st[0] <= t - run.t0) cur = st;
+  if (cur === run.cur) return;
+  run.cur = cur;
+  if (cur[1] === 'end') { if (repeat && run.id !== 'demo') { const id = run.id; run = null; startTest(id); } else stopTest(); return; }
+  for (const k in keys) keys[k] = cur[1][k] || 0;
+  D.caveOn = !!cur[1].cave;
+  if (cur[1].jump) jump(); if (cur[1].boost) boost();
+  syncPads();
+}
+function markPlaying() {
+  document.querySelectorAll('[data-test]').forEach((b) => { const on = run && run.id === b.dataset.test; b.classList.toggle('playing', !!on); });
+  $('demo').textContent = run && run.id === 'demo' ? '■ Stop demo' : '▶ Demo lap (hands free)';
+}
 function jump() { if (D.air <= 0) D.air = 0.55; }
 function boost() { D.boost = 1.1; ONE.boost(); }
 
 function simulate(dt, t) {
-  if (demo) runDemo(t);
-  const thr = keys.gas ? 1 : 0, brk = keys.brake ? 1 : 0, steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+  if (run) runScript(t);
+  const thr = keys.gas ? 1 : 0, brk = keys.brake, steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
   D.throttle += (thr - D.throttle) * Math.min(1, dt * 10);
-  const top = P.gears.maxSpeed * (D.boost > 0 ? 1.3 : 1);
-  D.revInPlace = thr && brk && Math.abs(D.speed) < 0.5;
+  const top = LAB.maxSpeed * (D.boost > 0 ? 1.3 : 1);
+  D.revInPlace = !!(thr && brk && Math.abs(D.speed) < 0.5);
   if (D.revInPlace) D.speed *= Math.max(0, 1 - dt * 8);
   else if (thr) D.speed += (D.speed < 0 ? 12 : 6.5 * (1 - clamp(D.speed / top) ** 1.6)) * dt;
-  else if (brk) D.speed += (D.speed > 0.2 ? -11 : -4 * (1 + D.speed / 4.5)) * dt;
+  else if (brk) D.speed += (D.speed > 0.2 ? -11 * brk : -4 * (1 + D.speed / 4.5)) * dt;
   else D.speed *= Math.max(0, 1 - dt * 0.55);
+  if (!thr && brk && brk < 1 && D.speed < 0.2) D.speed = Math.max(0, D.speed);
   if (D.boost > 0) { D.speed += 6 * dt; D.boost -= dt; }
   D.speed = clamp(D.speed, -4.5, top + 2);
-  const grounded = D.air <= 0;
-  // drifting: hold drift while moving
-  const wasDrift = D.drifting;
+  const grounded = D.air <= 0, wasDrift = D.drifting;
   D.drifting = !!keys.drift && D.speed > 2.5 && grounded;
   if (D.drifting && !wasDrift) { if (t - D.lastDriftEnd < 1.5) D.combo++; else D.combo = 1; if (S.level > 0.5) ONE.skrrt(); }
   if (!D.drifting && wasDrift) D.lastDriftEnd = t;
@@ -471,52 +527,82 @@ function simulate(dt, t) {
   const slipTo = D.drifting ? dir * (ang * 0.85 + Math.abs(steer) * 0.12) : 0;
   D.slip += (slipTo - D.slip) * Math.min(1, dt * (D.drifting ? 4 : 6));
   if (D.drifting) D.speed -= 0.6 * dt;
-  D.skid = brk && D.speed > 4 && grounded ? Math.min(1, D.skid + dt * 6) : Math.max(0, D.skid - dt * 3);
+  D.skid = brk > 0.6 && D.speed > 4 && grounded ? Math.min(1, D.skid + dt * 6) : Math.max(0, D.skid - dt * 3);
   D.heading += steer * dt * (1.7 + (D.drifting ? 1 : 0)) * clamp(Math.abs(D.speed) / 3) * Math.sign(D.speed || 1);
   D.x += Math.cos(D.heading) * D.speed * dt; D.y += Math.sin(D.heading) * D.speed * dt;
-  if (D.air > 0) { D.air -= dt; if (D.air <= 0) { D.landings++; ONE.land(0.85); } }
+  if (D.air > 0) { D.air -= dt; if (D.air <= 0) ONE.land(0.85); }
   D.inside += ((D.caveOn ? 1 : 0) - D.inside) * Math.min(1, dt * 3);
+}
+// which gear for this speed (with the downshift point, so a real gearbox holds a gear while slowing)
+function gearIndex(av, g, fresh) {
+  const G = gearTable(), sh = Q.shifts, down = sh.style === 'real' || sh.style === 'step' ? sh.downAt : 1;
+  if (fresh) { g = 0; while (g < G.length - 2 && av > G[g + 1]) g++; return g; }
+  while (g < G.length - 2 && av > G[g + 1]) g++;
+  while (g > 0 && av < G[g] * down) g--;
+  return g;
+}
+function rpmFor(av, g) {
+  const G = gearTable();
+  if (Q.shifts.style === 'smooth') return av < 0.4 ? 0 : 0.18 + 0.82 * clamp(av / LAB.maxSpeed);
+  if (g === 0 && av < 0.4) return 0;
+  const frac = clamp((av - G[g]) / (G[g + 1] - G[g]), -0.35, 1);
+  return Math.max(0.12, 0.28 + 0.72 * frac);
 }
 
 function sound(dt, t) {
-  S.t = t;
   S.level += ((ctx ? 1 : 0) - S.level) * Math.min(1, dt * 3);
-  const av = Math.abs(D.speed), thr = D.throttle, v = D.speed;
-  // (the idle body wobble, for the picture)
-  S.wob = S.level * clamp(1 - av / 2.2) * (D.air > 0 ? 0 : 1) * P.engine.wobble;
+  const av = Math.abs(D.speed), thr = D.throttle, v = D.speed, E = Q.engine, sh = Q.shifts;
+  S.wob = S.level * clamp(1 - av / 2.2) * (D.air > 0 ? 0 : 1) * E.wobble;
   if (!A) return;
-  const now = ctx.currentTime, T = (p, val, k = 0.06) => p.setTargetAtTime(val, now, k), E = P.engine;
-  const GEARS = gearTable();
-  let g = 0; while (g < GEARS.length - 2 && av > GEARS[g + 1]) g++;
-  if (g > S.gear && thr > 0.4 && v > 0) { S.dip = P.gears.dipTime; ONE.pop(); }
-  S.gear = g; S.dip = Math.max(0, S.dip - dt);
-  const frac = clamp((av - GEARS[g]) / (GEARS[g + 1] - GEARS[g]));
+  applyStatic();
+  const now = ctx.currentTime, T = (p, val, k = 0.06) => p.setTargetAtTime(val, now, k);
+  // gears and shifts
+  const g = gearIndex(av, S.gear);
+  if (g > S.gear) { S.snapT = sh.shiftTime; if (thr > 0.4 && v > 0) S.dip = sh.shiftTime; ONE.click(); }
+  else if (g < S.gear) {
+    S.snapT = sh.style === 'real' ? sh.blipTime : sh.shiftTime;
+    if (sh.style === 'real' && av > 2) { S.blip = 1; for (let i = 0; i < 2 + Math.round(Math.random()); i++) ONE.pop(sh.downPops * S.level, 0.04 + i * (0.05 + Math.random() * 0.05)); }
+  }
+  S.gear = g; S.dip = Math.max(0, S.dip - dt); S.snapT = Math.max(0, S.snapT - dt);
+  S.blip = Math.max(0, S.blip - dt / Math.max(0.05, sh.blipTime));
   const rev = v < -0.3;
-  let rpm = rev ? clamp(av / 4.5) * 0.7 : g === 0 && av < 0.4 ? 0 : 0.28 + 0.72 * frac;
+  let rpm = rev ? clamp(av / 4.5) * 0.7 : rpmFor(av, g);
   if (D.revInPlace || D.air > 0) rpm = Math.max(rpm, thr * 0.95);
-  S.rpm += (rpm + thr * 0.08 - S.rpm) * Math.min(1, dt * (rpm > S.rpm ? E.revUp : E.revDown));
-  const dip = S.dip > 0 ? 1 - P.gears.dipPitch : 1;
+  rpm += sh.style === 'real' ? sh.downBlip * Math.sin(Math.PI * Math.min(1, S.blip * 1.4)) * (S.blip > 0 ? 1 : 0) : 0;
+  const rate = S.snapT > 0 ? sh.snap : rpm > S.rpm ? E.revUp : E.revDown;
+  S.rpm += (rpm + thr * 0.08 - S.rpm) * Math.min(1, dt * rate);
+  // load: on the gas (1) or coasting (0); a downshift blip counts as a dab of gas
+  S.load += (Math.max(thr, S.blip * 0.8) - S.load) * Math.min(1, dt * 6);
+  const offAmt = E.offQuiet * (1 - S.load) * clamp((S.rpm - 0.2) / 0.3);
+  const dip = S.dip > 0 ? 1 - sh.upDrop : 1;
   const f = (rev ? E.idlePitch + 6 : E.idlePitch + g * E.gearStep) + S.rpm * (rev ? E.revRange * 0.43 : E.revRange);
   S.f = f * dip;
   const vo = E.voice;
-  T(A.kart.frequency, S.f, 0.05); T(A.sub.frequency, S.f / 2, 0.05);
-  T(A.rc.frequency, S.f * E.rcMul, 0.05); T(A.rc2.frequency, S.f * E.rcMul * 2, 0.05);
+  T(A.kart.frequency, S.f, 0.04); T(A.sub.frequency, S.f / 2, 0.04);
+  T(A.rc.frequency, S.f * E.rcMul, 0.04); T(A.rc2.frequency, S.f * E.rcMul * 2, 0.04);
   T(A.putt.playbackRate, (E.puttRate + S.rpm * E.puttRange + thr * 2) / 12, 0.06);
   if (A.engSamp) T(A.engSamp.playbackRate, S.f / E.sampleHz, 0.05);
   T(A.kartG.gain, vo === 'kart' ? 1 : 0, 0.05); T(A.puttG.gain, vo === 'putt' ? 2.6 : 0, 0.05);
   T(A.rcG.gain, vo === 'rc' ? 0.8 : 0, 0.05); T(A.engSampG.gain, vo === 'sample' && A.engSamp ? 3 : 0, 0.05);
   T(A.chugAmt.gain, vo === 'kart' ? E.chugDepth * (1 - clamp(S.rpm / 0.4)) : 0, 0.15);
-  const toneF = vo === 'rc' ? Math.max(600, S.f * E.rcMul * (1 + 0.6 * thr)) * (E.brightIdle / 2.4) : Math.max(220, S.f * (E.brightIdle + E.brightGas * thr));
-  T(A.tone.frequency, Math.min(16000, vo === 'sample' ? 16000 : toneF), 0.08);
-  S.acc += ((thr > 0.3 && av > S.pv - 0.001 && av < P.gears.maxSpeed - 0.5 ? 1 : 0) - S.acc) * Math.min(1, dt * 3);
-  const eg = vo === 'off' ? 0 : S.level * (E.vol + E.revLoud * S.rpm + E.pullLoud * S.acc) * (S.dip > 0 ? 1 - P.gears.dipLoud : 1);
-  T(A.eng.gain, eg, S.dip > 0 ? 0.03 : 0.1);
+  const dull = 1 - offAmt * E.offDull * 0.75;
+  const toneF = vo === 'rc' ? Math.max(600, S.f * E.rcMul * (1 + 0.6 * S.load)) * (E.brightIdle / 2.4) : Math.max(220, S.f * (E.brightIdle + E.brightGas * S.load));
+  T(A.tone.frequency, Math.min(16000, vo === 'sample' ? 16000 * dull : toneF * dull), 0.06);
+  S.acc += ((thr > 0.3 && av > S.pv - 0.001 && av < LAB.maxSpeed - 0.5 ? 1 : 0) - S.acc) * Math.min(1, dt * 3);
+  const quiet = 1 - offAmt * (1 - E.offDull * 0.5) * 0.8;
+  const eg = vo === 'off' ? 0 : S.level * (E.vol + E.revLoud * S.rpm + E.pullLoud * S.acc) * quiet * (S.dip > 0 ? 1 - sh.shiftQuiet : 1);
+  T(A.eng.gain, eg, S.dip > 0 ? 0.03 : 0.08);
+  // coasting burble
+  if (vo !== 'off' && E.burble > 0 && S.load < 0.25 && S.rpm > 0.35 && av > 1 && !D.revInPlace) {
+    S.burbleAcc += dt * E.burbleRate * (0.4 + Math.random() * 1.2);
+    if (S.burbleAcc >= 1) { S.burbleAcc = 0; ONE.pop(E.burble * S.level * clamp((S.rpm - 0.35) / 0.3)); }
+  } else S.burbleAcc = 0;
   // surfaces
-  const grounded = D.air <= 0, surf = D.surf, bb = P.bumps;
+  const grounded = D.air <= 0, surf = D.surf, bb = Q.bumps;
   if (surf === 'wood' && grounded && av > 0.5) { S.plank += av * dt / bb.plankGap; if (S.plank >= 1) { S.plank %= 1; ONE.plank(clamp(av / 8, 0.3, 1)); } }
   else if (TICKS[surf] && grounded && av > 0.8 && Math.random() < dt * Math.min(9, av * bb.tickRate) * TICKS[surf]) ONE.tick(TICKS[surf] * clamp(av / 6, 0.4, 1));
   // drift
-  const dr = P.drift, onRoad = surf === 'road' || surf === 'wood';
+  const dr = Q.drift, onRoad = surf === 'road' || surf === 'wood';
   const tier = Math.min(3, Math.floor(D.driftT / 1.1) + Math.max(0, D.combo - 1));
   const slide = D.drifting ? clamp(Math.abs(D.slip) / 0.55) * ((1 - dr.angleVol) + dr.angleVol * clamp(D.driftT / 2)) : 0;
   const skid = clamp(D.skid * 1.2) * (onRoad ? 1 : 0.35);
@@ -533,10 +619,9 @@ function sound(dt, t) {
     S.chirpAcc += dt * dr.chirps * (0.5 + 0.5 * squeal);
     let n = 0; while (S.chirpAcc >= 1 && n++ < 8) { S.chirpAcc -= 1; chirp(pf, 0.25 + Math.random() * 0.25); }
   } else S.chirpAcc = 0;
-  // cave
   const k = clamp(D.inside);
-  T(A.dry.frequency, 18000 * (1 - k) + P.room.muffle * k, 0.15);
-  T(A.send.gain, P.room.echoMix * k, 0.15);
+  T(A.dry.frequency, 18000 * (1 - k) + Q.room.muffle * k, 0.15);
+  T(A.send.gain, Q.room.echoMix * k, 0.15);
   S.pv = av;
 }
 
@@ -546,39 +631,30 @@ const marks = [], puffs = [];
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const SURF_COL = { road: ['#9aa7b8', '#8d9aab'], wood: ['#d9a86a', '#c99556'], gravel: ['#c9c1b3', '#b9b0a0'], sand: ['#f3d98f', '#ead07f'], ice: ['#eaf6ff', '#d8ecfb'], grass: null };
 function draw(t) {
-  const W = cv.width, H = cv.height, PX = 34; // pixels per metre
-  const cx = W / 2, cy = H / 2 + 40;
+  const W = cv.width, H = cv.height, PX = 40, cx = W / 2, cy = H / 2 + 40;
   const col = SURF_COL[D.surf] || [css('--mat'), css('--mat2')];
   g2.fillStyle = col[0]; g2.fillRect(0, 0, W, H);
-  // a checker play mat that slides under the car
   const tile = 2.4 * PX, ox = ((-D.x * PX) % (tile * 2) + tile * 2) % (tile * 2), oy = ((-D.y * PX) % (tile * 2) + tile * 2) % (tile * 2);
   g2.fillStyle = col[1];
-  for (let x = -tile * 2; x < W + tile * 2; x += tile) for (let y = -tile * 2; y < H + tile * 2; y += tile) {
-    const ix = Math.round((x - (-tile * 2)) / tile), iy = Math.round((y - (-tile * 2)) / tile);
-    if ((ix + iy) % 2) g2.fillRect(x + ox - tile, y + oy - tile, tile, tile);
-  }
-  if (D.surf === 'wood') { g2.strokeStyle = 'rgba(90,55,20,.25)'; g2.lineWidth = 2; const gap = P.bumps.plankGap * PX, o2 = (((-D.x) * PX) % gap + gap) % gap; for (let x = o2; x < W; x += gap) { g2.beginPath(); g2.moveTo(x, 0); g2.lineTo(x, H); g2.stroke(); } }
-  // skid marks
+  for (let ix = 0, x = -tile * 2; x < W + tile * 2; x += tile, ix++) for (let iy = 0, y = -tile * 2; y < H + tile * 2; y += tile, iy++) if ((ix + iy) % 2) g2.fillRect(x + ox - tile, y + oy - tile, tile, tile);
+  if (D.surf === 'wood') { g2.strokeStyle = 'rgba(90,55,20,.25)'; g2.lineWidth = 2; const gap = Q.bumps.plankGap * PX, o2 = (((-D.x) * PX) % gap + gap) % gap; for (let x = o2; x < W; x += gap) { g2.beginPath(); g2.moveTo(x, 0); g2.lineTo(x, H); g2.stroke(); } }
   const fly = D.air > 0 ? Math.sin(Math.PI * (1 - D.air / 0.55)) : 0;
   if ((D.drifting || D.skid > 0.3) && D.air <= 0) marks.push({ x: D.x, y: D.y, h: D.heading + D.slip, t });
   while (marks.length > 400 || (marks.length && t - marks[0].t > 6)) marks.shift();
   g2.fillStyle = 'rgba(40,40,50,.22)';
   for (const m of marks) { const sx = cx + (m.x - D.x) * PX, sy = cy + (m.y - D.y) * PX;
-    for (const s of [-1, 1]) { const px = sx - Math.cos(m.h) * 18 + Math.cos(m.h + Math.PI / 2) * 11 * s, py = sy - Math.sin(m.h) * 18 + Math.sin(m.h + Math.PI / 2) * 11 * s; g2.fillRect(px - 2.5, py - 2.5, 5, 5); } }
-  // smoke puffs and sparks
+    for (const s of [-1, 1]) { const px = sx - Math.cos(m.h) * 21 + Math.cos(m.h + Math.PI / 2) * 13 * s, py = sy - Math.sin(m.h) * 21 + Math.sin(m.h + Math.PI / 2) * 13 * s; g2.fillRect(px - 3, py - 3, 6, 6); } }
   const tier = Math.min(3, Math.floor(D.driftT / 1.1) + Math.max(0, D.combo - 1));
-  if (D.drifting && Math.random() < 0.7) puffs.push({ x: D.x - Math.cos(D.heading) * 0.6, y: D.y - Math.sin(D.heading) * 0.6, r: 6, a: 0.55, spark: Math.random() < 0.4, tier });
-  for (let i = puffs.length - 1; i >= 0; i--) { const p = puffs[i]; p.r += 0.6; p.a -= 0.012; if (p.a <= 0) { puffs.splice(i, 1); continue; }
+  if (D.drifting && Math.random() < 0.7) puffs.push({ x: D.x - Math.cos(D.heading) * 0.6, y: D.y - Math.sin(D.heading) * 0.6, r: 7, a: 0.55, spark: Math.random() < 0.4, tier });
+  for (let i = puffs.length - 1; i >= 0; i--) { const p = puffs[i]; p.r += 0.7; p.a -= 0.012; if (p.a <= 0) { puffs.splice(i, 1); continue; }
     const sx = cx + (p.x - D.x) * PX, sy = cy + (p.y - D.y) * PX;
     g2.fillStyle = p.spark ? ['#ffd34d', '#ff9c3c', '#4db8ff', '#c97bff'][p.tier] : `rgba(255,255,255,${p.a})`;
-    g2.beginPath(); g2.arc(sx, sy, p.spark ? 3 : p.r, 0, 7); g2.fill(); }
-  // the car
+    g2.beginPath(); g2.arc(sx, sy, p.spark ? 3.5 : p.r, 0, 7); g2.fill(); }
   const wob = S.wob * 1.6 * Math.sin(t * 2 * Math.PI * 7.3);
-  g2.save(); g2.translate(cx, cy);
+  g2.save(); g2.translate(cx, cy); g2.scale(1.2, 1.2);
   g2.fillStyle = 'rgba(0,0,0,.18)'; g2.beginPath(); g2.ellipse(4 + fly * 14, 6 + fly * 14, 32 - fly * 4, 20 - fly * 3, D.heading + D.slip, 0, 7); g2.fill();
   g2.translate(0, -fly * 18); g2.scale(1 + fly * 0.15, 1 + fly * 0.15);
-  g2.rotate(D.heading + D.slip);
-  g2.translate(wob * 0.4, wob);
+  g2.rotate(D.heading + D.slip); g2.translate(wob * 0.4, wob);
   g2.fillStyle = '#263042';
   for (const [wx, wy] of [[15, -15], [15, 15], [-15, -15], [-15, 15]]) { g2.save(); g2.translate(wx, wy); if (wx > 0) g2.rotate(((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * 0.35); g2.beginPath(); g2.roundRect(-7, -4, 14, 8, 3); g2.fill(); g2.restore(); }
   g2.fillStyle = '#ff5a4f'; g2.beginPath(); g2.roundRect(-27, -14, 54, 28, 11); g2.fill();
@@ -588,26 +664,31 @@ function draw(t) {
   if (D.boost > 0) { g2.fillStyle = '#ffb4e0'; g2.beginPath(); g2.moveTo(-27, -6); g2.lineTo(-27 - 18 - Math.random() * 10, 0); g2.lineTo(-27, 6); g2.fill(); }
   g2.restore();
   if (D.inside > 0.02) { g2.fillStyle = `rgba(20,24,44,${0.55 * D.inside})`; g2.fillRect(0, 0, W, H); }
-  // scope
   if (analyser) {
     const buf = new Uint8Array(analyser.fftSize); analyser.getByteTimeDomainData(buf);
     s2.clearRect(0, 0, sc.width, sc.height); s2.strokeStyle = '#3c8cff'; s2.lineWidth = 2.5; s2.beginPath();
-    for (let i = 0; i < 240; i++) { const v = buf[Math.floor(i * buf.length / 240)] / 128 - 1; s2.lineTo(i, 40 - v * 36); } s2.stroke();
+    for (let i = 0; i < 240; i++) { const vv = buf[Math.floor(i * buf.length / 240)] / 128 - 1; s2.lineTo(i, 40 - vv * 36); } s2.stroke();
   }
 }
 
 // ---------------------------------------------------------------- the panel
-let tab = 'engine', locked = {}, history = [], db = null, dbState = 'connecting';
+let tab = 'engine', locked = {}, history = [], db = null, dbState = 'connecting', fineOpen = false;
 const fmt = (v, step) => { const d = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3; return (+v).toFixed(d); };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-function secDiffers(id) { return locked[id] ? !same(pick(P[id], id), pick(locked[id].settings, id)) : false; }
-function pick(o, id) { const s = SECTIONS.find((x) => x.id === id), r = {}; if (s.choice) r[s.choice.k] = o?.[s.choice.k]; for (const [k] of s.sliders) r[k] = o?.[k]; return r; }
+const secOf = (id) => SECTIONS.find((x) => x.id === id);
+function pick(o, id) { const s = secOf(id), r = {}; if (s.choice) r[s.choice.k] = o?.[s.choice.k]; for (const [k] of s.sliders) r[k] = o?.[k]; return r; }
+const secDiffers = (id) => locked[id] ? !same(pick(P[id], id), pick(merged({ [id]: locked[id].settings })[id], id)) : false;
+const refFor = (id) => locked[id] ? merged({ [id]: locked[id].settings })[id] : merged(V57)[id];
+const refName = (id) => locked[id] ? 'locked' : 'game now';
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const when = (ms) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+function setAB(v) { ab = v; refMix = null; if (ab === 'B' && secOf(tab)) { refMix = clone(P); refMix[tab] = refFor(tab); } Q = refMix || P; document.querySelectorAll('.ab button').forEach((b) => b.classList.toggle('sel', b.dataset.ab === ab)); }
 function renderTabs() {
   const el = $('tabs'); el.textContent = '';
   for (const s of [...SECTIONS, { id: 'presets', name: 'Presets & export' }]) {
     const b = document.createElement('button'); b.className = 'tab' + (tab === s.id ? ' sel' : ''); b.role = 'tab'; b.textContent = s.name;
-    if (locked[s.id]) { const d = document.createElement('span'); d.className = 'dot' + (secDiffers(s.id) ? ' changed' : ''); d.title = secDiffers(s.id) ? 'Locked, but you have changed it since' : 'Locked in'; b.append(d); }
-    b.onclick = () => { tab = s.id; renderTabs(); renderPanel(); };
+    if (locked[s.id]) { const d = document.createElement('span'); d.className = 'dot' + (secDiffers(s.id) ? ' changed' : ''); d.title = secDiffers(s.id) ? 'Locked, but changed since' : 'Locked in'; b.append(d); }
+    b.onclick = () => { tab = s.id; setAB('A'); renderTabs(); renderPanel(); };
     el.append(b);
   }
 }
@@ -615,76 +696,144 @@ function lockState(id) {
   const L = locked[id];
   if (dbState === 'none') return 'Saving needs the published page (signed in). You can still copy settings under Presets & export.';
   if (!L) return 'Not locked yet.';
-  const when = new Date(L.lockedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
-  return (secDiffers(id) ? 'Locked ' + when + ', <b>changed since</b>.' : '<b>Locked in</b> ' + when + '.') + (L.note ? ' Note: ' + esc(L.note) : '');
+  return (secDiffers(id) ? 'Locked ' + when(L.lockedAt) + ', <b>changed since</b>.' : '<b>Locked in</b> ' + when(L.lockedAt) + '.') + (L.note ? ' Note: ' + esc(L.note) : '');
 }
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function sliderEl(s, row) {
+  const [k, label, min, max, step, hint, o = {}] = row, w = document.createElement('div'); w.className = 'sl';
+  const ref = locked[s.id] ? refFor(s.id) : null;
+  if (ref && ref[k] !== P[s.id][k]) w.classList.add('changed');
+  const id = `sl-${s.id}-${k}`;
+  w.innerHTML = `<label for="${id}">${label}</label><output id="${id}-o">${fmt(P[s.id][k], step)}</output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${P[s.id][k]}">${hint ? `<span class="hint">${hint}</span>` : ''}`;
+  const inp = w.querySelector('input');
+  inp.oninput = () => { P[s.id][k] = +inp.value; w.querySelector('output').textContent = fmt(inp.value, step); saveDraft(); if (ab === 'B') setAB('A');
+    w.classList.toggle('changed', !!ref && ref[k] !== P[s.id][k]); };
+  inp.onchange = () => { renderTabs(); const ls = $('lockState'); if (ls) ls.innerHTML = lockState(s.id); };
+  if (o.seg) { const sg = document.createElement('div'); sg.className = 'seg'; sg.style.gridColumn = '1 / -1';
+    for (const n of o.seg) { const b = document.createElement('button'); b.className = 'tbtn' + (P[s.id][k] === n ? ' sel' : ''); b.textContent = n;
+      b.onclick = () => { P[s.id][k] = n; saveDraft(); renderPanel(); renderTabs(); }; sg.append(b); }
+    w.append(sg); }
+  return w;
+}
 function renderPanel() {
   const el = $('panel'); el.textContent = '';
   if (tab === 'presets') return renderPresets(el);
-  const s = SECTIONS.find((x) => x.id === tab);
+  const s = secOf(tab), choice = s.choice ? P[s.id][s.choice.k] : null;
+  const visible = (row) => !row[6]?.only || row[6].only.includes(choice);
   const head = document.createElement('div'); head.className = 'sec-head';
-  head.innerHTML = `<h2>${s.name}</h2><button class="ghost" id="resetSec">Reset to world v57</button>`;
+  head.innerHTML = `<h2>${s.name}</h2><button class="ghost" id="resetSec">Reset</button>`;
   el.append(head);
   const note = document.createElement('p'); note.className = 'sec-note'; note.textContent = s.note; el.append(note);
-  const lb = document.createElement('div'); lb.className = 'lockbar';
-  lb.innerHTML = `<span class="state" id="lockState">${lockState(s.id)}</span>
-    <input id="lockNote" placeholder="Note (optional)" style="flex:1 1 140px;min-width:0;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--ink);padding:5px 8px">
-    ${locked[s.id] && secDiffers(s.id) ? '<button class="ghost" id="backLock">Back to locked</button>' : ''}
-    <button class="lockbtn" id="lockBtn" ${db ? '' : 'disabled'}>🔒 Lock in ${s.name.split(' ')[0].toLowerCase()}</button>`;
-  el.append(lb);
-  $('lockBtn').onclick = () => lockIn(s.id, $('lockNote').value.trim());
-  if ($('backLock')) $('backLock').onclick = () => { Object.assign(P[s.id], clone(locked[s.id].settings)); applyAll(); saveDraft(); renderTabs(); renderPanel(); toast('Back to the locked ' + s.name.toLowerCase()); };
-  $('resetSec').onclick = () => { P[s.id] = clone(DEFAULTS[s.id]); applyAll(); saveDraft(); renderTabs(); renderPanel(); toast(s.name + ' reset to world v57'); };
   if (s.choice) {
     const row = document.createElement('div'); row.className = 'row'; row.style.marginBottom = '10px';
     const lab = document.createElement('b'); lab.textContent = s.choice.label + ':'; row.append(lab);
     for (const [v, name] of s.choice.opts) {
-      const b = document.createElement('button'); b.className = 'tbtn' + (P[s.id][s.choice.k] === v ? ' sel' : ''); b.textContent = name;
-      b.onclick = () => { P[s.id][s.choice.k] = v; saveDraft(); renderTabs(); renderPanel(); };
+      const b = document.createElement('button'); b.className = 'tbtn' + (choice === v ? ' sel' : ''); b.textContent = name;
+      b.onclick = () => { P[s.id][s.choice.k] = v; saveDraft(); setAB('A'); renderTabs(); renderPanel(); };
       row.append(b);
     }
     el.append(row);
   }
-  if (s.id === 'bumps') {
-    const ob = document.createElement('div'); ob.className = 'oneshots';
-    el.append(ob); fillBumpButtons(ob);
+  // test bar: manoeuvres for this sound, repeat, and A/B
+  const tb = document.createElement('div'); tb.className = 'testbar';
+  const r1 = document.createElement('div'); r1.className = 'row'; r1.innerHTML = '<b>Listen</b>';
+  for (const [id, name] of s.tests || []) { const b = document.createElement('button'); b.className = 'tbtn play'; b.dataset.test = id; b.textContent = name; b.onclick = () => startTest(id); r1.append(b); }
+  if (s.groups) { const p = document.createElement('span'); p.className = 'sec-note'; p.style.margin = '0'; p.textContent = 'Play each sound from its card below.'; r1.append(p); }
+  const r2 = document.createElement('div'); r2.className = 'row';
+  r2.innerHTML = `<label class="row" style="gap:6px;font-weight:700;font-size:14px"><input type="checkbox" id="repeat" ${repeat ? 'checked' : ''}> Repeat</label>
+    <span class="ab" role="group" aria-label="Compare"><button data-ab="A" class="${ab === 'A' ? 'sel' : ''}">A: my tweak</button><button data-ab="B" class="${ab === 'B' ? 'sel' : ''}">B: ${refName(s.id)}</button></span>
+    <span style="font-size:13px;color:var(--soft)">Flip A and B while a test repeats to compare.</span>`;
+  tb.append(r1, r2); el.append(tb);
+  $('repeat').onchange = (e) => { repeat = e.target.checked; };
+  r2.querySelectorAll('.ab button').forEach((b) => { b.onclick = () => { start(); setAB(b.dataset.ab); }; });
+  if (s.groups) {
+    const cards = document.createElement('div'); cards.className = 'bcards';
+    for (const [gid, gname] of s.groups) {
+      const c = document.createElement('div'); c.className = 'bcard';
+      const top = document.createElement('div'); top.className = 'row';
+      const h = document.createElement('h3'); h.textContent = gname;
+      const b = document.createElement('button'); b.className = 'tbtn play'; b.textContent = 'Play'; b.onclick = () => playBump(gid);
+      top.append(h, b); c.append(top);
+      for (const row of s.sliders.filter((r) => r[6]?.g === gid)) c.append(sliderEl(s, row));
+      cards.append(c);
+    }
+    el.append(cards);
+  } else {
+    const knobs = document.createElement('div'); knobs.className = 'knobs';
+    for (const row of s.sliders.filter((r) => r[6]?.main && visible(r))) knobs.append(sliderEl(s, row));
+    el.append(knobs);
+    const fine = s.sliders.filter((r) => !r[6]?.main && visible(r));
+    if (fine.length) {
+      const d = document.createElement('details'); d.className = 'fine'; d.open = fineOpen; d.ontoggle = () => { fineOpen = d.open; };
+      const sm = document.createElement('summary'); sm.textContent = `Fine tune (${fine.length} more)`; d.append(sm);
+      const grid = document.createElement('div'); grid.className = 'sliders';
+      for (const row of fine) grid.append(sliderEl(s, row));
+      d.append(grid); el.append(d);
+    }
   }
   if (s.id === 'engine' || s.id === 'drift') el.append(dropZone(s.id));
-  const grid = document.createElement('div'); grid.className = 'sliders';
-  for (const [k, label, min, max, step, hint] of s.sliders) {
-    const w = document.createElement('div'); w.className = 'sl';
-    const changed = locked[s.id] && locked[s.id].settings[k] !== P[s.id][k];
-    if (changed) w.classList.add('changed');
-    const id = `sl-${s.id}-${k}`;
-    w.innerHTML = `<label for="${id}">${label}</label><output id="${id}-o">${fmt(P[s.id][k], step)}</output><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${P[s.id][k]}">${hint ? `<span class="hint">${hint}</span>` : ''}`;
-    const inp = w.querySelector('input');
-    inp.oninput = () => { P[s.id][k] = +inp.value; w.querySelector('output').textContent = fmt(inp.value, step); applyStatic(s.id, k); saveDraft();
-      w.classList.toggle('changed', !!locked[s.id] && locked[s.id].settings[k] !== P[s.id][k]); };
-    inp.onchange = () => { renderTabs(); const ls = $('lockState'); if (ls) ls.innerHTML = lockState(s.id); };
-    grid.append(w);
-  }
-  el.append(grid);
+  const lb = document.createElement('div'); lb.className = 'lockbar'; lb.style.marginTop = '16px';
+  lb.innerHTML = `<span class="state" id="lockState">${lockState(s.id)}</span>
+    <input id="lockNote" placeholder="Note (optional)" aria-label="Note for this lock" style="flex:1 1 140px;min-width:0;border-radius:10px;border:2px solid var(--line);background:var(--panel);color:var(--ink);padding:5px 8px">
+    ${locked[s.id] && secDiffers(s.id) ? '<button class="ghost" id="backLock">Back to locked</button>' : ''}
+    <button class="lockbtn" id="lockBtn" ${db ? '' : 'disabled'}>🔒 Lock in ${s.name.toLowerCase()}</button>`;
+  el.append(lb);
+  $('lockBtn').onclick = () => lockIn(s.id, $('lockNote').value.trim());
+  if ($('backLock')) $('backLock').onclick = () => { P[s.id] = refFor(s.id); saveDraft(); setAB('A'); renderTabs(); renderPanel(); toast('Back to the locked ' + s.name.toLowerCase()); };
+  $('resetSec').onclick = () => { P[s.id] = clone(DEFAULTS[s.id]); saveDraft(); setAB('A'); renderTabs(); renderPanel(); toast(s.name + ' reset'); };
+  markPlaying();
+}
+function playBump(gid) {
+  start();
+  if (gid === 'boost') return boost();
+  if (gid === 'land') return jump();
+  if (gid === 'plank') { for (let i = 0; i < 8; i++) ONE.plank(0.8, i * 0.12); return; }
+  if (gid === 'tick') { let t = 0; for (let i = 0; i < 10; i++) { t += 0.05 + Math.random() * 0.15; ONE.tick(1, t); } return; }
+  ONE[gid]();
+}
+// a recording you drop in: play it as the engine or drift (pitched by the revs or the slide), or tune the synth toward it
+const heard = { engine: null, drift: null };
+function analyse(buf) {
+  const sr = buf.sampleRate, d = buf.getChannelData(0), W = Math.min(d.length, Math.round(sr * 0.25));
+  let best = 0, bestAt = 0;
+  for (let i = 0; i + W <= d.length; i += Math.round(W / 4)) { let e = 0; for (let j = i; j < i + W; j += 4) e += d[j] * d[j]; if (e > best) { best = e; bestAt = i; } }
+  const x = d.subarray(bestAt, bestAt + W);
+  const ac = (lag) => { let a = 0, b = 0; for (let i = 0; i + lag < x.length; i += 2) { a += x[i] * x[i + lag]; b += x[i] * x[i]; } return b ? a / b : 0; };
+  let f0 = 0, peak = 0;
+  for (let lag = Math.floor(sr / 2500); lag <= Math.ceil(sr / 40); lag++) { const v = ac(lag); if (v > peak * 1.02) { peak = v; f0 = sr / lag; } }
+  const mag = (f) => { let re = 0, im = 0; for (let i = 0; i < x.length; i++) { const ph = 2 * Math.PI * f * i / sr; re += x[i] * Math.cos(ph); im += x[i] * Math.sin(ph); } return Math.hypot(re, im); };
+  const h = []; for (let k = 1; k <= 6; k++) h.push(f0 * k < sr / 2 ? mag(f0 * k) : 0);
+  let r = 0, n = 0; for (let k = 1; k < h.length; k++) if (h[k - 1] > 0) { r += Math.log(Math.max(0.05, Math.min(1.2, h[k] / h[k - 1]))); n++; }
+  return { f0, smooth: clamp(peak), shape: clamp(Math.exp(r / Math.max(1, n)), 0.15, 0.9) };
 }
 function dropZone(which) {
-  const d = document.createElement('div'); d.className = 'drop'; d.style.marginBottom = '12px';
-  const has = samples[which];
-  d.innerHTML = `<b>My recording (${which === 'engine' ? 'engine loop' : 'drift loop'}):</b> ${has ? 'loaded, ' + has.duration.toFixed(2) + ' s. ' : ''}drop a sound file here or <label style="color:var(--sky);font-weight:800;cursor:pointer">pick one<input type="file" accept="audio/*" hidden></label>. It loops and follows the ${which === 'engine' ? 'revs' : 'slide'}. A CC0 tyre screech from Freesound or Kenney works well. Recordings stay in this browser only.`;
+  const d = document.createElement('div'); d.className = 'drop'; d.style.marginTop = '14px';
+  const has = samples[which], H = heard[which];
+  d.innerHTML = `<b>Have a recording of ${which === 'engine' ? 'an engine' : 'a tyre screech'}?</b> Drop the file here or <label style="color:var(--sky);font-weight:800;cursor:pointer">pick one<input type="file" accept="audio/*" hidden></label>. Then play it as the ${which} (it follows the ${which === 'engine' ? 'revs' : 'slide'}), or let the synth copy its pitch and character. Recordings stay in this browser.`
+    + (has ? `<div class="row" style="margin-top:8px"><span>Loaded ${has.duration.toFixed(2)} s. Heard about <b>${Math.round(H.f0)} Hz</b>, ${H.smooth > 0.8 ? 'very clean' : H.smooth > 0.5 ? 'fairly clean' : 'rough and noisy'}.</span>
+      <button class="tbtn" data-act="use">Use the recording</button><button class="tbtn" data-act="match">Match the synth to it</button></div>` : '');
   const load = async (file) => {
     if (!file) return; start();
-    try { samples[which] = await ctx.decodeAudioData(await file.arrayBuffer()); attachSample(which);
-      if (which === 'engine') P.engine.voice = 'sample'; else P.drift.recipe = 'sample'; saveDraft(); renderPanel(); toast('Recording loaded: ' + file.name); }
+    try { samples[which] = await ctx.decodeAudioData(await file.arrayBuffer()); heard[which] = analyse(samples[which]); attachSample(which);
+      if (which === 'engine') P.engine.sampleHz = Math.round(clamp(heard.engine.f0, 30, 400));
+      saveDraft(); renderPanel(); toast('Recording loaded: ' + file.name); }
     catch { toast('That file could not be read as audio. Try an mp3, wav or ogg.'); }
   };
   d.querySelector('input').onchange = (e) => load(e.target.files[0]);
   d.ondragover = (e) => { e.preventDefault(); d.classList.add('over'); };
   d.ondragleave = () => d.classList.remove('over');
   d.ondrop = (e) => { e.preventDefault(); d.classList.remove('over'); load(e.dataTransfer.files[0]); };
+  d.querySelector('[data-act=use]')?.addEventListener('click', () => { if (which === 'engine') P.engine.voice = 'sample'; else P.drift.recipe = 'sample'; saveDraft(); setAB('A'); renderPanel(); });
+  d.querySelector('[data-act=match]')?.addEventListener('click', () => {
+    const h = heard[which];
+    if (which === 'engine') { let f = h.f0; while (f > 130) f /= 2; Object.assign(P.engine, { voice: 'kart', idlePitch: Math.round(clamp(f, 30, 130)), shape: +h.shape.toFixed(2), brightIdle: +(1.5 + h.shape * 3).toFixed(2) }); }
+    else { let f = h.f0; while (f && f < 300) f *= 2; Object.assign(P.drift, { recipe: 'screech', pitch: Math.round(clamp(f || 1050, 300, 2500)), jitter: Math.round((1 - h.smooth) * 300), scrape: +(1 - h.smooth).toFixed(2), rough: +clamp((1 - h.smooth) * 0.8).toFixed(2) }); }
+    saveDraft(); setAB('A'); renderPanel(); toast('Synth matched to the recording: try it, then tweak');
+  });
   return d;
 }
 function renderPresets(el) {
   el.innerHTML = `<div class="sec-head"><h2>Presets & export</h2></div>
-    <p class="sec-note">Start from a preset, then tune. Presets change every sound at once; lock in the ones you like per tab.</p>
+    <p class="sec-note">A preset changes every sound at once. Then tune each page and lock in the ones you like.</p>
     <div class="row" id="presetRow" style="margin-bottom:14px"></div>
     <div class="sub">Locked sounds</div><div class="hist" id="lockList"></div>
     <div class="sub">Lock history</div><div class="hist" id="histList"></div>
@@ -693,47 +842,38 @@ function renderPresets(el) {
     <div class="row" style="margin-top:8px"><button class="tbtn" id="copyJson">Copy</button><button class="tbtn" id="applyJson">Apply pasted JSON</button><button class="tbtn" id="lockAll" ${db ? '' : 'disabled'}>🔒 Lock in everything</button></div>`;
   const pr = $('presetRow');
   for (const [name, over] of PRESETS) { const b = document.createElement('button'); b.className = 'tbtn'; b.textContent = name;
-    b.onclick = () => { P = merged(over); applyAll(); saveDraft(); renderTabs(); renderPanel(); toast('Preset: ' + name); }; pr.append(b); }
+    b.onclick = () => { P = merged(over); setAB('A'); saveDraft(); renderTabs(); renderPanel(); toast('Preset: ' + name); }; pr.append(b); }
   const ll = $('lockList');
-  for (const s of SECTIONS) { const L = locked[s.id], r = document.createElement('div');
-    r.innerHTML = `<span><b>${s.name}</b>: ${L ? (secDiffers(s.id) ? 'locked, changed since' : 'locked') + ' · ' + new Date(L.lockedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'not locked'}</span>`;
-    if (L) { const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Load'; b.onclick = () => { Object.assign(P[s.id], clone(L.settings)); applyAll(); saveDraft(); renderTabs(); renderPanel(); toast('Loaded the locked ' + s.name.toLowerCase()); }; r.append(b); }
+  for (const s of SECTIONS) { const L = locked[s.id], r = document.createElement('div'), sp = document.createElement('span');
+    sp.innerHTML = `<b>${s.name}</b>: ${L ? (secDiffers(s.id) ? 'locked, changed since' : 'locked') + ' · ' + when(L.lockedAt) : 'not locked'}`; r.append(sp);
+    if (L) { const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Load'; b.onclick = () => { P[s.id] = refFor(s.id); setAB('A'); saveDraft(); renderTabs(); renderPanel(); toast('Loaded the locked ' + s.name.toLowerCase()); }; r.append(b); }
     ll.append(r); }
   const hl = $('histList');
   if (!history.length) { const r = document.createElement('div'); r.textContent = db ? 'Nothing locked yet.' : 'Lock history appears on the published page.'; hl.append(r); }
-  for (const h of history.slice(0, 12)) { const r = document.createElement('div'), sp = document.createElement('span'), s = SECTIONS.find((x) => x.id === h.section);
-    sp.textContent = `${s ? s.name : h.section} · ${new Date(h.lockedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}${h.note ? ' · ' + h.note : ''}`;
+  for (const h of history.slice(0, 12)) { const r = document.createElement('div'), sp = document.createElement('span'), s = secOf(h.section);
+    sp.textContent = `${s ? s.name : h.section} · ${when(h.lockedAt)}${h.note ? ' · ' + h.note : ''}`;
     const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Load';
-    b.onclick = () => { if (P[h.section]) { Object.assign(P[h.section], clone(h.settings)); applyAll(); saveDraft(); renderTabs(); toast('Loaded an earlier ' + (s ? s.name.toLowerCase() : h.section)); } };
+    b.onclick = () => { if (P[h.section]) { P[h.section] = merged({ [h.section]: h.settings })[h.section]; setAB('A'); saveDraft(); renderTabs(); toast('Loaded an earlier ' + (s ? s.name.toLowerCase() : h.section)); } };
     r.append(sp, b); hl.append(r); }
-  const ta = $('json'); ta.value = JSON.stringify({ lab: 'tinycars-soundlab', version: 1, ...P }, null, 2);
+  const ta = $('json'); ta.value = JSON.stringify({ lab: 'tinycars-soundlab', version: 2, ...P }, null, 2);
   $('copyJson').onclick = async () => { try { await navigator.clipboard.writeText(ta.value); toast('Copied'); } catch { ta.select(); toast('Selected: press Ctrl+C or ⌘C'); } };
-  $('applyJson').onclick = () => { try { const j = JSON.parse(ta.value); P = merged(j); applyAll(); saveDraft(); renderTabs(); renderPanel(); toast('Applied'); } catch { toast('That text is not valid settings JSON'); } };
-  $('lockAll').onclick = async () => { for (const s of SECTIONS) await lockIn(s.id, 'locked with everything', true); toast('Locked in every sound'); renderTabs(); renderPanel(); };
+  $('applyJson').onclick = () => { try { P = merged(JSON.parse(ta.value)); setAB('A'); saveDraft(); renderTabs(); renderPanel(); toast('Applied'); } catch { toast('That text is not valid settings JSON'); } };
+  $('lockAll').onclick = async () => { for (const s of SECTIONS) await lockIn(s.id, 'locked with everything', true); toast('Locked in every sound'); };
 }
-function fillBumpButtons(el) {
-  for (const [k, name] of [['land', 'Landing'], ['knock', 'Knock'], ['crash', 'Crash'], ['crunch', 'Crate smash'], ['boost', 'Boost'], ['plank', 'Plank'], ['tick', 'Gravel tick'], ['pop', 'Shift pop'], ['skrrt', 'Skrrt']]) {
-    const b = document.createElement('button'); b.className = 'tbtn'; b.textContent = name;
-    b.onclick = () => { start(); if (k === 'boost') boost(); else ONE[k](); };
-    el.append(b);
-  }
-}
-fillBumpButtons($('bumpBtns'));
 const surfRow = $('surfaces');
-SURFS.forEach(([k, name], i) => { const b = document.createElement('button'); b.className = 'tbtn' + (D.surf === k ? ' sel' : ''); b.textContent = name; b.dataset.s = k; b.onclick = () => setSurf(k); surfRow.append(b); });
+SURFS.forEach(([k, name]) => { const b = document.createElement('button'); b.className = 'tbtn'; b.textContent = name; b.dataset.s = k; b.onclick = () => setSurf(k); surfRow.append(b); });
 function setSurf(k) { D.surf = k; [...surfRow.children].forEach((b) => b.classList.toggle('sel', b.dataset.s === k)); $('hSurf').textContent = SURFS.find((s) => s[0] === k)[1]; }
-
 let toastT = 0;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 1800); }
 
 // ---------------------------------------------------------------- locking in (shared store the world thread reads)
 async function lockIn(id, note, quiet) {
   if (!db) { toast('Saving is not available here'); return; }
-  const rec = { section: id, settings: clone(pick(P[id], id)), note: note || '', lockedAt: Date.now() };
+  const rec = { section: id, settings: clone(pick(P[id], id)), note: note || '', lockedAt: Date.now(), lab: 2 };
   try {
     await db.doc('locked/' + id).set(rec);
     await db.collection('history').add(rec);
-    if (!quiet) toast('🔒 ' + SECTIONS.find((s) => s.id === id).name + ' locked in');
+    if (!quiet) toast('🔒 ' + secOf(id).name + ' locked in');
   } catch (e) { toast('Could not save: ' + (e && e.code === 'permission_denied' ? 'you can only listen on this page' : 'try again')); }
 }
 (async () => {
@@ -743,7 +883,7 @@ async function lockIn(id, note, quiet) {
   clearTimeout(timer);
   if (!api) { dbState = 'none'; renderPanel(); return; }
   db = api; dbState = 'ready';
-  db.collection('locked').onSnapshot((snap) => { locked = {}; for (const d of snap.docs) locked[d.id] = d.data(); renderTabs(); if (!document.activeElement || document.activeElement.type !== 'range') renderPanel(); }, () => {});
+  db.collection('locked').onSnapshot((snap) => { locked = {}; for (const d of snap.docs) locked[d.id] = d.data(); renderTabs(); if (document.activeElement?.type !== 'range') renderPanel(); }, () => {});
   db.collection('history').orderBy('lockedAt', 'desc').limit(40).onSnapshot((snap) => { history = snap.docs.map((d) => d.data()); if (tab === 'presets') renderPanel(); }, () => {});
   renderPanel();
 })();
@@ -759,28 +899,27 @@ $('start').onclick = () => { if (ctx && ctx.state === 'running') { ctx.suspend()
 const KEYMAP = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'drift' };
 function syncPads() { document.querySelectorAll('.pbtn').forEach((b) => b.classList.toggle('held', !!keys[b.dataset.k])); }
 addEventListener('keydown', (e) => {
-  if (e.target.matches('input:not([type=range]), textarea')) return;
+  if (e.target.matches('input:not([type=range]):not([type=checkbox]), textarea')) return;
   start();
   const k = KEYMAP[e.code];
-  if (k) { if (demo) stopDemo(); keys[k] = 1; e.preventDefault(); syncPads(); return; }
+  if (k) { if (run) stopTest(); keys[k] = 1; e.preventDefault(); syncPads(); return; }
   if (e.repeat) return;
   if (e.code === 'KeyJ') jump();
   else if (e.code === 'KeyB') boost();
   else if (e.code === 'KeyE') { const o = SECTIONS[0].choice.opts.map((x) => x[0]).filter((v) => v !== 'sample' || samples.engine); P.engine.voice = o[(o.indexOf(P.engine.voice) + 1) % o.length]; saveDraft(); toast('Engine: ' + SECTIONS[0].choice.opts.find((x) => x[0] === P.engine.voice)[1]); if (tab === 'engine') renderPanel(); }
-  else if (e.code === 'KeyP') $('demo').click();
+  else if (e.code === 'KeyP') startTest('demo');
   else if (/^Digit[1-6]$/.test(e.code)) setSurf(SURFS[+e.code.slice(5) - 1][0]);
 });
 addEventListener('keyup', (e) => { const k = KEYMAP[e.code]; if (k) { keys[k] = 0; syncPads(); } });
-addEventListener('blur', () => { for (const k in keys) keys[k] = 0; syncPads(); });
+addEventListener('blur', () => { if (!run) { for (const k in keys) keys[k] = 0; syncPads(); } });
 document.querySelectorAll('.pbtn').forEach((b) => {
   const k = b.dataset.k;
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); start(); if (demo) stopDemo(); b.setPointerCapture?.(e.pointerId);
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); start(); if (run) stopTest(); b.setPointerCapture?.(e.pointerId);
     if (k === 'jump') jump(); else if (k === 'boost') boost(); else { keys[k] = 1; syncPads(); } });
   const up = () => { if (k in keys) { keys[k] = 0; syncPads(); } };
   b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
 });
-$('demo').onclick = () => { start(); if (demo) { stopDemo(); return; } demo = { t0: performance.now() / 1000, cur: null }; D.speed = 0; $('demo').textContent = '■ Stop demo'; };
-$('rev').onclick = () => { start(); toast('Hold Gas and Brake together (W + S) to rev on the spot'); };
+$('demo').onclick = () => startTest('demo');
 $('cave').onclick = () => { start(); D.caveOn = !D.caveOn; $('cave').textContent = 'In the cave: ' + (D.caveOn ? 'on' : 'off'); $('cave').classList.toggle('sel', D.caveOn); };
 
 // ---------------------------------------------------------------- loop
@@ -788,8 +927,7 @@ let last = performance.now() / 1000;
 function frame() {
   const t = performance.now() / 1000, dt = Math.min(0.05, t - last); last = t;
   simulate(dt, t); sound(dt, t); draw(t);
-  const GEARS = gearTable(); let g = 0; while (g < GEARS.length - 2 && Math.abs(D.speed) > GEARS[g + 1]) g++;
-  $('hGear').textContent = D.speed < -0.3 ? 'R' : Math.abs(D.speed) < 0.4 ? 'N' : String(g + 1);
+  $('hGear').textContent = D.speed < -0.3 ? 'R' : Math.abs(D.speed) < 0.4 ? 'N' : Q.shifts.style === 'smooth' ? 'A' : String(S.gear + 1);
   $('hSpeed').textContent = Math.abs(D.speed).toFixed(1);
   $('hDrift').hidden = !D.drifting; $('hDrift').textContent = D.drifting ? (D.combo > 1 ? `Drift x${D.combo}!` : 'Drift!') : '';
   $('gRpm').style.width = (clamp(S.rpm) * 100) + '%'; $('gGas').style.width = (D.throttle * 100) + '%';
@@ -797,7 +935,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 renderTabs(); renderPanel(); setSurf('road');
-window.soundlab = { get P() { return P; }, D, S, keys, get ctx() { return ctx; }, start, ONE };
+window.soundlab = { get P() { return P; }, get Q() { return Q; }, D, S, keys, get ctx() { return ctx; }, start, startTest, TESTS, gearTable };
 requestAnimationFrame(frame);
 })();
 </script>
