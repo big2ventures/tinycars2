@@ -1,0 +1,606 @@
+import * as THREE from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { makeCar, spoiler, surfboard, pipes, rimBits, shadowy, paintOf, SPECIAL } from './car.js';
+
+// The garage: a cosy toy workshop at dusk, the car on a glowing turntable, a spotlight overhead.
+// Everything is built in code (no model or texture files), so it opens straight away.
+
+const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.7, ...extra });
+const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const easeOut = (k) => 1 - Math.pow(1 - k, 3);
+
+// camera angles for each part of the car (positions are for a car facing +x on an unturned table)
+export const VIEWS = {
+  intro: { pos: [7.5, 4.6, 9.5], at: [0, 0.6, 0], spin: true },
+  overview: { pos: [4.6, 2.3, 5.6], at: [0, 0.55, 0], spin: true },
+  body: { pos: [0.4, 1.5, 5.6], at: [0, 0.6, 0], yaw: 0 },
+  paint: { pos: [5.6, 3.2, 6.6], at: [0, 0.5, 0], spin: true },
+  wheels: { pos: [2.1, 0.55, 2.35], at: [0.66, 0.3, 0.45], yaw: 0 },
+  spoiler: { pos: [-4.3, 2.1, 1.3], at: [-0.6, 0.8, 0], yaw: 0 },
+  roof: { pos: [1.9, 3.2, 2.6], at: [-0.25, 1.1, 0], yaw: 0 },
+  exhaust: { pos: [-2.6, 0.55, 1.6], at: [-1.1, 0.32, 0.1], yaw: 0 },
+  finish: { pos: [4.3, 1.05, 4.1], at: [0.05, 0.6, 0], yaw: -0.35 },
+};
+
+function radial(inner, outer = 'rgba(0,0,0,0)', size = 128) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  gr.addColorStop(0, inner);
+  gr.addColorStop(1, outer);
+  g.fillStyle = gr;
+  g.fillRect(0, 0, size, size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+export function createStage(host) {
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, coarse ? 1.75 : 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  host.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#2b2140');
+  scene.fog = new THREE.Fog('#2b2140', 16, 34);
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 80);
+
+  // --- light ---------------------------------------------------------------------------------------
+  const hemi = new THREE.HemisphereLight('#ffd9b8', '#3a2a55', 0.9);
+  scene.add(hemi);
+  const key = new THREE.SpotLight('#ffe2bf', 90, 22, 0.5, 0.55, 1.6);
+  key.position.set(2.2, 8.5, 3.2);
+  key.target.position.set(0, 0.4, 0);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.bias = -0.0004;
+  key.shadow.normalBias = 0.02;
+  key.shadow.camera.near = 3;
+  key.shadow.camera.far = 16;
+  scene.add(key, key.target);
+  const rim = new THREE.DirectionalLight('#7fc8ff', 1.3);
+  rim.position.set(-6, 4, -5);
+  scene.add(rim);
+  const warm = new THREE.PointLight('#ff9a4a', 14, 14, 1.8);
+  warm.position.set(-4.5, 2.6, -2.5);
+  scene.add(warm);
+
+  // --- the workshop --------------------------------------------------------------------------------
+  const room = new THREE.Group();
+  scene.add(room);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(26, 40), mat('#4a3440', { roughness: 0.85 }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  room.add(floor);
+  // floorboards: long thin strips with a few shades
+  const plankGeo = new THREE.BoxGeometry(0.9, 0.02, 30);
+  const plankMats = ['#4f3743', '#553b47', '#4a333f'].map((c) => mat(c, { roughness: 0.8 }));
+  for (let i = -14; i <= 14; i++) {
+    const p = new THREE.Mesh(plankGeo, plankMats[(i + 30) % 3]);
+    p.position.set(i * 0.92, 0.0, 0);
+    p.receiveShadow = true;
+    room.add(p);
+  }
+  // back walls: two walls meeting in a corner behind the car
+  const wallM = mat('#3d2d55', { roughness: 0.95 });
+  const wallA = new THREE.Mesh(new THREE.BoxGeometry(24, 9, 0.3), wallM);
+  wallA.position.set(0, 4.5, -7);
+  const wallB = new THREE.Mesh(new THREE.BoxGeometry(0.3, 9, 24), wallM);
+  wallB.position.set(-8, 4.5, 2);
+  const skirt = mat('#2f2244');
+  const skA = new THREE.Mesh(new THREE.BoxGeometry(24, 0.4, 0.4), skirt); skA.position.set(0, 0.2, -6.85);
+  const skB = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 24), skirt); skB.position.set(-7.85, 0.2, 2);
+  room.add(wallA, wallB, skA, skB);
+  wallA.receiveShadow = wallB.receiveShadow = true;
+
+  // a window on the back wall with a dusk sky
+  {
+    const c = document.createElement('canvas'); c.width = 4; c.height = 64;
+    const g = c.getContext('2d'); const gr = g.createLinearGradient(0, 0, 0, 64);
+    gr.addColorStop(0, '#4a3c8c'); gr.addColorStop(0.55, '#e27aa0'); gr.addColorStop(1, '#ffc07a');
+    g.fillStyle = gr; g.fillRect(0, 0, 4, 64);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const win = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.4), new THREE.MeshBasicMaterial({ map: tex, fog: false }));
+    win.position.set(2.6, 4.2, -6.84);
+    const frameM = mat('#6b4a3a');
+    const fr = [[3.7, 0.18, 0, 1.25], [3.7, 0.18, 0, -1.25], [0.18, 2.6, 1.75, 0], [0.18, 2.6, -1.75, 0], [0.12, 2.4, 0, 0], [3.4, 0.12, 0, 0]];
+    fr.forEach(([w, h, x, y]) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.14), frameM); b.position.set(2.6 + x, 4.2 + y, -6.78); room.add(b); });
+    // little hills and a moon in the window
+    const moon = new THREE.Mesh(new THREE.CircleGeometry(0.22, 10), new THREE.MeshBasicMaterial({ color: '#fff3d6', fog: false }));
+    moon.position.set(3.4, 4.9, -6.83);
+    const hillM = new THREE.MeshBasicMaterial({ color: '#5b3f78', fog: false });
+    [[1.6, 3.15, 1.4], [3.3, 3.1, 1.8]].forEach(([x, y, s]) => { const h = new THREE.Mesh(new THREE.CircleGeometry(s * 0.7, 7, 0, Math.PI), hillM); h.position.set(x, y, -6.83); room.add(h); });
+    room.add(win, moon);
+  }
+
+  // pegboard with tools on the left wall
+  {
+    const board = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 4.2), mat('#c99a6a'));
+    board.position.set(-7.78, 3.3, -2.2);
+    room.add(board);
+    const tools = [['#e8504a', 0.9, -3.6], ['#4a9be8', 1.2, -2.8], ['#ffd04a', 0.7, -2.0], ['#4fc98a', 1.0, -1.2], ['#ff8fc0', 0.8, -0.6]];
+    tools.forEach(([c, h, z]) => {
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.1, h * 0.55, 0.16), mat(c));
+      handle.position.set(-7.68, 3.0, z);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.42), mat('#c9ced9', { metalness: 0.4, roughness: 0.35 }));
+      head.position.set(-7.68, 3.0 + h * 0.33, z);
+      room.add(handle, head);
+    });
+  }
+  // shelves with filament spools and toy boxes on the back wall
+  {
+    const wood = mat('#8a5a40');
+    const spoolCols = ['#ff9a3c', '#e8504a', '#4a9be8', '#4fc98a', '#ffd04a', '#9c7ae8', '#ff8fc0', '#f4ecdc'];
+    [[-4.2, 2.6], [-4.2, 3.9]].forEach(([x, y], row) => {
+      const s = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.12, 0.8), wood);
+      s.position.set(x, y, -6.45);
+      room.add(s);
+      for (let i = 0; i < 5; i++) {
+        const c = spoolCols[(i + row * 3) % spoolCols.length];
+        const sp = new THREE.Group();
+        const core = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.3, 10), mat(c, { roughness: 0.5 }));
+        const sideM = mat('#2f2a38');
+        const s1 = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.04, 10), sideM); s1.position.y = 0.17;
+        const s2 = s1.clone(); s2.position.y = -0.17;
+        sp.add(core, s1, s2);
+        sp.rotation.x = Math.PI / 2;
+        sp.position.set(x - 1.8 + i * 0.9, y + 0.43, -6.35);
+        room.add(sp);
+      }
+    });
+    // a stack of toy-car boxes in the corner
+    [['#ffd35a', 1.2, 0.7, -6.6, 0.35, -5.3, 0.2], ['#e8504a', 1.0, 0.6, -6.5, 1.0, -5.4, -0.15], ['#4a9be8', 0.8, 0.5, -6.55, 1.55, -5.3, 0.3]].forEach(([c, w, h, x, y, z, r]) => {
+      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, w * 0.8), mat(c));
+      b.position.set(x, y, z); b.rotation.y = r; b.castShadow = true;
+      const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.6, h * 0.5, 0.02), mat('#fff6ea', { roughness: 0.3 }));
+      win.position.set(0, 0, w * 0.4 + 0.01); b.add(win);
+      room.add(b);
+    });
+  }
+  // a little 3D printer on a workbench, to the right
+  {
+    const bench = new THREE.Group();
+    const wood = mat('#8a5a40');
+    const top = new THREE.Mesh(new THREE.BoxGeometry(3, 0.16, 1.4), wood); top.position.y = 1.5;
+    bench.add(top);
+    [[-1.35, -0.55], [1.35, -0.55], [-1.35, 0.55], [1.35, 0.55]].forEach(([x, z]) => { const l = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.5, 0.14), wood); l.position.set(x, 0.75, z); bench.add(l); });
+    const frameM = mat('#f4ecdc'), dark = mat('#2f2a38');
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.18, 1.0), frameM); base.position.set(-0.4, 1.67, 0);
+    const postL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.2, 0.1), frameM); postL.position.set(-0.9, 2.3, 0);
+    const postR = postL.clone(); postR.position.x = 0.1;
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.12), frameM); bar.position.set(-0.4, 2.85, 0);
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.22, 0.22), mat('#ff9a3c')); head.position.set(-0.4, 2.7, 0);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.04, 0.8), dark); plate.position.set(-0.4, 1.78, 0);
+    const mini = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.16), mat('#4a9be8')); mini.position.set(-0.4, 1.87, 0);
+    const spool = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.16, 10), mat('#ff9a3c')); spool.rotation.x = Math.PI / 2; spool.position.set(0.8, 1.82, 0);
+    bench.add(base, postL, postR, bar, head, plate, mini, spool);
+    bench.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    bench.position.set(5.6, 0, -4.6);
+    bench.rotation.y = -0.5;
+    room.add(bench);
+    room.userData.printHead = head;
+  }
+  // string lights across the back corner
+  const bulbs = [];
+  {
+    const cols = ['#ffcf6a', '#ff8a5c', '#7ff5d8', '#ff8fc0'];
+    const bulbGeo = new THREE.SphereGeometry(0.07, 6, 4);
+    const run = (a, b, n, sag) => {
+      for (let i = 0; i <= n; i++) {
+        const k = i / n;
+        const p = new THREE.Vector3().lerpVectors(a, b, k);
+        p.y -= Math.sin(k * Math.PI) * sag;
+        const m = new THREE.Mesh(bulbGeo, new THREE.MeshBasicMaterial({ color: cols[i % cols.length], fog: false }));
+        m.position.copy(p);
+        room.add(m);
+        bulbs.push(m);
+      }
+    };
+    run(new THREE.Vector3(-7.7, 6.4, -6.7), new THREE.Vector3(7, 6.2, -6.7), 26, 0.7);
+    run(new THREE.Vector3(-7.7, 6.4, -6.7), new THREE.Vector3(-7.7, 6.0, 7), 20, 0.6);
+  }
+
+  // --- the turntable -------------------------------------------------------------------------------
+  const R = 2.35;
+  const table = new THREE.Group();
+  scene.add(table);
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.15, R + 0.3, 0.26, 40), mat('#2f2440', { roughness: 0.5 }));
+  plinth.position.y = 0.13;
+  plinth.receiveShadow = true;
+  scene.add(plinth);
+  // the glowing ring round its edge
+  const ringMat = new THREE.MeshBasicMaterial({ color: '#ffb35c', fog: false });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(R + 0.08, 0.035, 6, 64), ringMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.27;
+  scene.add(ring);
+  // a mirror floor (half resolution, to stay cheap), seen through a tinted, slightly see-through top
+  const mirror = new Reflector(new THREE.CircleGeometry(R, 48), {
+    textureWidth: 512, textureHeight: 512, color: 0x8a7a99, clipBias: 0.003,
+  });
+  mirror.rotation.x = -Math.PI / 2;
+  mirror.position.y = 0.262;
+  scene.add(mirror);
+  const topM = new THREE.MeshStandardMaterial({ color: '#3a2c50', roughness: 0.35, metalness: 0.1, transparent: true, opacity: 0.62 });
+  const top = new THREE.Mesh(new THREE.CircleGeometry(R, 48), topM);
+  top.rotation.x = -Math.PI / 2;
+  top.position.y = 0.266;
+  top.receiveShadow = true;
+  scene.add(top);
+  // faint rings on the table top that turn with it, so you can see it spin
+  const lines = new THREE.Group();
+  const lineM = new THREE.MeshBasicMaterial({ color: '#ffcf8a', transparent: true, opacity: 0.18, depthWrite: false });
+  [R * 0.55, R * 0.82].forEach((r) => { const l = new THREE.Mesh(new THREE.RingGeometry(r - 0.012, r + 0.012, 48), lineM); l.rotation.x = -Math.PI / 2; l.position.y = 0.268; lines.add(l); });
+  for (let i = 0; i < 12; i++) { const t = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.2), lineM); t.rotation.x = -Math.PI / 2; t.rotation.z = (i / 12) * Math.PI * 2; t.position.set(Math.cos((i / 12) * Math.PI * 2) * (R - 0.16), 0.268, Math.sin((i / 12) * Math.PI * 2) * (R - 0.16)); t.rotation.order = 'YXZ'; lines.add(t); }
+  table.add(lines);
+  // the warm pool of glow on the floor round the turntable
+  const pool = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), new THREE.MeshBasicMaterial({ map: radial('rgba(255,160,80,0.55)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.y = 0.03;
+  scene.add(pool);
+  // the visible cone of the spotlight
+  const cone = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.25, R * 1.05, 8, 32, 1, true),
+    new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      uniforms: { uStrength: { value: 0.11 } },
+      vertexShader: 'varying float vY; varying vec3 vN; varying vec3 vV; void main(){ vY = uv.y; vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }',
+      fragmentShader: 'uniform float uStrength; varying float vY; varying vec3 vN; varying vec3 vV; void main(){ float edge = pow(abs(dot(vN, vV)), 1.6); gl_FragColor = vec4(vec3(1.0,0.86,0.66) * uStrength * edge * (0.25 + vY * 0.9), 1.0); }',
+    }),
+  );
+  cone.position.set(0, 4.3, 0);
+  scene.add(cone);
+
+  // the car sits on a suspension group (for bounces) on the table
+  const susp = new THREE.Group();
+  susp.position.y = 0.27;
+  table.add(susp);
+  const car = makeCar();
+  susp.add(car);
+  const P = car.userData.parts;
+  // headlight beams for the rev
+  const beam = new THREE.SpotLight('#fff1cc', 0, 9, 0.5, 0.6, 1.4);
+  beam.position.set(1.1, 0.5, 0);
+  beam.target.position.set(4, 0.1, 0);
+  car.add(beam, beam.target);
+
+  // --- soft sprites: paint mist, exhaust puffs, sparkles -------------------------------------------
+  const puffTex = radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)', 64);
+  const sprites = [];
+  for (let i = 0; i < 90; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0 }));
+    s.visible = false;
+    scene.add(s);
+    sprites.push({ s, life: 0, max: 1, v: new THREE.Vector3(), grow: 1, fade: 1 });
+  }
+  let spriteAt = 0;
+  function emit(pos, { color = '#ffffff', size = 0.3, grow = 1.5, life = 0.8, v = [0, 0.5, 0], spread = 0.3, additive = false, opacity = 0.7 } = {}) {
+    const p = sprites[spriteAt++ % sprites.length];
+    p.s.position.copy(pos);
+    p.s.material.color.set(color);
+    p.s.material.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+    p.s.material.opacity = opacity;
+    p.s.scale.setScalar(size);
+    p.s.visible = true;
+    p.life = 0; p.max = life; p.size = size; p.grow = grow; p.op = opacity;
+    p.v.set(v[0] + (Math.random() - 0.5) * spread, v[1] + (Math.random() - 0.5) * spread, v[2] + (Math.random() - 0.5) * spread);
+  }
+  function tickSprites(dt) {
+    for (const p of sprites) {
+      if (!p.s.visible) continue;
+      p.life += dt;
+      const k = p.life / p.max;
+      if (k >= 1) { p.s.visible = false; continue; }
+      p.s.position.addScaledVector(p.v, dt);
+      p.v.multiplyScalar(1 - dt * 1.5);
+      p.s.scale.setScalar(p.size * (1 + p.grow * k));
+      p.s.material.opacity = p.op * (1 - k) * Math.min(1, k * 8);
+    }
+  }
+  const carPoint = (x, y, z) => car.localToWorld(new THREE.Vector3(x, y, z));
+
+  // --- little tweens -------------------------------------------------------------------------------
+  const tweens = [];
+  const tween = (dur, fn, done, delay = 0) => tweens.push({ t: -delay, dur, fn, done });
+  function tickTweens(dt) {
+    for (let i = tweens.length - 1; i >= 0; i--) {
+      const tw = tweens[i];
+      tw.t += dt;
+      if (tw.t < 0) continue;
+      const k = Math.min(1, tw.t / tw.dur);
+      tw.fn(k);
+      if (k >= 1) { tweens.splice(i, 1); tw.done?.(); }
+    }
+  }
+
+  // the car bounces on its suspension: a damped spring
+  const spring = { y: 0, v: 0, pitch: 0, pv: 0 };
+  const bounce = (amount = 1, pitch = 0) => { spring.v -= 1.6 * amount; spring.pv += pitch; };
+  function tickSpring(dt) {
+    const steps = 3, h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      spring.v += (-140 * spring.y - 9 * spring.v) * h; spring.y += spring.v * h;
+      spring.pv += (-120 * spring.pitch - 8 * spring.pv) * h; spring.pitch += spring.pv * h;
+    }
+    susp.position.y = 0.27 + spring.y * 0.12;
+    car.rotation.z = spring.pitch * 0.08;
+  }
+
+  // --- fitting the parts ---------------------------------------------------------------------------
+  let cur = null;
+  const fitted = { spoiler: null, surf: null, exhaust: null, rims: [] };
+  function paintNow(id) {
+    const sp = SPECIAL.find((p) => p.id === id), p = paintOf(id);
+    const m = P.bodyMat;
+    m.color.set(p.color);
+    m.emissive.set(sp ? sp.emissive : '#000000');
+    m.emissiveIntensity = sp ? sp.glow : 1;
+    m.metalness = sp?.metal ?? 0;
+    m.roughness = sp?.rough ?? 0.45;
+  }
+  function rimsNow(kind) {
+    fitted.rims.forEach((m) => m.parent.remove(m));
+    fitted.rims = [];
+    P.hubs.forEach((h) => {
+      h.material = kind === 'neon' ? rimBits.neonMat : P.hubMat;
+      h.visible = kind !== 'star';
+      if (kind === 'star') { const m = new THREE.Mesh(rimBits.star, rimBits.starMat); h.parent.add(m); fitted.rims.push(m); }
+      if (kind === 'neon') { const m = new THREE.Mesh(rimBits.ring, rimBits.neonMat); m.position.z = h.parent.parent.position.z > 0 ? 0.125 : -0.125; h.parent.add(m); fitted.rims.push(m); }
+    });
+  }
+  // drop a part in from above with a clunk and a bounce
+  function dropIn(obj, height = 1.4, onLand) {
+    obj.position.y = height;
+    tween(0.42, (k) => { obj.position.y = height * (1 - k * k); }, () => { obj.position.y = 0; bounce(0.9); onLand?.(); });
+  }
+  function liftOut(obj) {
+    tween(0.25, (k) => { obj.position.y = k * 1.2; obj.scale.setScalar(1 - k * 0.6); }, () => car.remove(obj));
+  }
+  const fx = { onClunk: null, onSpray: null, onWhoosh: null };
+  function sparkle(at, color) { for (let i = 0; i < 10; i++) emit(at, { color, size: 0.08, grow: 0.5, life: 0.6, v: [0, 1.2, 0], spread: 2.4, additive: true, opacity: 1 }); }
+
+  function apply(s, { animate = null } = {}) {
+    const prev = cur;
+    cur = { ...s };
+    if (!prev || animate !== 'paint' || prev.paint === s.paint) paintNow(s.paint);
+    else {
+      // spray the new paint on, front to back, with a mist that follows the edge
+      const m = P.bodyMat;
+      m.userData.old.value.copy(m.color);
+      m.userData.oldEm.value.copy(m.emissive).multiplyScalar(m.emissiveIntensity);
+      paintNow(s.paint);
+      const col = '#' + new THREE.Color(paintOf(s.paint).color).getHexString();
+      m.userData.sweep.value = 1.3;
+      fx.onSpray?.();
+      let last = 0;
+      tween(1.0, (k) => {
+        const x = 1.3 - ease(k) * 2.7;
+        m.userData.sweep.value = x;
+        if (k - last > 0.03) {
+          last = k;
+          for (let i = 0; i < 3; i++) emit(carPoint(x, 0.3 + Math.random() * 0.8, (Math.random() - 0.5) * 1.3), { color: col, size: 0.22, grow: 2.2, life: 0.9, v: [0, 0.4, (Math.random() - 0.5) * 1.4], spread: 0.5, opacity: 0.55 });
+        }
+      }, () => { m.userData.sweep.value = -2; bounce(0.5); });
+    }
+    // spoiler
+    if (!prev || prev.spoiler !== s.spoiler) {
+      if (fitted.spoiler) { if (animate === 'spoiler') liftOut(fitted.spoiler); else car.remove(fitted.spoiler); fitted.spoiler = null; }
+      if (s.spoiler !== 'none') {
+        fitted.spoiler = shadowy(spoiler(s.spoiler));
+        car.add(fitted.spoiler);
+        if (animate === 'spoiler') dropIn(fitted.spoiler, 1.6, () => { fx.onClunk?.(); sparkle(carPoint(-0.95, 1.0, 0), '#ffe39a'); });
+      }
+    }
+    // rims: the wheels pop off and spin back on
+    if (!prev || prev.rims !== s.rims) {
+      if (animate === 'rims') {
+        fx.onWhoosh?.();
+        car.wheels.forEach((w, i) => {
+          const home = w.userData.home, out = Math.sign(home.z) * 0.9;
+          tween(0.22, (k) => { w.position.z = home.z + out * easeOut(k); w.scale.setScalar(1 - 0.5 * k); }, () => {
+            if (i === 0) rimsNow(s.rims);
+            tween(0.42, (k) => { w.position.z = home.z + out * (1 - easeOut(k)); w.scale.setScalar(0.5 + 0.5 * easeOut(k)); w.userData.spin.rotation.z -= 0.6 * (1 - k); }, () => {
+              w.position.copy(home); w.scale.setScalar(1);
+              if (i === 3) { bounce(0.6); fx.onClunk?.(); }
+            });
+          }, i * 0.08);
+        });
+      } else rimsNow(s.rims);
+    }
+    // roof
+    if (!prev || prev.roof !== s.roof) {
+      P.roofBag.visible = s.roof === 'bag';
+      if (fitted.surf) { car.remove(fitted.surf); fitted.surf = null; }
+      if (s.roof === 'surf') { fitted.surf = shadowy(surfboard()); car.add(fitted.surf); }
+      if (animate === 'roof') {
+        const obj = s.roof === 'surf' ? fitted.surf : s.roof === 'bag' ? P.roofBag : null;
+        if (obj) dropIn(obj, 1.3, () => { fx.onClunk?.(); sparkle(carPoint(-0.22, 1.25, 0), '#fff1c0'); });
+        else { bounce(0.4); sparkle(carPoint(-0.22, 1.15, 0), '#fff1c0'); }
+      }
+    }
+    // exhaust: the pipes slide out of the back with a puff
+    if (!prev || prev.exhaust !== s.exhaust) {
+      if (fitted.exhaust) { car.remove(fitted.exhaust); fitted.exhaust = null; }
+      if (s.exhaust === 'twin') {
+        fitted.exhaust = shadowy(pipes());
+        car.add(fitted.exhaust);
+        if (animate === 'exhaust') {
+          fx.onClunk?.();
+          tween(0.35, (k) => { fitted.exhaust.position.x = 0.3 * (1 - easeOut(k)); }, () => { puff(5); bounce(0.4); });
+        }
+      } else if (animate === 'exhaust') bounce(0.3);
+    }
+    if (animate === 'body') bounce(1.0, 0.6);
+  }
+  function puff(n = 4) {
+    const pts = cur?.exhaust === 'twin' ? [[-1.3, 0.27, 0.27], [-1.3, 0.27, -0.27]] : [[-1.15, 0.22, 0.3]];
+    for (let i = 0; i < n; i++) pts.forEach(([x, y, z]) => emit(carPoint(x, y, z), { color: '#d9d2e6', size: 0.16, grow: 2.6, life: 1.0, v: [0, 0.35, 0], spread: 0.4, opacity: 0.55 }));
+  }
+
+  // --- rev: headlights flick on, the car squats and shakes, exhaust puffs ---------------------------
+  let revving = 0;
+  function rev() {
+    revving = 1.6;
+    P.head.emissiveIntensity = 2.6;
+    beam.intensity = 30;
+    spring.pv -= 1.6;
+    let n = 0;
+    const puffs = () => { if (n++ < 6) { puff(2); setTimeout(puffs, 140 + n * 30); } };
+    puffs();
+  }
+
+  // --- camera --------------------------------------------------------------------------------------
+  const cam = { pos: new THREE.Vector3(...VIEWS.intro.pos), at: new THREE.Vector3(...VIEWS.intro.at), zoom: 1 };
+  let fly = null, view = 'intro', idle = 0, spinV = 0, autoSpin = true, tableYaw = 0, yawGoal = null;
+  camera.position.copy(cam.pos);
+  function flyTo(name, dur = 1.15) {
+    const v = VIEWS[name];
+    view = name;
+    fly = { t: 0, dur, fromP: cam.pos.clone(), fromA: cam.at.clone(), toP: new THREE.Vector3(...v.pos), toA: new THREE.Vector3(...v.at), fromZ: cam.zoom };
+    autoSpin = !!v.spin;
+    yawGoal = v.yaw ?? null;
+    if (yawGoal !== null) {
+      // turn the table the short way round to face the part to the camera
+      const full = Math.PI * 2;
+      tableYaw = ((tableYaw % full) + full) % full;
+      if (tableYaw - yawGoal > Math.PI) tableYaw -= full;
+      if (yawGoal - tableYaw > Math.PI) tableYaw += full;
+    }
+    spinV = 0;
+  }
+
+  // drag to spin the turntable, pinch or scroll to zoom
+  const el = renderer.domElement;
+  const pointers = new Map();
+  let pinch0 = 0, zoom0 = 1;
+  el.addEventListener('pointerdown', (e) => {
+    el.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); zoom0 = cam.zoom; }
+    idle = 0; yawGoal = null; autoSpin = false;
+  });
+  el.addEventListener('pointermove', (e) => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    if (pointers.size === 1) {
+      const dx = e.clientX - p.x;
+      tableYaw += dx * 0.009;
+      spinV = dx * 0.009 / (1 / 60);
+    } else if (pointers.size === 2) {
+      p.x = e.clientX; p.y = e.clientY;
+      const [a, b] = [...pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (pinch0 > 0) cam.zoom = THREE.MathUtils.clamp(zoom0 * (pinch0 / d), 0.55, 1.7);
+      return;
+    }
+    p.x = e.clientX; p.y = e.clientY;
+    idle = 0;
+  });
+  const up = (e) => { pointers.delete(e.pointerId); pinch0 = 0; };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('wheel', (e) => { cam.zoom = THREE.MathUtils.clamp(cam.zoom * (1 + Math.sign(e.deltaY) * 0.08), 0.55, 1.7); idle = 0; e.preventDefault(); }, { passive: false });
+
+  // --- finish lighting -----------------------------------------------------------------------------
+  let finishK = 0, finishGoal = 0;
+  const setFinish = (on) => { finishGoal = on ? 1 : 0; };
+
+  // --- size and frame loop -------------------------------------------------------------------------
+  let frameShift = 0; // shifts the car left or up so the panel doesn't cover it
+  function resize() {
+    const w = host.clientWidth, h = host.clientHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.fov = w / h < 0.8 ? 48 : 36;
+    camera.updateProjectionMatrix();
+    mirror.getRenderTarget().setSize(Math.round(w * 0.5), Math.round(h * 0.5));
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  const clock = new THREE.Clock();
+  let t = 0, running = true;
+  const frameHooks = [];
+  function frame() {
+    if (!running) return;
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, clock.getDelta());
+    t += dt;
+    idle += dt;
+    // table
+    if (pointers.size === 0) {
+      if (yawGoal !== null) tableYaw += (yawGoal - tableYaw) * Math.min(1, dt * 3.2);
+      else {
+        tableYaw += spinV * dt;
+        spinV *= Math.pow(0.04, dt);
+        if (autoSpin && Math.abs(spinV) < 0.25) tableYaw += dt * 0.22;
+      }
+    }
+    if (idle > 5 && (view === 'paint' || view === 'overview')) autoSpin = true;
+    table.rotation.y = tableYaw;
+    // camera: fly, then a slow cinematic sway on top
+    if (fly) {
+      fly.t += dt;
+      const k = ease(Math.min(1, fly.t / fly.dur));
+      cam.pos.lerpVectors(fly.fromP, fly.toP, k);
+      cam.at.lerpVectors(fly.fromA, fly.toA, k);
+      cam.pos.y += Math.sin(k * Math.PI) * 0.35; // (a little arc on the way)
+      cam.zoom += (1 - cam.zoom) * Math.min(1, dt * 4);
+      if (k >= 1) fly = null;
+    }
+    const sway = Math.min(1, idle / 3) * (finishK > 0.5 ? 0.5 : 1);
+    const fit = camera.aspect < 0.8 ? 1.4 : camera.aspect < 1.2 ? 1.15 : 1;
+    const off = cam.pos.clone().sub(cam.at).multiplyScalar(cam.zoom * fit);
+    off.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.sin(t * 0.21) * 0.07 * sway);
+    camera.position.copy(cam.at).add(off);
+    camera.position.y += Math.sin(t * 0.33) * 0.08 * sway;
+    camera.lookAt(cam.at);
+    if (frameShift) { camera.setViewOffset(host.clientWidth, host.clientHeight, frameShift.x, frameShift.y, host.clientWidth, host.clientHeight); } else camera.clearViewOffset();
+    // finish: the room dims, the spotlight brightens
+    finishK += (finishGoal - finishK) * Math.min(1, dt * 2.5);
+    hemi.intensity = 0.9 - finishK * 0.45;
+    key.intensity = 90 + finishK * 70;
+    cone.material.uniforms.uStrength.value = 0.11 + finishK * 0.1;
+    warm.intensity = 14 - finishK * 8;
+    // glow pulses
+    ringMat.color.setHSL(0.08, 1, 0.62 + Math.sin(t * 2.2) * 0.06 + finishK * 0.08);
+    bulbs.forEach((b, i) => { b.visible = Math.sin(t * 1.3 + i * 1.7) > -0.85; });
+    room.userData.printHead.position.x = -0.4 + Math.sin(t * 2.4) * 0.3;
+    // rev
+    if (revving > 0) {
+      revving -= dt;
+      car.position.x = Math.sin(t * 70) * 0.008 * Math.min(1, revving);
+      car.position.y = Math.abs(Math.sin(t * 47)) * 0.006 * Math.min(1, revving);
+      if (revving <= 0) { car.position.set(0, 0, 0); }
+    } else {
+      P.head.emissiveIntensity += (0.15 + finishK * 1.2 - P.head.emissiveIntensity) * Math.min(1, dt * 2);
+      beam.intensity += (finishK * 14 - beam.intensity) * Math.min(1, dt * 2);
+    }
+    if (cur?.paint === 'aurora') {
+      const k = (Math.sin(t * 0.7) + 1) / 2, j = (Math.sin(t * 0.43 + 1.3) + 1) / 2;
+      P.bodyMat.color.setHSL(0.45 + 0.32 * k, 0.75, 0.6);
+      P.bodyMat.emissive.setHSL(0.72 - 0.25 * j, 0.9, 0.5);
+    }
+    tickTweens(dt);
+    tickSpring(dt);
+    tickSprites(dt);
+    frameHooks.forEach((f) => f(dt, t));
+    renderer.render(scene, camera);
+  }
+  frame();
+
+  return {
+    renderer, scene, camera, car, apply, flyTo, rev, bounce, setFinish, fx,
+    get view() { return view; },
+    setShift(x, y) { frameShift = x || y ? { x, y } : 0; },
+    onFrame: (f) => frameHooks.push(f),
+    pause(p) { running = !p; if (running) { clock.getDelta(); frame(); } },
+  };
+}
