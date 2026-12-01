@@ -55,11 +55,11 @@ const save = () => {
 // --- icons ---------------------------------------------------------------------------------------------
 const svg = (body, vb = '0 0 40 40') => `<svg viewBox="${vb}" aria-hidden="true">${body}</svg>`;
 const ICON = {
-  body: svg('<path d="M4 25h32l-1.5-6-6-1.6-3.6-5.4H14.4l-4 5.2L5.5 19z" fill="currentColor" opacity=".9"/><path d="M15.6 13.6h4.6v4h-7.4zM22 13.6h3.6l2.6 4H22z" fill="#2b2140" opacity=".55"/><circle cx="12" cy="26" r="4" fill="#2b2140" stroke="currentColor" stroke-width="2"/><circle cx="28" cy="26" r="4" fill="#2b2140" stroke="currentColor" stroke-width="2"/>'),
-  paint: svg('<path d="M9 30c0-4 3-5 3-9 0 0 9-12 17-15 2 0 3 1 3 3-3 8-15 17-15 17-4 0-5 3-9 3z" fill="currentColor"/><circle cx="10" cy="31" r="3.4" fill="#ff8fc0"/><circle cx="27" cy="10" r="2" fill="#2b2140" opacity=".45"/>'),
-  wheels: svg('<circle cx="20" cy="20" r="14" fill="currentColor"/><circle cx="20" cy="20" r="7.5" fill="#2b2140" opacity=".55"/><circle cx="20" cy="20" r="3" fill="currentColor"/><g stroke="#2b2140" stroke-width="2.4" opacity=".55"><path d="M20 6.5v5M20 28.5v5M6.5 20h5M28.5 20h5"/></g>'),
+  body: svg('<path d="M4 25h32l-1.5-6-6-1.6-3.6-5.4H14.4l-4 5.2L5.5 19z" fill="currentColor" opacity=".9"/><path d="M15.6 13.6h4.6v4h-7.4zM22 13.6h3.6l2.6 4H22z" class="d" opacity=".55"/><circle cx="12" cy="26" r="4" class="d" stroke="currentColor" stroke-width="2"/><circle cx="28" cy="26" r="4" class="d" stroke="currentColor" stroke-width="2"/>'),
+  paint: svg('<path d="M9 30c0-4 3-5 3-9 0 0 9-12 17-15 2 0 3 1 3 3-3 8-15 17-15 17-4 0-5 3-9 3z" fill="currentColor"/><circle cx="10" cy="31" r="3.4" fill="#ff8fc0"/><circle cx="27" cy="10" r="2" class="d" opacity=".45"/>'),
+  wheels: svg('<circle cx="20" cy="20" r="14" fill="currentColor"/><circle cx="20" cy="20" r="7.5" class="d" opacity=".55"/><circle cx="20" cy="20" r="3" fill="currentColor"/><g class="ds" stroke-width="2.4" opacity=".55"><path d="M20 6.5v5M20 28.5v5M6.5 20h5M28.5 20h5"/></g>'),
   spoiler: svg('<path d="M5 13.5l30-3v5l-30 3z" fill="currentColor"/><path d="M12 18v10M28 16.5v11" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/><path d="M4 31h32" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".5"/>'),
-  accessories: svg('<rect x="8" y="10" width="24" height="15" rx="3" fill="currentColor"/><path d="M16 10V7.5h8V10" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M20 10v15" stroke="#2b2140" stroke-width="2.6" opacity=".5"/><path d="M5 30h30" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".5"/>'),
+  accessories: svg('<rect x="8" y="10" width="24" height="15" rx="3" fill="currentColor"/><path d="M16 10V7.5h8V10" fill="none" stroke="currentColor" stroke-width="2.6"/><path d="M20 10v15" class="ds" stroke-width="2.6" opacity=".5"/><path d="M5 30h30" stroke="currentColor" stroke-width="3" stroke-linecap="round" opacity=".5"/>'),
   rev: svg('<path d="M6 27a14 14 0 1 1 28 0" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M20 27l8-9" stroke="#ff9a3c" stroke-width="3.4" stroke-linecap="round"/><circle cx="20" cy="27" r="3" fill="currentColor"/>'),
   drive: svg('<circle cx="20" cy="20" r="13" fill="none" stroke="currentColor" stroke-width="4"/><circle cx="20" cy="20" r="3.4" fill="currentColor"/><path d="M8 18h9M23 18h9M20 23v9" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>'),
   cart: svg('<path d="M5 8h5l4 17h17l3-12H12" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="31" r="2.8" fill="currentColor"/><circle cx="28" cy="31" r="2.8" fill="currentColor"/>'),
@@ -136,22 +136,22 @@ function statsHTML() {
   const s = statsOf(style);
   return `<div class="stats" id="stats">${STATS.map(([k, label, c]) => `<div class="stat" data-k="${k}"><label>${label}</label><output>${s[k]}/10</output><div class="bar" style="--c:${c}"><i style="width:${s[k] * 10}%"></i></div></div>`).join('')}</div>`;
 }
-const actionsHTML = () => `<div class="actions"><button type="button" class="rev" id="rev" title="Rev the engine (R)">${ICON.rev}<span class="word">Rev</span></button><button type="button" class="big" id="ready">${ICON.flag}Ready to roll</button></div>`;
+const actionsHTML = () => `<div class="actions"><button type="button" class="rev" id="rev" title="Rev the engine (R)">${ICON.rev}<span>Rev</span></button><button type="button" class="big" id="ready">${ICON.flag}Ready to roll</button></div>`;
 
 function partsHTML() {
   if (cat === 'body') {
     return `<div class="panel-head"><h2>Body</h2><p>One shape for now</p></div>
       <div class="scroll"><div class="scroll-inner">
-        <div class="body-card">${BODY_ART}<div><b>Tiny Hatch</b><p>The original Tiny Cars hatchback. Short, chunky and made for jumps. More body shapes are on the way.</p></div></div>
+        <div class="body-card">${BODY_ART}<div><b>Tiny Hatch</b><p>Short, chunky and made for jumps. More cars coming soon!</p></div></div>
         <dl class="specs"><dt>Printed size</dt><dd>about 8 × 4 × 5 cm</dd><dt>Made</dt><dd>3D printed to order, just for you</dd><dt>Base price</dt><dd>${euro(BASE_PRICE)} with paint, cream hubs and a suitcase</dd></dl>
       </div></div>`;
   }
   if (cat === 'paint') {
     const nf = SPECIAL.filter((p) => found.has('paint:' + p.id)).length;
-    return `<div class="panel-head"><h2>Paint</h2><p>${BASIC.length} colours</p></div>
+    return `<div class="panel-head"><h2>Paint</h2><p>${BASIC.length + SPECIAL.length} paints</p></div>
       <div class="scroll"><div class="scroll-inner">
         <div class="group-label">Paints</div>${cardsFor('paint', BASIC)}
-        <div class="group-label">Special paints · ${nf} of ${SPECIAL.length} found</div>${cardsFor('paint', SPECIAL, BASIC.length)}
+        <div class="group-label">Special · ${nf}/${SPECIAL.length} found</div>${cardsFor('paint', SPECIAL, BASIC.length)}
         <p class="note">Special paints hide in glowing capsule boxes in the world. Find one on a test drive and it shows up here.</p>
       </div></div>`;
   }
@@ -275,7 +275,13 @@ function worldLink() { return WORLD_URL + '#car=' + encodeStyle(style); }
 function shareLink() { return location.href.split('#')[0] + '#car=' + encodeStyle(style); }
 async function share() {
   const url = shareLink();
-  try { await navigator.clipboard.writeText(url); toast('Share link copied'); } catch { toast('Copy this link: ' + url, 6000); }
+  try { await navigator.clipboard.writeText(url); toast('Link copied. Send it to a friend!'); }
+  catch {
+    const m = $('checkout');
+    m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-title"><h3 id="sh-title">Share your car</h3><p>Copy this link and send it:</p><div class="code">${url}</div><div class="actions"><button type="button" class="big" id="sh-close">Done</button></div></div>`;
+    m.hidden = false;
+    $('sh-close').addEventListener('click', () => { m.hidden = true; });
+  }
 }
 function openCheckout() {
   save();
@@ -285,8 +291,8 @@ function openCheckout() {
     <h3 id="co-title">Your order</h3>
     <table><tbody>${lines.map(([n, p]) => `<tr><td>${n}</td><td>${p ? euro(p) : 'Included'}</td></tr>`).join('')}</tbody>
     <tfoot><tr><td>Total</td><td>${euro(priceOf(style))}</td></tr></tfoot></table>
-    <p>Checkout opens soon. This preview doesn't take payment. Your design is saved, and this code is what we'd print:</p>
-    <div class="code">${encodeStyle(style)}</div>
+    <p>Checkout opens soon. This preview doesn't take payment, and your design is saved.</p>
+    <p>Design code: <span class="code">${encodeStyle(style).toUpperCase().replaceAll('.', '-')}</span></p>
     <div class="actions"><button type="button" class="rev" id="co-close">Back</button><button type="button" class="big" id="co-copy">Copy design link</button></div>
   </div>`;
   m.hidden = false;
@@ -341,6 +347,10 @@ addEventListener('keydown', (e) => {
 
 updatePrice(false);
 render();
+if (new URLSearchParams(location.hash.slice(1)).get('car')) {
+  const extra = KEYS.filter((k) => !unlocked(k, style[k]));
+  setTimeout(() => toast(extra.length ? '👀 A shared car! Some of its parts are secrets you can find in the world.' : '👀 A shared car! Change anything you like.', 4200), 900);
+}
 
 // handy for poking at it from the console and for the screenshot scripts
 window.garage = { stage, get style() { return style; }, openCat, finish, rev, openCheckout, found };

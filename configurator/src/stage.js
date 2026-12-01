@@ -15,11 +15,11 @@ export const VIEWS = {
   overview: { pos: [4.6, 2.3, 5.6], at: [0, 0.55, 0], spin: true },
   body: { pos: [0.4, 1.5, 5.6], at: [0, 0.6, 0], yaw: 0 },
   paint: { pos: [5.6, 3.2, 6.6], at: [0, 0.5, 0], spin: true },
-  wheels: { pos: [2.1, 0.55, 2.35], at: [0.66, 0.3, 0.45], yaw: 0 },
-  spoiler: { pos: [-4.3, 2.1, 1.3], at: [-0.6, 0.8, 0], yaw: 0 },
-  roof: { pos: [1.9, 3.2, 2.6], at: [-0.25, 1.1, 0], yaw: 0 },
-  exhaust: { pos: [-2.6, 0.55, 1.6], at: [-1.1, 0.32, 0.1], yaw: 0 },
-  finish: { pos: [4.3, 1.05, 4.1], at: [0.05, 0.6, 0], yaw: -0.35 },
+  wheels: { pos: [2.6, 0.75, 3.1], at: [0.4, 0.35, 0.3], yaw: 0 },
+  spoiler: { pos: [-4.6, 2.3, 2.0], at: [-0.4, 0.75, 0], yaw: 0 },
+  roof: { pos: [2.6, 3.4, 3.4], at: [-0.2, 0.95, 0], yaw: 0 },
+  exhaust: { pos: [-3.4, 0.8, 2.2], at: [-0.8, 0.4, 0.1], yaw: 0 },
+  finish: { pos: [4.4, 1.5, 4.3], at: [0.05, 0.6, 0], spin: true },
 };
 
 function radial(inner, outer = 'rgba(0,0,0,0)', size = 128) {
@@ -383,9 +383,10 @@ export function createStage(host) {
       tween(1.0, (k) => {
         const x = 1.3 - ease(k) * 2.7;
         m.userData.sweep.value = x;
-        if (k - last > 0.03) {
+        if (k - last > 0.025) {
           last = k;
-          for (let i = 0; i < 3; i++) emit(carPoint(x, 0.3 + Math.random() * 0.8, (Math.random() - 0.5) * 1.3), { color: col, size: 0.22, grow: 2.2, life: 0.9, v: [0, 0.4, (Math.random() - 0.5) * 1.4], spread: 0.5, opacity: 0.55 });
+          for (let i = 0; i < 5; i++) emit(carPoint(x, 0.25 + Math.random() * 0.95, (Math.random() - 0.5) * 1.5), { color: col, size: 0.3, grow: 2.6, life: 1.0, v: [0, 0.5, (Math.random() - 0.5) * 1.8], spread: 0.7, opacity: 0.7 });
+          emit(carPoint(x + 0.1, 0.3 + Math.random() * 0.8, (Math.random() - 0.5) * 1.2), { color: '#ffffff', size: 0.06, grow: 0.3, life: 0.5, v: [0.6, 0.8, 0], spread: 2.5, additive: true, opacity: 1 });
         }
       }, () => { m.userData.sweep.value = -2; bounce(0.5); });
     }
@@ -441,18 +442,24 @@ export function createStage(host) {
   }
   function puff(n = 4) {
     const pts = cur?.exhaust === 'twin' ? [[-1.3, 0.27, 0.27], [-1.3, 0.27, -0.27]] : [[-1.15, 0.22, 0.3]];
-    for (let i = 0; i < n; i++) pts.forEach(([x, y, z]) => emit(carPoint(x, y, z), { color: '#d9d2e6', size: 0.16, grow: 2.6, life: 1.0, v: [0, 0.35, 0], spread: 0.4, opacity: 0.55 }));
+    for (let i = 0; i < n; i++) pts.forEach(([x, y, z]) => emit(carPoint(x, y, z), { color: '#e6dff0', size: 0.24, grow: 3.4, life: 1.3, v: [0, 0.45, 0], spread: 0.6, opacity: 0.7 }));
   }
 
+  function flame() {
+    const pts = cur?.exhaust === 'twin' ? [[-1.32, 0.27, 0.27], [-1.32, 0.27, -0.27]] : [[-1.18, 0.22, 0.3]];
+    const back = carPoint(-1, 0, 0).sub(carPoint(0, 0, 0));
+    pts.forEach(([x, y, z]) => { for (let i = 0; i < 4; i++) emit(carPoint(x, y, z), { color: i % 2 ? '#ffd35a' : '#ff6a2a', size: 0.14, grow: 1.2, life: 0.35, v: [back.x * 2.5, 0.2, back.z * 2.5], spread: 0.6, additive: true, opacity: 1 }); });
+  }
   // --- rev: headlights flick on, the car squats and shakes, exhaust puffs ---------------------------
   let revving = 0;
   function rev() {
     revving = 1.6;
     P.head.emissiveIntensity = 2.6;
     beam.intensity = 30;
-    spring.pv -= 1.6;
+    spring.pv -= 4.5;
+    spring.v -= 2.2;
     let n = 0;
-    const puffs = () => { if (n++ < 6) { puff(2); setTimeout(puffs, 140 + n * 30); } };
+    const puffs = () => { if (n++ < 8) { puff(3); if (n === 2 || n === 5) flame(); setTimeout(puffs, 120 + n * 25); } };
     puffs();
   }
 
@@ -556,7 +563,7 @@ export function createStage(host) {
       if (k >= 1) fly = null;
     }
     const sway = Math.min(1, idle / 3) * (finishK > 0.5 ? 0.5 : 1);
-    const fit = camera.aspect < 0.8 ? 1.4 : camera.aspect < 1.2 ? 1.15 : 1;
+    const fit = camera.aspect < 0.8 ? 1.7 : camera.aspect < 1.2 ? 1.3 : 1;
     const off = cam.pos.clone().sub(cam.at).multiplyScalar(cam.zoom * fit);
     off.applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.sin(t * 0.21) * 0.07 * sway);
     camera.position.copy(cam.at).add(off);
@@ -576,9 +583,10 @@ export function createStage(host) {
     // rev
     if (revving > 0) {
       revving -= dt;
-      car.position.x = Math.sin(t * 70) * 0.008 * Math.min(1, revving);
-      car.position.y = Math.abs(Math.sin(t * 47)) * 0.006 * Math.min(1, revving);
-      if (revving <= 0) { car.position.set(0, 0, 0); }
+      car.position.x = Math.sin(t * 70) * 0.035 * Math.min(1, revving);
+      car.position.y = Math.abs(Math.sin(t * 47)) * 0.03 * Math.min(1, revving);
+      car.rotation.x = Math.sin(t * 53) * 0.025 * Math.min(1, revving);
+      if (revving <= 0) { car.position.set(0, 0, 0); car.rotation.x = 0; }
     } else {
       P.head.emissiveIntensity += (0.15 + finishK * 1.2 - P.head.emissiveIntensity) * Math.min(1, dt * 2);
       beam.intensity += (finishK * 14 - beam.intensity) * Math.min(1, dt * 2);

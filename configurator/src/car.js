@@ -35,7 +35,7 @@ export const SLOTS = {
 // the special things hidden in the world's capsule boxes, and where (from the world's capsules.js)
 export const WHERE = {
   'paint:lava': 'at the top of the volcano', 'paint:gold': "with the pirates' treasure", 'paint:aurora': 'near the yeti',
-  'paint:neon': 'in the Grand Hotel tunnel', 'spoiler:gold': 'on the hidden trophy island', 'spoiler:wing': 'in the canyon',
+  'paint:neon': 'in the Grand Hotel tunnel', 'spoiler:gold': 'on the trophy island in the sky', 'spoiler:wing': 'in the canyon',
   'rims:star': 'in the jungle temple', 'rims:neon': 'under the bed', 'roof:surf': 'in the desert ruins', 'exhaust:twin': 'at the top of Lantern Ridge',
 };
 export const DEFAULT = { paint: 'tangerine', spoiler: 'none', rims: 'cream', roof: 'bag', exhaust: 'none' };
