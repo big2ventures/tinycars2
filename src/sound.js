@@ -2,11 +2,11 @@ import { toTunnel, LEN2 } from './mountain.js';
 import { deckAt } from './terrain.js';
 
 // The car's sounds, all made up on the spot with Web Audio (no sound files): a little toy engine
-// that hums at idle and revs up through its gears, tyres that squeal in a drift and whisper, crunch,
-// hiss or clatter depending on what's underneath, thuds and bonks for landings and knocks, and a
-// muffled echo in the cave and the tunnel. One volume for everything (the capsule fanfare and the
-// honk too), remembered in the browser. Browsers only allow sound after a key press or a tap, so it
-// all starts then.
+// that purrs at idle and revs up through its gears (three voices to pick from), tyres that squeal
+// softly in a drift and clack or tick over planks and gravel, thuds and bonks for landings and
+// knocks, and a muffled echo in the cave and the tunnel. One volume for everything (the capsule
+// fanfare and the honk too), remembered in the browser. Browsers only allow sound after a key press
+// or a tap, so it all starts then.
 
 const VOL_KEY = 'tinycars.volume';
 const LEVELS = [1, 0.45, 0]; // (the button steps through: loud, soft, off)
@@ -54,10 +54,22 @@ function noise() {
   return noiseBuf;
 }
 
+// the engine voices (E flips through them; remembered in the browser)
+const VOICE_KEY = 'tinycars.engine';
+export const VOICES = ['kart', 'putt', 'hush'];
+export const VOICE_NAMES = { kart: 'Kart engine', putt: 'Putt-putt engine', hush: 'Engine off (tyres only)' };
+let voice = 0;
+try { const v = VOICES.indexOf(localStorage.getItem(VOICE_KEY)); if (v >= 0) voice = v; } catch { /* (kart) */ }
+export function nextVoice() {
+  voice = (voice + 1) % VOICES.length;
+  try { localStorage.setItem(VOICE_KEY, VOICES[voice]); } catch { /* (fine) */ }
+  return VOICE_NAMES[VOICES[voice]];
+}
+
 export function createCarSound({ car, drive }) {
   let A = null; // (the engine and tyre voices, built once the audio has started)
   const last = { landings: drive.landings, hits: drive.hits, big: drive.bigHits, brush: drive.brushes, kicks: drive.kicks, smashed: drive.smashed };
-  const S = { level: 0, rpm: 0, gear: 0, dip: 0, f: 90, plank: 0, wob: 0, t: 0, pv: 0, cool: 0, acc: 0 };
+  const S = { level: 0, rpm: 0, gear: 0, dip: 0, f: 90, plank: 0, wob: 0, t: 0, pv: 0, cool: 0, acc: 0, sqr: 0.8 };
 
   function build() {
     const c = ctx, now = c.currentTime;
@@ -70,41 +82,38 @@ export function createCarSound({ car, drive }) {
     bus.connect(dry).connect(sfx);
     bus.connect(send).connect(delay).connect(wet).connect(sfx);
     wet.connect(fb).connect(delay);
-    // the engine: a little toy motor, soft and round: two sines a few hertz apart (they beat slowly,
-    // a warm purr rather than one steady drone), a quiet triangle an octave up through a low-pass
-    // that follows the pitch (just enough edge to hear it on small speakers), and a soft sine
-    // underneath. No square waves and no fast wobble: those are what buzz. At idle it put-puts
-    // slowly; revving, it gets a gentle toy-like warble instead.
+    // the engine, in one of three voices the player can flip through (E): a little kart motor (one
+    // warm, rounded tone, a low "brrm" that rises through the gears, its brightness opening up as you
+    // press the gas), a putt-putt (single soft pops that speed up into a purr, like a wind-up toy
+    // scooter), or hush (no engine, just the tyres and the bumps). No noise, no pitch wobble, no
+    // detuned beating and no fast tremolo: those are what made it buzz, hiss or sound like a UFO.
     const eng = P(0), tone = c.createBiquadFilter();
-    tone.type = 'lowpass'; tone.frequency.value = 500; tone.Q.value = 0.5;
-    const o1 = c.createOscillator(), o2 = c.createOscillator(), o3 = c.createOscillator(), o4 = c.createOscillator(), whine = c.createOscillator();
-    o1.type = 'sine'; o2.type = 'sine'; o3.type = 'triangle'; o4.type = 'sine'; whine.type = 'sine';
-    const g1 = P(0.55), g2 = P(0.38), g3 = P(0.16), g4 = P(0.16), gw = P(0);
-    const putt = P(1), lfo = c.createOscillator(), lfoAmt = P(0.25);
-    lfo.type = 'sine'; lfo.frequency.value = 7;
-    lfo.connect(lfoAmt).connect(putt.gain);
-    // (the warble: a slow, small wobble in pitch that comes in as it revs)
-    const warble = c.createOscillator(), warbleAmt = P(0);
-    warble.type = 'sine'; warble.frequency.value = 5.5;
-    warble.connect(warbleAmt); [o1, o2, o3].forEach((o) => warbleAmt.connect(o.detune));
-    o1.connect(g1).connect(putt); o2.connect(g2).connect(putt); o3.connect(g3).connect(tone); o4.connect(g4).connect(putt);
-    tone.connect(putt); whine.connect(gw).connect(putt);
-    putt.connect(eng).connect(bus);
-    // the tyres: rolling noise shaped per surface, and a squeal (a narrow band of noise plus a
-    // wavering tone) for drifts and hard stops
-    const roll = c.createBufferSource(); roll.buffer = noise(); roll.loop = true;
-    const rollF = c.createBiquadFilter(); rollF.type = 'bandpass'; rollF.frequency.value = 400; rollF.Q.value = 0.7;
-    const rollG = P(0), crackle = P(1);
-    roll.connect(rollF).connect(crackle).connect(rollG).connect(bus);
-    const sq = c.createBufferSource(); sq.buffer = noise(); sq.loop = true;
-    const sqF = c.createBiquadFilter(); sqF.type = 'bandpass'; sqF.frequency.value = 1900; sqF.Q.value = 9;
-    const sqT = c.createOscillator(); sqT.type = 'sawtooth'; sqT.frequency.value = 950;
-    const sqTF = c.createBiquadFilter(); sqTF.type = 'bandpass'; sqTF.frequency.value = 1900; sqTF.Q.value = 6;
-    const sqTG = P(0.18), sqG = P(0), vib = c.createOscillator(), vibAmt = P(22);
-    vib.frequency.value = 7; vib.connect(vibAmt).connect(sqT.frequency);
-    sq.connect(sqF).connect(sqG); sqT.connect(sqTF).connect(sqTG).connect(sqG); sqG.connect(bus);
-    [o1, o2, o3, o4, whine, lfo, warble, roll, sq, sqT, vib].forEach((o) => o.start(now));
-    A = { bus, dry, send, eng, tone, o1, o2, o3, o4, whine, gw, lfo, lfoAmt, warbleAmt, rollF, rollG, crackle, sqF, sqT, sqTF, sqG };
+    tone.type = 'lowpass'; tone.frequency.value = 300; tone.Q.value = 0.7;
+    tone.connect(eng).connect(bus);
+    const H = [0, 1, 0.55, 0.32, 0.18, 0.1, 0.055, 0.03];
+    const kart = c.createOscillator();
+    kart.setPeriodicWave(c.createPeriodicWave(new Float32Array(H.length), Float32Array.from(H)));
+    const kartG = P(1), sub = c.createOscillator(), subG = P(0.22);
+    sub.type = 'sine';
+    kart.connect(kartG).connect(tone); sub.connect(subG).connect(kartG);
+    // (the idle chug: a slow, shallow swell in volume, only while it's standing still)
+    const chug = c.createOscillator(), chugAmt = P(0);
+    chug.frequency.value = 3.2; chug.connect(chugAmt).connect(kartG.gain);
+    // the putt-putt: a loop with one soft pop in it, played faster for more revs
+    const PR = 12, pop = c.createBuffer(1, Math.round(c.sampleRate / PR), c.sampleRate), pd = pop.getChannelData(0);
+    for (let i = 0; i < pd.length; i++) { const tt = i / c.sampleRate; pd[i] = Math.sin(2 * Math.PI * 150 * tt) * Math.exp(-tt / 0.014) * 0.9 + Math.sin(2 * Math.PI * 300 * tt) * Math.exp(-tt / 0.006) * 0.35; }
+    const putt = c.createBufferSource(); putt.buffer = pop; putt.loop = true;
+    const puttG = P(0);
+    putt.connect(puttG).connect(tone);
+    // the tyres: no hiss at all now. Planks clack and gravel ticks (one-offs, below); the squeal
+    // for drifts and hard stops is a soft rubbery tone, not a band of noise
+    const sqA = c.createOscillator(), sqB = c.createOscillator(), sqAG = P(0.8), sqBG = P(0.12);
+    sqA.type = 'triangle'; sqB.type = 'sine'; sqA.frequency.value = 1000; sqB.frequency.value = 2000;
+    const sqF = c.createBiquadFilter(); sqF.type = 'lowpass'; sqF.frequency.value = 2400; sqF.Q.value = 0.5;
+    const sqG = P(0);
+    sqA.connect(sqAG).connect(sqF); sqB.connect(sqBG).connect(sqF); sqF.connect(sqG).connect(bus);
+    [kart, sub, chug, putt, sqA, sqB].forEach((o) => o.start(now));
+    A = { bus, dry, send, eng, tone, kart, kartG, sub, chugAmt, putt, puttG, sqA, sqB, sqG };
   }
 
   // one-off sounds: a thud, a knock, a crunch, a whoosh
@@ -126,6 +135,7 @@ export function createCarSound({ car, drive }) {
   const crash = () => { blip({ f0: 110, f1: 40, len: 0.3, gain: 0.34 }); burst({ f0: 1400, f1: 300, len: 0.26, type: 'lowpass', gain: 0.22 }); blip({ f0: 420, f1: 190, len: 0.16, type: 'triangle', gain: 0.07, at: 0.05 }); };
   const crunch = () => { burst({ f0: 2600, f1: 1200, len: 0.16, q: 1.5, gain: 0.12 }); blip({ f0: 330, f1: 160, len: 0.08, type: 'triangle', gain: 0.05 }); };
   const whoosh = () => { burst({ f0: 350, f1: 3200, len: 0.42, q: 2.5, gain: 0.14, attack: 0.12 }); blip({ f0: 520, f1: 1040, len: 0.22, type: 'triangle', gain: 0.03, at: 0.04 }); };
+  const tick1 = (k) => { blip({ f0: 1500 + Math.random() * 900, f1: 700, len: 0.025, type: 'triangle', gain: 0.025 * k }); };
   const plank = (k) => { blip({ f0: 210 + Math.random() * 40, f1: 120, len: 0.06, type: 'triangle', gain: 0.07 * k }); };
 
   // what's under the tyres: asphalt, sand, snow and ice, grass and gravel, or wooden planks
@@ -138,13 +148,8 @@ export function createCarSound({ car, drive }) {
     if (w.offRoad?.(x, z)) return 'gravel';
     return 'road';
   }
-  const SURF = {
-    road: { f: 320, q: 0.8, g: 0.028, crackle: 0 },
-    sand: { f: 1300, q: 0.6, g: 0.07, crackle: 0.2 },
-    ice: { f: 3600, q: 0.9, g: 0.045, crackle: 0.55 },
-    gravel: { f: 2100, q: 0.9, g: 0.07, crackle: 0.8 },
-    wood: { f: 520, q: 1.2, g: 0.045, crackle: 0 },
-  };
+  // (gravel, sand and snow tick a little under the wheels; asphalt, ice and grass are quiet)
+  const TICKS = { gravel: 1, sand: 0.5 };
   // the gear the little gearbox would be in, by speed (a dip in the hum at each shift)
   const GEARS = [0, 3.0, 5.8, 8.4, 30];
 
@@ -179,39 +184,38 @@ export function createCarSound({ car, drive }) {
     const rev = v < -0.3;
     const rpm = rev ? clamp(av / 4.5) * 0.7 : g === 0 && av < 0.4 ? 0 : 0.28 + 0.72 * frac;
     S.rpm += (rpm + thr * 0.08 - S.rpm) * Math.min(1, dt * (rpm > S.rpm ? 7 : 4));
-    const dip = S.dip > 0 ? 0.9 : 1;
-    // (a gentle range: a low purr at idle up to about two and a half times that at the top of a gear)
-    const f = (rev ? 120 : 108 + g * 7) + S.rpm * (rev ? 60 : 118);
+    const dip = S.dip > 0 ? 0.92 : 1;
+    // (a low purr at idle, up to about two and a half times that at the top of a gear)
+    const f = (rev ? 64 : 58 + g * 6) + S.rpm * (rev ? 40 : 92);
     S.f = f * dip;
-    T(A.o1.frequency, S.f, 0.05); T(A.o2.frequency, S.f + 2.5 + S.rpm * 2, 0.05); T(A.o3.frequency, S.f * 2, 0.05); T(A.o4.frequency, S.f / 2, 0.05);
-    T(A.whine.frequency, S.f * 2.01, 0.05); T(A.gw.gain, rev ? 0.05 : 0, 0.1);
-    // put-put at idle (slow, and fading out as it revs), a toy warble when it's revving
-    T(A.lfo.frequency, 6 + S.rpm * 4, 0.1); T(A.lfoAmt.gain, 0.3 * (1 - clamp(S.rpm / 0.6)), 0.1);
-    T(A.warbleAmt.gain, 14 * clamp(S.rpm * 1.4) * (0.5 + 0.5 * thr), 0.1);
-    T(A.tone.frequency, S.f * (2.2 + 0.8 * thr), 0.08);
+    const vo = VOICES[voice];
+    T(A.kart.frequency, S.f, 0.05); T(A.sub.frequency, S.f / 2, 0.05);
+    T(A.putt.playbackRate, (11 + S.rpm * 17 + thr * 2) / 12, 0.06);
+    T(A.kartG.gain, vo === 'kart' ? 1 : 0, 0.05); T(A.puttG.gain, vo === 'putt' ? 2.6 : 0, 0.05);
+    T(A.chugAmt.gain, vo === 'kart' ? 0.18 * (1 - clamp(S.rpm / 0.4)) : 0, 0.15);
+    // (brighter when you press the gas: the "vroom")
+    T(A.tone.frequency, Math.max(220, S.f * (2.4 + 2.2 * thr)), 0.08);
     // (louder pulling away than cruising, so it never drones on at top speed)
     S.acc += ((thr > 0.3 && av > S.pv - 0.001 && av < 10.5 ? 1 : 0) - S.acc) * Math.min(1, dt * 3);
-    const eg = S.level * (0.055 + 0.02 * S.rpm + 0.03 * S.acc) * (S.dip > 0 ? 0.7 : 1);
+    const eg = vo === 'hush' ? 0 : S.level * (0.06 + 0.025 * S.rpm + 0.03 * S.acc) * (S.dip > 0 ? 0.7 : 1);
     T(A.eng.gain, eg, S.dip > 0 ? 0.03 : 0.1);
-    // the tyres rolling over whatever's underneath
+    // the tyres over whatever's underneath: planks clack, gravel and sand tick now and then
     const x = car.position.x, z = car.position.z;
-    const surf = drive.onTrack ? 'road' : surface(world, x, z), s = SURF[surf];
-    const rolling = on && !drive.air ? clamp(av / 9) : 0;
-    T(A.rollF.frequency, s.f, 0.08); A.rollF.Q.value = s.q;
-    T(A.rollG.gain, S.level * s.g * rolling * (0.4 + 0.6 * rolling), 0.08);
-    // (crunchy surfaces: the noise is chopped up a little, at random)
-    A.crackle.gain.setValueAtTime(1 - s.crackle * Math.random(), now);
-    // planks: a soft clack for each board the wheels go over
-    if (surf === 'wood' && on && av > 0.5 && !drive.air) { S.plank += av * dt / 0.32; if (S.plank >= 1) { S.plank %= 1; plank(clamp(av / 8, 0.3, 1)); } }
-    // the squeal: louder the further it's sliding, higher in pitch the longer the drift goes on (in
-    // step with the sparks' colours), and a little in a hard stop too
+    const surf = drive.onTrack ? 'road' : surface(world, x, z);
+    const grounded = on && !drive.air;
+    if (surf === 'wood' && grounded && av > 0.5) { S.plank += av * dt / 0.32; if (S.plank >= 1) { S.plank %= 1; plank(clamp(av / 8, 0.3, 1)); } }
+    else if (TICKS[surf] && grounded && av > 0.8 && Math.random() < dt * Math.min(9, av * 1.1) * TICKS[surf]) tick1(TICKS[surf] * clamp(av / 6, 0.4, 1));
+    // the squeal: a soft rubbery "eee", louder the further it's sliding and a little higher the longer
+    // the drift goes on (in step with the sparks' colours), and a short chirp in a hard stop
     const tier = Math.min(3, Math.floor((drive.driftT || 0) / 1.1) + Math.max(0, (drive.combo || 0) - 1));
     const slide = drive.drifting ? clamp(Math.abs(drive.slip) / 0.55) * (0.55 + 0.45 * clamp((drive.driftT || 0) / 2)) : 0;
     const skid = clamp((drive.skid || 0) * 1.2) * (surf === 'road' || surf === 'wood' ? 1 : 0.35);
-    const squeal = on && !drive.air ? Math.max(slide, skid * 0.55) * clamp(av / 3) : 0;
-    const pf = 1700 + tier * 260 + slide * 200;
-    T(A.sqF.frequency, pf, 0.05); T(A.sqTF.frequency, pf, 0.05); T(A.sqT.frequency, pf / 2, 0.05);
-    T(A.sqG.gain, S.level * squeal * (surf === 'road' || surf === 'wood' ? 0.085 : 0.045), squeal > 0.05 ? 0.03 : 0.07);
+    const squeal = grounded ? Math.max(slide, skid * 0.55) * clamp(av / 3) : 0;
+    // (a slow, gentle drift in pitch and loudness, so it sounds like rubber rather than a beep)
+    S.sqr += ((0.75 + 0.25 * Math.random()) - S.sqr) * Math.min(1, dt * 6);
+    const pf = (880 + tier * 110 + slide * 90) * (0.985 + 0.03 * S.sqr);
+    T(A.sqA.frequency, pf, 0.06); T(A.sqB.frequency, pf * 2, 0.06);
+    T(A.sqG.gain, S.level * squeal * S.sqr * (surf === 'road' || surf === 'wood' ? 0.07 : 0.035), squeal > 0.05 ? 0.04 : 0.08);
     // the cave and the tunnel: muffled, with a short echo
     const k = clamp(inside);
     T(A.dry.frequency, 18000 * (1 - k) + 2400 * k, 0.15);
