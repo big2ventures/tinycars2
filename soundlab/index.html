@@ -188,10 +188,22 @@ racing:'bn6ks7vAxcfKzc/R09TW19nb3N3e3+Dh4uLj5OTl5ebm5ufn5+fn5+fn5+fn5+fn6Ojo6Ojo
 }/*REC_END*/;
 const SECTIONS = [
   { id: 'engine', name: 'Engine', note: 'The motor itself: how big it sounds, how high it revs, and how it changes when you let go of the gas.',
-    choice: { k: 'voice', label: 'Voice', opts: [['kart', 'Kart brrm'], ['rec', 'Real recording'], ['putt', 'Putt-putt'], ['rc', 'RC buggy whine'], ['sample', 'My recording'], ['off', 'Off']] },
+    choice: { k: 'voice', label: 'Voice', opts: [['cyl', 'Cylinders'], ['kart', 'Kart brrm'], ['rec', 'Real recording'], ['putt', 'Putt-putt'], ['rc', 'RC buggy whine'], ['sample', 'My recording'], ['off', 'Off']] },
     tests: [['idle', 'Idle'], ['revs', 'Rev on the spot'], ['pull', 'Pull away'], ['lift', 'Gas on, gas off']],
     sliders: [
       ['vol', 'Loudness', 0, 0.2, 0.002, '', { main: 1 }],
+      ['cylCount', 'Cylinders', 2, 8, 1, '', { main: 1, only: ['cyl'], seg: [2, 3, 4, 6, 8], segNames: ['Twin', 'Three', 'Four', 'Six', 'V8'] }],
+      ['idleRpm', 'Idle revs (rpm)', 400, 1500, 10, 'How fast it ticks over standing still', { main: 1, only: ['cyl'] }],
+      ['redline', 'Top revs (rpm)', 3000, 10000, 50, 'How high it revs at the top of each gear', { main: 1, only: ['cyl'] }],
+      ['pipe', 'Exhaust length (m)', 0.3, 3, 0.01, 'Short = raspy and tinny, long = deep and boomy', { main: 1, only: ['cyl'] }],
+      ['muffle', 'Muffler', 0, 1, 0.01, 'Low = loud open pipe, high = soft and polite', { main: 1, only: ['cyl'] }],
+      ['rough', 'Lumpy', 0, 1, 0.01, 'How uneven each firing is: smooth vs lumpy idle and burble', { main: 1, only: ['cyl'] }],
+      ['refl', 'Pipe ring', 0, 0.95, 0.01, 'How much the exhaust pipe rings', { only: ['cyl'] }],
+      ['width', 'Pulse softness', 0.05, 0.4, 0.005, 'Low = sharp crackly pulses, high = soft round ones', { only: ['cyl'] }],
+      ['spread', 'Uneven pipes', 0, 1, 0.01, 'Different pipe lengths per cylinder (adds burble)', { only: ['cyl'] }],
+      ['grit', 'Grit', 0, 0.3, 0.005, 'Rasp in each pulse', { only: ['cyl'] }],
+      ['intake', 'Intake whoosh', 0, 1, 0.01, 'Air rushing in, grows with revs and gas', { only: ['cyl'] }],
+      ['body', 'Block thump', 0, 1, 0.01, 'A low hum at the firing rate', { only: ['cyl'] }],
       ['clip', 'Recording', 1, 3, 1, '', { main: 1, only: ['rec'], seg: [1, 2, 3], segNames: ['Family car', 'Race car', 'Little motor'] }],
       ['recLow', 'Pitch at idle', 0.3, 1.6, 0.01, 'Playback speed of the recording standing still', { main: 1, only: ['rec'] }],
       ['recHigh', 'Pitch at full revs', 0.8, 3.5, 0.01, 'Playback speed at the top of each gear', { main: 1, only: ['rec'] }],
@@ -295,6 +307,7 @@ const DEFAULTS = {
   engine: { voice: 'kart', vol: 0.06, idlePitch: 58, revRange: 92, gearStep: 4, shape: 0.55, sub: 0.22, brightIdle: 2.4, brightGas: 2.2,
     chugRate: 3.2, chugDepth: 0.18, revLoud: 0.025, pullLoud: 0.02, revUp: 7, revDown: 4, offQuiet: 0.35, offDull: 0.5, burble: 0.04, burbleRate: 9,
     puttPitch: 150, puttRate: 11, puttRange: 17, rcMul: 4.5, sampleHz: 110, wobble: 1,
+    cylCount: 4, idleRpm: 850, redline: 6500, pipe: 1.2, muffle: 0.45, rough: 0.2, refl: 0.7, width: 0.18, spread: 0.6, grit: 0.06, intake: 0.12, body: 0.3,
     clip: 1, recLow: 0.85, recHigh: 1.7, recBlend: 0.4, recMuffle: 0.5 },
   shifts: { style: 'real', gears: 6, firstGear: 0.6, gearGrow: 1.12, topRev: 0.85, upKick: 0.35, kickTime: 0.25, upPop: 0.05, upDrop: 0.13, downBlip: 0.28, downPops: 0.05, shortLow: 1.25, downAt: 0.75, snap: 9, shiftTime: 0.26, shiftQuiet: 0.3, blipTime: 0.2, clickVol: 0, clickPitch: 320 },
   drift: { recipe: 'screech', vol: 0.12, pitch: 1050, rise: 90, angleVol: 0.45, offroad: 0.45, skid: 0.55, interval: 1.19, second: 0.5, jitter: 130, jitterRate: 50,
@@ -311,6 +324,9 @@ const PRESETS = [
   ['Kart + rubber squeak', { drift: { recipe: 'squeak', vol: 0.1, pitch: 1350, skrrt: 0.08 } }],
   ['Chunky toy truck', { engine: { idlePitch: 42, revRange: 70, shape: 0.7, sub: 0.5, brightGas: 1.4, chugRate: 2.4, chugDepth: 0.28, burble: 0.08 }, shifts: { gears: 5, downBlip: 0.35, downPops: 0.1, clickVol: 0.04 } }],
   ['Real recording: family car', { engine: { voice: 'rec', clip: 1, recLow: 0.85, recHigh: 1.7, recBlend: 0.4, burble: 0.03 } }],
+  ['Cylinders: hot hatch (4)', { engine: { voice: 'cyl', cylCount: 4, idleRpm: 900, redline: 7200, pipe: 0.9, muffle: 0.35, rough: 0.15, vol: 0.07 } }],
+  ['Cylinders: V8 muscle', { engine: { voice: 'cyl', cylCount: 8, idleRpm: 700, redline: 6000, pipe: 2, muffle: 0.3, rough: 0.45, spread: 0.9, body: 0.5, burble: 0.06 } }],
+  ['Cylinders: toy twin', { engine: { voice: 'cyl', cylCount: 2, idleRpm: 1100, redline: 9000, pipe: 0.5, muffle: 0.55, rough: 0.25, vol: 0.06 } }],
   ['Real recording: race car', { engine: { voice: 'rec', clip: 2, recLow: 0.8, recHigh: 1.35, recBlend: 0.35, vol: 0.07 } }],
   ['Zippy RC buggy', { engine: { voice: 'rc', vol: 0.045, idlePitch: 60, revRange: 120, shape: 0.3, sub: 0, brightIdle: 3, brightGas: 2, chugDepth: 0, burble: 0 }, shifts: { style: 'smooth' }, drift: { recipe: 'squeak', pitch: 1700, chirps: 55, chirpLen: 18 } }],
   ['Putt-putt scooter', { engine: { voice: 'putt', puttPitch: 170, puttRate: 9, puttRange: 22, burble: 0 }, shifts: { style: 'smooth' }, drift: { recipe: 'squeak', pitch: 1200, vol: 0.09 } }],
@@ -373,6 +389,11 @@ function build() {
   const rc = c.createOscillator(), rc2 = c.createOscillator(), rcG = G(0), rc2G = G(0.22); rc.type = 'sine'; rc2.type = 'sine';
   rc.connect(rcG).connect(tone); rc2.connect(rc2G).connect(rcG);
   const engSampG = G(0); engSampG.connect(tone);
+  const cylG = G(0); cylG.connect(tone);
+  cylDsp = CylEngine(c.sampleRate);
+  const cylNode = c.createScriptProcessor(1024, 1, 1);
+  cylNode.onaudioprocess = (ev) => { const o = ev.outputBuffer.getChannelData(0); if (!cylOn || !cylP) { o.fill(0); return; } cylDsp.set(cylP); cylDsp.run(o, cylRpm, cylLoad); };
+  cylNode.connect(cylG);
   const recLoG = G(0), recHiG = G(0); recLoG.connect(tone); recHiG.connect(tone);
   const gritF = c.createBufferSource(), gritA = c.createBufferSource(), grit = gritBuffer(Q.drift.jitterRate);
   gritF.buffer = grit; gritA.buffer = grit; gritF.loop = gritA.loop = true; gritA.playbackRate.value = 1.37;
@@ -392,7 +413,7 @@ function build() {
   const chirpG = G(0); chirpF.connect(chirpG).connect(bus);
   const drSampG = G(0); drSampG.connect(bus);
   [kart, sub, chug, putt, rc, rc2, gritF, gritA, scr, sqA, sqB].forEach((o) => o.start(now));
-  A = { out, bus, dry, send, delay, fb, eng, tone, kart, kartG, sub, subG, chug, chugAmt, putt, puttG, rc, rc2, rcG, engSampG, engSamp: null, recLoG, recHiG, recLo: null, recHi: null, recClip: 0,
+  A = { out, bus, dry, send, delay, fb, eng, tone, kart, kartG, sub, subG, chug, chugAmt, putt, puttG, rc, rc2, rcG, engSampG, engSamp: null, cylG, cylNode, recLoG, recHiG, recLo: null, recHi: null, recClip: 0,
     gritF, gritA, sqA, sqB, sqBG, fmA, fmB, scrF, scrG, band, rough, amAmt, sqG, chirpF, chirpG, drSampG, drSamp: null };
   attachSample('engine'); attachSample('drift'); attachRec(Q.engine.clip);
 }
@@ -415,6 +436,65 @@ const CREDITS = [
   ['Race car (revving)', 'domasx2', 'Racing car engine sound loops (loop_0)', 'https://opengameart.org/content/racing-car-engine-sound-loops'],
   ['Race car (idle), Little motor', 'pauliuw', 'Engine sounds (engine_sound, 0.8 s from 10 s)', 'https://opengameart.org/content/engine-sounds2'],
 ];
+// Cylinder engine: each cylinder fires a pressure pulse into its own runner pipe, the runners meet in an exhaust
+// pipe (a waveguide with reflections that rings at its own resonances) and a muffler softens what comes out.
+function CylEngine(sr) {
+  const M = 1 << 13, mk = () => new Float32Array(M);
+  const st = { sr, phase: 0, rpm: 800, load: 1, p: null, cyl: [], pipe: mk(), res: mk(), w: 0, lp: 0, lp2: 0, rlp: 0, dc: 0, dcx: 0, mf: 0, mf2: 0, seed: 12345, ang: 0, gn: 0, inl: 0 };
+  const rnd = () => { st.seed = (st.seed * 1664525 + 1013904223) >>> 0; return st.seed / 4294967296 * 2 - 1; };
+  function setCyl(n) {
+    st.cyl = []; for (let i = 0; i < n; i++) st.cyl.push({ buf: mk(), amp: 1, jit: 0, last: -1, len: 0 });
+  }
+  st.set = (p) => { if (!st.cyl.length || st.cyl.length !== p.cyl) setCyl(p.cyl); st.p = p; };
+  st.run = (out, rpmTo, loadTo) => {
+    const p = st.p, n = st.cyl.length, N = out.length, sr = st.sr;
+    const pipeL = Math.max(8, Math.min(M - 2, Math.round(p.pipe / 343 * sr)));
+    const resL = Math.max(4, Math.min(M - 2, Math.round(p.pipe * 0.37 / 343 * sr)));
+    const mfA = Math.exp(-2 * Math.PI * (600 + 7000 * (1 - p.muffle) ** 2) / sr);
+    const r0 = st.rpm, l0 = st.load;
+    for (let i = 0; i < N; i++) {
+      const u = i / N, rpm = r0 + (rpmTo - r0) * u, load = l0 + (loadTo - l0) * u;
+      st.phase += rpm / 60 / 2 / sr; if (st.phase >= 1) st.phase -= 1; // one 4-stroke cycle = 2 crank turns
+      let inP = 0;
+      for (let c = 0; c < n; c++) {
+        const C = st.cyl[c];
+        let th = st.phase - c / n + C.jit; th -= Math.floor(th);
+        if (th < C.last) { C.amp = 1 + p.rough * rnd() * 0.6; C.jit = p.rough * rnd() * 0.006; } // new firing
+        C.last = th;
+        let s = 0;
+        if (th < p.width) { const x = th / p.width; s = Math.sin(Math.PI * x) ** 2 * (1 - x * 0.5); st.gn += (rnd() - st.gn) * 0.08; s *= C.amp * (0.25 + 0.75 * load) * (1 + p.grit * st.gn * 2); }
+        // runner pipe for this cylinder: slightly different length each, which gives the uneven burble
+        const len = Math.max(2, Math.round((0.25 + 0.25 * p.spread * ((c * 0.618) % 1)) / 343 * sr));
+        const wr = st.w & (M - 1);
+        C.buf[wr] = s;
+        inP += C.buf[(wr - len) & (M - 1)];
+      }
+      // intake whoosh: soft noise that grows with revs and gas
+      st.inl += (rnd() - st.inl) * 0.12; inP += p.intake * st.inl * 0.08 * (rpm / 7000) * (0.3 + 0.7 * load);
+      // exhaust pipe waveguide: wave runs to the open end, part of it reflects back (inverted) through a lowpass
+      const wr = st.w & (M - 1), outP = st.pipe[(wr - pipeL) & (M - 1)];
+      st.lp += (outP - st.lp) * 0.45;
+      st.pipe[wr] = inP - p.refl * st.lp;
+      // side resonator chamber
+      const ro = st.res[(wr - resL) & (M - 1)];
+      st.rlp += (ro - st.rlp) * 0.5;
+      st.res[wr] = outP * 0.5 - 0.6 * st.rlp;
+      let y = outP + ro * 0.6;
+      // radiated sound ~ change of flow, with a DC blocker
+      const d = y - st.dcx; st.dcx = y; st.dc = d + 0.995 * st.dc; y = st.dc;
+      // muffler: two gentle lowpasses
+      st.mf = y + (st.mf - y) * mfA; st.mf2 = st.mf + (st.mf2 - st.mf) * mfA;
+      // a little engine-block thump at the firing rate
+      st.ang += rpm / 60 * n / 2 / sr * 2 * Math.PI;
+      out[i] = st.mf2 * 2.2 * Math.pow(1500 / Math.max(500, rpm), 0.75) + Math.sin(st.ang) * p.body * 0.25 * (0.4 + 0.6 * load);
+      st.w++;
+    }
+    st.rpm = rpmTo; st.load = loadTo;
+  };
+  return st;
+}
+// idea from Antonio-R1's engine-sound-generator (MIT, github.com/Antonio-R1/engine-sound-generator); written fresh for the lab
+let cylDsp = null, cylOn = false, cylRpm = 850, cylLoad = 0, cylP = null;
 const recBufs = {};
 function recBuf(name) {
   if (recBufs[name]) return recBufs[name];
@@ -651,6 +731,11 @@ function sound(dt, t) {
   T(A.putt.playbackRate, (E.puttRate + S.rpm * E.puttRange + thr * 2) / 12, 0.06);
   if (A.engSamp) T(A.engSamp.playbackRate, S.f / E.sampleHz, 0.05);
   if (A.recClip !== E.clip) attachRec(E.clip);
+  cylOn = vo === 'cyl'; T(A.cylG.gain, cylOn ? 1.5 : 0, 0.05);
+  if (cylOn) {
+    cylP = { cyl: E.cylCount, pipe: E.pipe, muffle: E.muffle, refl: E.refl, width: E.width, rough: E.rough, grit: E.grit, spread: E.spread, intake: E.intake, body: E.body };
+    cylRpm = (E.idleRpm + clamp(S.rpm, 0, 1.15) * (E.redline - E.idleRpm)) * dip * (rev ? 0.95 : 1); cylLoad = S.load;
+  }
   { // real recording: playback speed follows the revs, idle layer hands over to the revving layer
     const r = clamp(S.rpm, 0, 1.2), rate = (E.recLow + (E.recHigh - E.recLow) * r) * dip * (rev ? 0.9 : 1 + g * 0.012);
     T(A.recLo.playbackRate, rate, 0.04); T(A.recHi.playbackRate, rate, 0.04);
@@ -662,7 +747,7 @@ function sound(dt, t) {
   T(A.chugAmt.gain, vo === 'kart' ? E.chugDepth * (1 - clamp(S.rpm / 0.4)) : 0, 0.15);
   const dull = 1 - offAmt * E.offDull * 0.75;
   const toneF = vo === 'rc' ? Math.max(600, S.f * E.rcMul * (1 + 0.6 * S.load)) * (E.brightIdle / 2.4) : Math.max(220, S.f * (E.brightIdle + E.brightGas * S.load));
-  T(A.tone.frequency, vo === 'rec' ? 6000 * (1 - E.recMuffle * (1 - S.load) * 0.85) * dull : Math.min(16000, vo === 'sample' ? 16000 * dull : toneF * dull), 0.06);
+  T(A.tone.frequency, vo === 'cyl' ? Math.min(16000, 3000 + 9000 * S.load) * dull : vo === 'rec' ? 6000 * (1 - E.recMuffle * (1 - S.load) * 0.85) * dull : Math.min(16000, vo === 'sample' ? 16000 * dull : toneF * dull), 0.06);
   S.acc += ((thr > 0.3 && av > S.pv - 0.001 && av < LAB.maxSpeed - 0.5 ? 1 : 0) - S.acc) * Math.min(1, dt * 3);
   const quiet = 1 - offAmt * (1 - E.offDull * 0.5) * 0.8;
   const eg = vo === 'off' ? 0 : S.level * (E.vol + E.revLoud * S.rpm + E.pullLoud * S.acc) * quiet * (S.dip > 0 ? 1 - sh.shiftQuiet : 1 + sh.upKick * S.kick * S.kick);
@@ -845,6 +930,11 @@ function renderPanel() {
       d.append(grid); el.append(d);
     }
   }
+  if (s.id === 'engine' && choice === 'cyl') {
+    const cr = document.createElement('div'); cr.className = 'drop credits';
+    cr.innerHTML = '<b>How this one works</b>: every cylinder fires a little pressure pulse into its own pipe. The pipes meet in an exhaust that rings at its own notes, and a muffler softens what comes out. The idea comes from <a href="https://github.com/Antonio-R1/engine-sound-generator" target="_blank" rel="noopener">Antonio-R1\'s engine-sound-generator</a> (MIT licence); this version is written fresh for the lab.';
+    el.append(cr);
+  }
   if (s.id === 'engine' && choice === 'rec') {
     const cr = document.createElement('div'); cr.className = 'drop credits';
     cr.innerHTML = '<b>Where the recordings come from</b> (all CC0, free to use in the shop, no credit required):<ul>' +
@@ -1016,7 +1106,7 @@ function frame() {
   requestAnimationFrame(frame);
 }
 renderTabs(); renderPanel(); setSurf('road');
-window.soundlab = { get A() { return A; },  get P() { return P; }, get Q() { return Q; }, D, S, keys, get ctx() { return ctx; }, start, startTest, TESTS, gearTable };
+window.soundlab = { get A() { return A; }, get cyl() { return cylDsp; },  get P() { return P; }, get Q() { return Q; }, D, S, keys, get ctx() { return ctx; }, start, startTest, TESTS, gearTable };
 requestAnimationFrame(frame);
 })();
 </script>
