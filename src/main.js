@@ -43,6 +43,7 @@ import { createCarStyle, decodeStyle, encodeStyle, BASIC, SPECIAL, VARIANT_OF } 
 import { buildGarages, clearGarages, createGarageVisits, GARAGES } from './garages.js';
 import { createAdmire } from './admire.js';
 import { createCapsules } from './capsules.js';
+import { createSuspension } from './suspension.js';
 import { createCarSound, nextVolume, onVolume, volume, setVolume, audio as sharedAudio, sfxOut } from './sound.js';
 
 // --- Renderer, scene, camera ------------------------------------------------
@@ -224,6 +225,7 @@ const intro = createIntro({
   printer, car, camera, controls,
   onDone: () => { drive.setOn(true, { world: desk.world, keepCamera: true }); driveLabel(); },
 });
+const suspension = createSuspension({ car, drive });
 const carBeam = new THREE.SpotLight(P.headlight, 0, 13, 0.55, 0.6, 1.2); // (long enough to sweep across the trees on the mountain road)
 carBeam.position.set(1.1, 0.5, 0);
 carBeam.target.position.set(5, -0.4, 0);
@@ -632,6 +634,7 @@ function endPose() { const target = BAY_AT.clone().add(new THREE.Vector3(0, 0.6,
 // into the garage (at the start, and from the 🔧 button)
 function enterGarage() {
   mode = 'garage';
+  suspension.settle();
   if (drive.on) drive.setOn(false);
   driveLabel();
   stage.setOpen(0);
@@ -791,6 +794,7 @@ function simulate(dt) {
   const inGarage = garageVisits.tick(dt, t);
   const admiring = !inGarage && admire.tick(dt, t);
   if (!inGarage && !admiring) drive.update(dt);
+  suspension.tick(dt, !inGarage && !admiring); // (the body on its springs over the wheels: see suspension.js)
   capsules.tick(dt, t);
   carSound.tick(dt, t, { on: drive.on && !intro.playing, quiet: garageVisits.studio, world: drive.world, inside: Math.max(caveView.see, drive.on ? carSound.inTunnel(car.position.x, car.position.z) : 0) });
   style.tick(t);
@@ -890,4 +894,4 @@ if (linkSpot) scene.add(car);
 else enterGarage();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p), style, admire, garages: garageVisits, capsules, garageSet, GARAGES, carSound, soundBus: { audio: sharedAudio, out: sfxOut }, parts: () => ({ room: showRoom, world: showWorld }), worldSky, stage, garageUI, get mode() { return mode; }, testDrive, backToGarage, BAY_AT, garageRT, stepOpening: (dt) => { if (mode === 'opening') openingStep(dt); simulate(dt); } };
+window.tinycars = { tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p), style, admire, garages: garageVisits, capsules, garageSet, GARAGES, carSound, soundBus: { audio: sharedAudio, out: sfxOut }, parts: () => ({ room: showRoom, world: showWorld }), worldSky, stage, garageUI, get mode() { return mode; }, testDrive, backToGarage, BAY_AT, garageRT, suspension, stepOpening: (dt) => { if (mode === 'opening') openingStep(dt); simulate(dt); } };
