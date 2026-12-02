@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { makeCar, spoiler, surfboard, pipes, rimBits, shadowy, paintOf, SPECIAL } from './car.js';
+import { makeCar, rimBits, shadowy, paintOf, SPECIAL } from './car.js';
+import { buildPart, RIM, TYRE, ringGeo } from './parts.js';
 
 // The garage: a cosy toy workshop at dusk, the car on a glowing turntable, a spotlight overhead.
 // Everything is built in code (no model or texture files), so it opens straight away.
@@ -19,6 +20,8 @@ export const VIEWS = {
   spoiler: { pos: [-4.6, 2.3, 2.0], at: [-0.4, 0.75, 0], yaw: 0 },
   roof: { pos: [2.6, 3.4, 3.4], at: [-0.2, 0.95, 0], yaw: 0 },
   exhaust: { pos: [-3.4, 0.8, 2.2], at: [-0.8, 0.4, 0.1], yaw: 0 },
+  front: { pos: [4.3, 1.35, 2.4], at: [0.75, 0.5, 0], yaw: 0 },
+  side: { pos: [0.6, 0.75, 4.6], at: [0, 0.45, 0], yaw: 0 },
   finish: { pos: [4.4, 1.5, 4.3], at: [0.05, 0.6, 0], spin: true },
 };
 
@@ -355,7 +358,8 @@ export function createStage(host) {
 
   // --- fitting the parts ---------------------------------------------------------------------------
   let cur = null;
-  const fitted = { spoiler: null, surf: null, exhaust: null, rims: [] };
+  const fitted = { rims: [], tyreBits: [] };
+  const PART_SLOTS = ['spoiler', 'roof', 'exhaust', 'bumper', 'hood', 'skirt', 'glow', 'decal'];
   function paintNow(id) {
     const sp = SPECIAL.find((p) => p.id === id), p = paintOf(id);
     const m = P.bodyMat;
@@ -368,11 +372,23 @@ export function createStage(host) {
   function rimsNow(kind) {
     fitted.rims.forEach((m) => m.parent.remove(m));
     fitted.rims = [];
+    const r = RIM[kind]?.(P) || RIM.cream(P);
+    P.dishes.forEach((d) => { d.material = kind === 'star' || kind === 'neon' ? P.bodyMat : r.dish; });
     P.hubs.forEach((h) => {
-      h.material = kind === 'neon' ? rimBits.neonMat : P.hubMat;
+      h.material = kind === 'neon' ? rimBits.neonMat : kind === 'star' ? P.hubMat : r.hub;
       h.visible = kind !== 'star';
       if (kind === 'star') { const m = new THREE.Mesh(rimBits.star, rimBits.starMat); h.parent.add(m); fitted.rims.push(m); }
       if (kind === 'neon') { const m = new THREE.Mesh(rimBits.ring, rimBits.neonMat); m.position.z = h.parent.parent.position.z > 0 ? 0.125 : -0.125; h.parent.add(m); fitted.rims.push(m); }
+      if (r.extra && kind !== 'star' && kind !== 'neon') { const m = new THREE.Mesh(r.extra[0], r.extra[1]); h.parent.add(m); fitted.rims.push(m); }
+    });
+  }
+  function tyresNow(kind) {
+    fitted.tyreBits.forEach((m) => m.parent.remove(m));
+    fitted.tyreBits = [];
+    const t = (TYRE[kind] || TYRE.chunky)(P);
+    P.tyres.forEach((ty) => {
+      ty.geometry = t.geo; ty.material = t.mat;
+      if (t.ring) { const m = new THREE.Mesh(ringGeo, t.ring); ty.parent.add(m); fitted.tyreBits.push(m); }
     });
   }
   // drop a part in from above with a clunk and a bounce
@@ -398,10 +414,7 @@ export function createStage(host) {
     outer.userData.inner = obj;
     return shadowy(outer);
   }
-  const exhaustPts = (tip = 0) => {
-    const [x, y, z] = spec.exhaust;
-    return cur?.exhaust === 'twin' ? [[x - 0.15 - tip, y, z], [x - 0.15 - tip, y, -z]] : [[x, y - 0.05, z]];
-  };
+
 
   // a new body prints in from the bottom up, with a glowing line where the nozzle is
   const printLine = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.7), new THREE.MeshBasicMaterial({ map: radial('rgba(255,190,110,0.9)'), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
@@ -444,8 +457,7 @@ export function createStage(host) {
 
   // put every part on a freshly mounted car, without animation
   function fitAll(s) {
-    fitted.spoiler = fitted.surf = fitted.exhaust = null;
-    fitted.rims = [];
+    clearFitted();
     const keep = cur;
     cur = null;
     apply(s, { fresh: true });
@@ -456,7 +468,7 @@ export function createStage(host) {
     const prev = cur;
     cur = { ...s };
     if (prev && !fresh && prev.body !== s.body) { printBody(s); return; }
-    if (!prev && car.userData.body !== s.body) { susp.remove(car); mount(s.body); fitAo(); fitted.spoiler = fitted.surf = fitted.exhaust = null; fitted.rims = []; }
+    if (!prev && car.userData.body !== s.body) { susp.remove(car); mount(s.body); fitAo(); clearFitted(); }
     if (!prev || animate !== 'paint' || prev.paint === s.paint) paintNow(s.paint);
     else {
       // spray the new paint on, front to back, with a mist that follows the edge
@@ -479,66 +491,71 @@ export function createStage(host) {
         }
       }, () => { m.userData.sweep.value = -3; bounce(0.5); });
     }
-    // spoiler (on the formula car it takes the place of the little rear wing)
-    if (!prev || prev.spoiler !== s.spoiler) {
-      if (fitted.spoiler) { const o = fitted.spoiler; if (animate === 'spoiler') liftOut(o); else car.userData.shell.remove(o); fitted.spoiler = null; }
-      if (car.userData.baseWing) car.userData.baseWing.visible = s.spoiler === 'none';
-      if (s.spoiler !== 'none') {
-        fitted.spoiler = placed(spoiler(s.spoiler), 'spoiler');
-        car.userData.shell.add(fitted.spoiler);
-        if (animate === 'spoiler') dropIn(fitted.spoiler.userData.inner, 1.6, () => { fx.onClunk?.(); sparkle(carPoint(spec.deck[0], spec.deck[1] + 0.4, 0), '#ffe39a'); });
-      }
-    }
-    // rims: the wheels pop off and spin back on
-    if (!prev || prev.rims !== s.rims) {
-      if (animate === 'rims') {
+    // rims and tyres: the wheels pop off and spin back on
+    for (const slot of ['rims', 'tyres']) {
+      if (prev && prev[slot] === s[slot]) continue;
+      const now = () => (slot === 'rims' ? rimsNow(s.rims) : tyresNow(s.tyres));
+      if (animate === slot) {
         fx.onWhoosh?.();
         car.wheels.forEach((w, i) => {
           const home = w.userData.home, out = Math.sign(home.z) * 0.9;
           tween(0.22, (k) => { w.position.z = home.z + out * easeOut(k); w.scale.setScalar(1 - 0.5 * k); }, () => {
-            if (i === 0) rimsNow(s.rims);
+            if (i === 0) now();
             tween(0.42, (k) => { w.position.z = home.z + out * (1 - easeOut(k)); w.scale.setScalar(0.5 + 0.5 * easeOut(k)); w.userData.spin.rotation.z -= 0.6 * (1 - k); }, () => {
               w.position.copy(home); w.scale.setScalar(1);
               if (i === 3) { bounce(0.6); fx.onClunk?.(); }
             });
           }, i * 0.08);
         });
-      } else rimsNow(s.rims);
+      } else now();
     }
-    // roof (the formula car has none)
-    if (!prev || prev.roof !== s.roof) {
-      P.roofBag.visible = !!spec.roof && s.roof === 'bag';
-      if (fitted.surf) { car.userData.shell.remove(fitted.surf); fitted.surf = null; }
-      if (spec.roof && s.roof === 'surf') { fitted.surf = placed(surfboard(), 'roof'); car.userData.shell.add(fitted.surf); }
-      if (animate === 'roof' && spec.roof) {
-        const obj = s.roof === 'surf' ? fitted.surf.userData.inner : s.roof === 'bag' ? P.roofBag : null;
-        const top = carPoint(spec.roof[0], spec.roof[1] + 0.18, 0);
-        if (obj) dropIn(obj, 1.3, () => { fx.onClunk?.(); sparkle(top, '#fff1c0'); });
-        else { bounce(0.4); sparkle(top, '#fff1c0'); }
+    // the formula car's own wings: a fitted spoiler or front wing takes their place
+    if (car.userData.baseWing) car.userData.baseWing.visible = s.spoiler === 'none';
+    if (car.userData.frontWing) car.userData.frontWing.visible = s.bumper === 'stock' || s.bumper === 'bubble';
+    P.roofBag.visible = !!spec.roof && s.roof === 'bag';
+    for (const slot of PART_SLOTS) {
+      if (prev && prev[slot] === s[slot]) continue;
+      const anim = animate === slot;
+      const old = fitted[slot];
+      if (old) { if (anim && (slot === 'spoiler' || slot === 'roof')) liftOut(old); else old.parent?.remove(old); fitted[slot] = null; }
+      const obj = buildPart(slot, s[slot], { spec, body: car.userData.body, bodyMat: P.bodyMat, trimMat: P.trimMat });
+      if (slot === 'roof' && anim && spec.roof && s.roof === 'bag') { const top = carPoint(spec.roof[0], spec.roof[1] + 0.18, 0); dropIn(P.roofBag, 1.3, () => { fx.onClunk?.(); sparkle(top, '#fff1c0'); }); }
+      if (!obj) { if (anim && !(slot === 'roof' && s.roof === 'bag')) bounce(0.35); continue; }
+      const hatchFrame = obj.userData.frame === 'hatch';
+      const part = hatchFrame ? placed(obj, slot) : shadowy(obj);
+      if (!hatchFrame) part.userData.inner = obj;
+      if (slot === 'glow' || slot === 'decal') part.traverse((m) => { if (m.isMesh) m.castShadow = false; });
+      (obj.userData.frame === 'car' ? car : car.userData.shell).add(part);
+      fitted[slot] = part;
+      if (!anim) continue;
+      const inner = part.userData.inner;
+      if (slot === 'spoiler') dropIn(inner, 1.6, () => { fx.onClunk?.(); sparkle(carPoint(spec.deck[0], spec.deck[1] + 0.4, 0), '#ffe39a'); });
+      else if (slot === 'roof') dropIn(inner, 1.3, () => { fx.onClunk?.(); sparkle(carPoint(spec.roof[0], spec.roof[1] + 0.18, 0), '#fff1c0'); });
+      else if (slot === 'exhaust') { fx.onClunk?.(); const x0 = inner.position.x; tween(0.35, (k) => { inner.position.x = x0 + 0.3 * (1 - easeOut(k)); }, () => { puff(5); bounce(0.4); }); }
+      else if (slot === 'glow') { fx.onWhoosh?.(); tween(0.6, (k) => { inner.scale.setScalar(0.2 + 0.8 * easeOut(k)); }); }
+      else if (slot === 'decal') { fx.onSpray?.(); tween(0.5, (k) => { inner.scale.set(Math.max(0.01, easeOut(k)), 1, 1); }, () => bounce(0.3)); }
+      else {
+        fx.onClunk?.();
+        tween(0.35, (k) => { inner.scale.setScalar(Math.max(0.01, 0.3 + 0.7 * easeOut(k))); }, () => { inner.scale.setScalar(1); bounce(0.5); sparkle(carPoint(spec.bump[0], spec.bump[1] + 0.2, 0), '#ffe39a'); });
       }
     }
-    // exhaust: the pipes slide out of the back with a puff
-    if (!prev || prev.exhaust !== s.exhaust) {
-      if (fitted.exhaust) { car.userData.shell.remove(fitted.exhaust); fitted.exhaust = null; }
-      if (s.exhaust === 'twin') {
-        fitted.exhaust = placed(pipes(), 'exhaust');
-        car.userData.shell.add(fitted.exhaust);
-        if (animate === 'exhaust') {
-          fx.onClunk?.();
-          const inner = fitted.exhaust.userData.inner;
-          tween(0.35, (k) => { inner.position.x = 0.3 * (1 - easeOut(k)); }, () => { puff(5); bounce(0.4); });
-        }
-      } else if (animate === 'exhaust') bounce(0.3);
-    }
   }
+  function clearFitted() { PART_SLOTS.forEach((k) => { fitted[k] = null; }); fitted.rims = []; fitted.tyreBits = []; }
+  // where smoke comes out: the fitted pipes' tips, or the hidden pipe under the bumper
+  const exhaustPts = () => {
+    const ex = fitted.exhaust, inner = ex?.userData.inner, pts = inner?.userData.pts;
+    if (pts) { inner.updateWorldMatrix(true, false); return pts.map(([x, y, z]) => inner.localToWorld(new THREE.Vector3(x, y, z))); }
+    const [x, y, z] = spec.exhaust;
+    return [carPoint(x, y - 0.05, z)];
+  };
   function puff(n = 4) {
     const pts = exhaustPts();
-    for (let i = 0; i < n; i++) pts.forEach(([x, y, z]) => emit(carPoint(x, y, z), { color: '#e6dff0', size: 0.24, grow: 3.4, life: 1.3, v: [0, 0.45, 0], spread: 0.6, opacity: 0.7 }));
+    for (let i = 0; i < n; i++) pts.forEach((p) => emit(p, { color: '#e6dff0', size: 0.24, grow: 3.4, life: 1.3, v: [0, 0.45, 0], spread: 0.6, opacity: 0.7 }));
   }
   function flame() {
-    const pts = exhaustPts(0.02);
+    const pts = exhaustPts();
     const back = carPoint(-1, 0, 0).sub(carPoint(0, 0, 0));
-    pts.forEach(([x, y, z]) => { for (let i = 0; i < 4; i++) emit(carPoint(x, y, z), { color: i % 2 ? '#ffd35a' : '#ff6a2a', size: 0.14, grow: 1.2, life: 0.35, v: [back.x * 2.5, 0.2, back.z * 2.5], spread: 0.6, additive: true, opacity: 1 }); });
+    pts.forEach((p) => { for (let i = 0; i < 4; i++) emit(p, { color: i % 2 ? '#ffd35a' : '#ff6a2a', size: 0.14, grow: 1.2, life: 0.35, v: [back.x * 2.5, 0.2, back.z * 2.5], spread: 0.6, additive: true, opacity: 1 }); });
   }
   // --- rev: headlights flick on, the car squats and shakes, exhaust puffs ---------------------------
   let revving = 0;
@@ -683,6 +700,7 @@ export function createStage(host) {
       P.head.emissiveIntensity += (0.6 + finishK * 1.0 - P.head.emissiveIntensity) * Math.min(1, dt * 2);
       beam.intensity += (finishK * 14 - beam.intensity) * Math.min(1, dt * 2);
     }
+    if (cur?.glow === 'rainbow' && fitted.glow) fitted.glow.traverse((m) => { if (m.isMesh) m.material.color.setHSL((t * 0.25) % 1, 1, 0.6); });
     if (cur?.paint === 'aurora') {
       const k = (Math.sin(t * 0.7) + 1) / 2, j = (Math.sin(t * 0.43 + 1.3) + 1) / 2;
       P.bodyMat.color.setHSL(0.45 + 0.32 * k, 0.75, 0.6);

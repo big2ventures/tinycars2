@@ -14,3 +14,14 @@ npx vite build --config configurator/vite.config.js                   # site in 
 npx vite build --config configurator/vite.config.js --mode preview \
   && node configurator/scripts/artifact.mjs                           # one-file preview page
 ```
+
+## Share code (v4)
+
+`#car=paint.spoiler.rims.roof.exhaust.body.tyres.bumper.hood.skirt.glow.decal`. The world reads the first
+five fields and falls back to its defaults for parts it doesn't know yet.
+
+Bodies: hatch, sixties, city, suv, trekker, sport, coupe, formula. Every other slot has 8 options; bumpers
+are 8 per body (`BUMPERS` in src/car.js). Part builders live in src/parts.js, card pictures in src/thumbs.js.
+
+Creator mode: open with `#creator-<key>` (or `?creator=<key>`), or hold the logo for 2 seconds and type the
+key. It is remembered in this browser only. Not security: it only skips the "find it in the world" locks.
