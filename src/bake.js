@@ -42,7 +42,10 @@ const tintMat = (m) => { const t = m.clone(); t.color.set(0xffffff); t.vertexCol
 
 const shown = (o) => { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; };
 
-export function bakeStatic(scene, { roots, probe, skip = [] }) {
+export function bakeStatic(scene, { roots, probe, skip = [], split = [] }) {
+  // (meshes under each of the `split` roots are merged only with each other, into a batch of their own,
+  // so that part can be shown and hidden on its own)
+  const regionOf = (o) => { for (let p = o; p; p = p.parent) { const i = split.indexOf(p); if (i >= 0) return i + 1; } return 0; };
   const skipSet = new Set(skip);
   const meshes = [];
   for (const root of roots) {
@@ -82,8 +85,9 @@ export function bakeStatic(scene, { roots, probe, skip = [] }) {
     if (!sharedMat.has(mk)) sharedMat.set(mk, m);
     o.geometry.computeBoundingSphere();
     sphere.copy(o.geometry.boundingSphere).applyMatrix4(o.matrixWorld);
-    const key = [mk, o.castShadow, o.receiveShadow, !!m.map, Math.floor(sphere.center.x / CELL), Math.floor(sphere.center.z / CELL)].join('#');
-    if (!groups.has(key)) groups.set(key, { mat: sharedMat.get(mk), cast: o.castShadow, recv: o.receiveShadow, uv: !!m.map, tint: !live && tintable(m), list: [] });
+    const region = regionOf(o);
+    const key = [mk, o.castShadow, o.receiveShadow, !!m.map, region, Math.floor(sphere.center.x / CELL), Math.floor(sphere.center.z / CELL)].join('#');
+    if (!groups.has(key)) groups.set(key, { mat: sharedMat.get(mk), cast: o.castShadow, recv: o.receiveShadow, uv: !!m.map, tint: !live && tintable(m), region, list: [] });
     groups.get(key).list.push(o);
   }
 
@@ -93,7 +97,7 @@ export function bakeStatic(scene, { roots, probe, skip = [] }) {
   for (const [key, gr] of groups) {
     if (gr.list.length > 1) continue;
     groups.delete(key);
-    const k = key.split('#').slice(0, 4).join('#');
+    const k = key.split('#').slice(0, 5).join('#');
     if (!lone.has(k)) lone.set(k, { ...gr, list: [] });
     lone.get(k).list.push(gr.list[0]);
   }
@@ -101,8 +105,7 @@ export function bakeStatic(scene, { roots, probe, skip = [] }) {
 
   let merged = 0, removed = 0;
   const tintMats = new Map();
-  const batch = new THREE.Group();
-  batch.name = 'static-batch';
+  const batches = [0, ...split].map((_, i) => { const b = new THREE.Group(); b.name = i ? 'static-batch-' + i : 'static-batch'; return b; });
   for (const gr of groups.values()) {
     if (gr.list.length < 2) continue;
     const geos = [];
@@ -133,7 +136,7 @@ export function bakeStatic(scene, { roots, probe, skip = [] }) {
     mesh.castShadow = gr.cast;
     mesh.receiveShadow = gr.recv;
     mesh.matrixAutoUpdate = false;
-    batch.add(mesh);
+    batches[gr.region].add(mesh);
     merged++;
     let at = 0;
     for (const o of gr.list) {
@@ -143,8 +146,8 @@ export function bakeStatic(scene, { roots, probe, skip = [] }) {
       o.parent.remove(o); removed++;
     }
   }
-  scene.add(batch);
-  return { merged, removed, kept: meshes.length - removed, moving: moving.size, liveMats: changedMat.size };
+  batches.forEach((b) => scene.add(b));
+  return { batches, merged, removed, kept: meshes.length - removed, moving: moving.size, liveMats: changedMat.size };
 }
 
 // reverse the winding of a non-indexed geometry

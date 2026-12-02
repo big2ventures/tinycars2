@@ -24,7 +24,8 @@ import { buildSeams } from './seams.js';
 import { buildDesk, DESK, PRINTER, PAPER } from './desk.js';
 import { makePrinter, createIntro } from './printer.js';
 import { buildToyTrack } from './toytrack.js';
-import { buildRoom } from './room.js';
+import { buildRoom, ROOM, HOLE } from './room.js';
+import { buildWorldSky } from './worldSky.js';
 import { createDrive, boardWorld } from './drive.js';
 import { P } from './palette.js';
 import { createShadowCache } from './shadowCache.js';
@@ -173,6 +174,9 @@ const ticks = tiles.flatMap((t) => t.ticks);
 const FAR = { x: 1e4, z: 1e4 };
 const clouds = buildClouds();
 scene.add(clouds);
+// the diorama's own sky: a gradient dome with far-off clouds, and a sea of cloud under the board
+const worldSky = buildWorldSky();
+scene.add(worldSky.far, worldSky.sea);
 
 const car = makeCar();
 const style = createCarStyle(car); // (its paint and parts: see carStyle.js)
@@ -244,6 +248,10 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const underBlue = new THREE.Color('#7f98ff'), underNavy = new THREE.Color('#1d2450');
 const caveDark = new THREE.Color('#120e18'), caveWarm = new THREE.Color('#c08a5a');
 let lastDim = 0;
+const skyBelow = new THREE.Color(), belowDay = new THREE.Color('#bfdcf0'), belowDusk = new THREE.Color('#6d5a92');
+const skyGlow = new THREE.Color(), glowDay = new THREE.Color('#fff0d0'), glowDusk = new THREE.Color('#ff9a5c'), skySun = new THREE.Vector3();
+const skyCloud = new THREE.Color(), cloudDay = new THREE.Color('#ffffff'), cloudDusk = new THREE.Color('#ff9f86');
+const roomBg = new THREE.Color('#f3dcc0'), roomDay = new THREE.Color('#f3dcc0'), roomDusk = new THREE.Color('#5d4b6b');
 function applyTime(t) {
   const a = presets.day, b = presets.dusk;
   for (const k of Object.keys(tmp)) tmp[k].lerpColors(a[k], b[k], t);
@@ -254,6 +262,8 @@ function applyTime(t) {
   scene.fog.near = lerp(170, 26, cd);
   scene.fog.far = lerp(440, 66, cd);
   paintSky(tmp.top, tmp.bottom);
+  worldSky.setColors({ top: tmp.top, horizon: tmp.bottom, below: skyBelow.lerpColors(belowDay, belowDusk, t).lerp(caveDark, cd), glow: skyGlow.lerpColors(glowDay, glowDusk, t), glowAmt: (0.25 + 0.75 * t) * (1 - cd), sunDir: skySun.lerpVectors(presets.day.sunPos, presets.dusk.sunPos, t), cloud: skyCloud.lerpColors(cloudDay, cloudDusk, t) });
+  roomBg.lerpColors(roomDay, roomDusk, t);
   scene.fog.color.copy(tmp.fog);
   hemi.color.copy(tmp.hemiSky);
   hemi.groundColor.copy(tmp.hemiGround);
@@ -449,6 +459,7 @@ if (reduceMotion) controls.autoRotate = false;
 const baked = bakeStatic(scene, {
   roots: [scene],
   skip: [car, clouds, printer.group, ...garageSet.doors],
+  split: [desk.group], // (the bedroom and the desk get batches of their own: they're shown and hidden apart from the board)
   probe(check) {
     const home = car.position.clone(), yaw = car.rotation.y;
     const spots = [[-10.2, 29.8], [-15.4, 24.7], [28.6, 22.8], [33.6, 15.4], [36, 15.4], [40, 14], [44, 16], [48, 17.4], [42, 10], [37, 18]];
@@ -474,6 +485,33 @@ const baked = bakeStatic(scene, {
   },
 });
 console.info('[Tiny Cars] static batching', baked);
+
+// --- The bedroom and the diorama, apart ---------------------------------------------
+// The bedroom is closed in by its walls, and the diorama is only reached through the mousehole
+// behind the bed. Each is hidden while you're in the other: in the room (driving in it, the printer
+// intro, or looking at the desk) the board and its sky are hidden; out on the board (or looking at
+// it) the room is. Close to the mousehole, under the bed, both are there, so you can see the sunny
+// board through the hole; once the car is through, the room is gone and the board floats in its sky.
+const roomRoot = [desk.group, baked.batches[1]];
+const worldRoot = new THREE.Group();
+worldRoot.name = 'diorama';
+for (const o of [...scene.children]) if (!roomRoot.includes(o) && o !== car && !o.isLight && o !== sun.target && !o.isCamera) worldRoot.add(o);
+scene.add(worldRoot);
+let showRoom = null, showWorld = null;
+function showParts(room, world) {
+  if (room === showRoom && world === showWorld) return;
+  showRoom = room; showWorld = world;
+  roomRoot.forEach((o) => (o.visible = room));
+  worldRoot.visible = world;
+  scene.background = world ? skyTex : roomBg;
+}
+function placeParts() {
+  const focus = drive.on || intro.playing ? car.position : controls.target;
+  const lx = focus.x - DESK.x, lz = focus.z - DESK.z;
+  const inRoom = lx < ROOM.x1 && lx > ROOM.x0 - 40 && lz > ROOM.z0 - 40 && lz < ROOM.z1 + 40;
+  const nearHole = inRoom && drive.on && lx > ROOM.x1 - 9 && Math.abs(lz - HOLE.z) < 6;
+  showParts(inRoom, !inRoom || nearHole);
+}
 
 // --- Effects and the race (added after the merge, since they move) ------------------
 const fx = createFx(scene);
@@ -559,6 +597,7 @@ const shadowCache = createShadowCache(renderer, scene, camera, sun);
 // knocking over the little trees and bushes: their shadows go with them, and leaves fly
 setBreakHooks({ refresh: (m) => shadowCache.refresh(m), onSmash: (e, x, y, z, dx, dz, sp) => fx.knock(x, y, z, e.color, dx, dz, sp, e.kind === 'stack' ? 0 : 18) });
 function render() {
+  worldSky.follow(camera);
   shadowCache.update();
   composer.render();
   shadowCache.after();
@@ -609,6 +648,7 @@ function simulate(dt) {
   const tx = controls.target.x;
   if (roomLit ? tx > DESK.x + 58 : tx < DESK.x + 54) lightRoom(!roomLit); // the room ends where the board begins
   placeLamps(controls.target);
+  placeParts();
   flyStep(Math.max(dt, 1 / 60));
   if (controls.enabled) controls.update(); // (off while the chase camera is on)
 }
@@ -673,4 +713,4 @@ resize();
 }
 
 // handy for poking at the scene from the browser console
-window.tinycars = { tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p), style, admire, garages: garageVisits, capsules, garageSet, GARAGES, carSound, soundBus: { audio: sharedAudio, out: sfxOut } };
+window.tinycars = { tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p), style, admire, garages: garageVisits, capsules, garageSet, GARAGES, carSound, soundBus: { audio: sharedAudio, out: sfxOut }, parts: () => ({ room: showRoom, world: showWorld }), worldSky };

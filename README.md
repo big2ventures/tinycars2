@@ -174,7 +174,8 @@ npm run build:preview  # everything in one HTML file in dist-preview/
 | `src/desk.js` | The desk area: furniture, paper road drawing, pencils, mugs, laptop, signs |
 | `src/printer.js` | The desk's 3D printer and the print-the-car intro |
 | `src/toytrack.js` | The orange toy track from the desk to the rug, its clamps, booster, loop, spiral and stands, and the toy bin and backpack under the desk |
-| `src/room.js` | The bedroom floor: boards, rug, cat, blocks, book, crayons, sock, brick house, bed, sunbeams, the hints, the passage under the bed, and driving on the floor and out onto the board |
+| `src/room.js` | The bedroom: boards, walls all round with a ceiling and a door (so the board can't be seen from inside), the arched mousehole behind the bed, rug, cat, blocks, book, crayons, sock, brick house, bed, sunbeams, the hints, the passage under the bed, and driving on the floor and out onto the board |
+| `src/worldSky.js` | The board's own sky once you're through the mousehole: a pastel gradient dome that goes orange and purple at dusk with a glow round the sun, puffy clouds on the horizon, and a sea of cloud under the board's edges |
 | `src/ridge.js` | The Lantern Ridge tiles: stone walls, guard rails, cedars and pines (snowy up high), chevron boards, lamps, the shrine, the summit lookout, signs, barriers, and the island roads' basalt walls |
 | `src/drift.js` | The drift score on the drift road, the summit road and the snow road |
 | `src/foothills.js` | What stands on the foothills east of Mountain Pass's mountain (basalt columns, charred trees, glowing cracks, sandstone boulders, cacti), and clearing the trees that stood where they now are |

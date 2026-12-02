@@ -35,6 +35,7 @@ const rampTop = (x, z) => (Math.abs(z - RAMP.z) < RAMP.hw && x > RAMP.x0 && x <=
 const FLASH = { x: 37.6, z: 9.4, yaw: -0.72 };
 const DINO = { x: 46.2, z: 9.6, yaw: 2.3 };
 const LOST = { x: 41.4, z: 12.6 };
+const WALL_TOP = 30; // (desk coordinates: the floor is at -14, so the ceiling's about two and a half metres up at the toy's scale)
 const WIN = { x0: 28.4, x1: 34.2, y0: -8, y1: 6, z: -13.2 };
 const TUNNEL = { x: 28.6, z: 22.8, dx: 0.775, dz: -0.632, gap: 2.9 };
 const TOWER = { x: 41, z: 31 };
@@ -194,7 +195,7 @@ const glassMat = new THREE.MeshStandardMaterial({ color: '#bfe6ff', emissive: '#
 function wall() {
   const g = new THREE.Group();
   const paint = mat('#f6e1c4'), skirt = mat('#e8c9a4'), frame = mat('#fbf4e6');
-  const z = WIN.z, t = 0.6, top = 18;
+  const z = WIN.z, t = 0.6, top = WALL_TOP;
   const box = (ax, bx, ay, by, m = paint, depth = t, dz = 0) => {
     const b = new THREE.Mesh(new THREE.BoxGeometry(bx - ax, by - ay, depth), m);
     b.position.set((ax + bx) / 2, (ay + by) / 2, z + dz);
@@ -226,6 +227,71 @@ function wall() {
   g.add(art);
   shadowy(g);
   glass.receiveShadow = false;
+  return g;
+}
+
+// The other three walls and the ceiling close the room in, so the diorama can't be seen from the
+// bedroom: you only get to it through the passage under the bed. They're one-sided, facing in, so
+// from outside (looking into the room from above, or a camera that's swung out past a wall) they
+// don't get in the way. The wall behind the bed has a little arched mousehole where the ramp goes
+// through.
+export const HOLE = { z: 17.5, hw: 2.9, rise: 4.3 }; // (the arch: its middle, half its width, and where its round top starts)
+// (the walls that face away from the sun and the ceiling would only get the green from the ground light,
+// so they mostly glow their own soft colour instead, which goes down with the light at dusk)
+const shadeMats = [];
+const shadeDay = [new THREE.Color('#ead3b8'), new THREE.Color('#f4e8d6')], shadeDusk = [new THREE.Color('#4b3d58'), new THREE.Color('#3b3150')];
+function closeIn() {
+  const g = new THREE.Group();
+  const skirt = mat('#e8c9a4'), wood = mat('#d9a66b');
+  const shaded = (c) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, emissive: '#ffffff' }); shadeMats.push(m); return m; };
+  const paint = shaded('#a2968a'), ceil = shaded('#8c857e');
+  const H = WALL_TOP - FLOOR, d = ROOM.z1 - ROOM.z0, w = ROOM.x1 - ROOM.x0;
+  const plane = (pw, ph, m) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), m); o.receiveShadow = true; o.castShadow = false; g.add(o); return o; };
+  const west = plane(d, H, paint);
+  west.rotation.y = Math.PI / 2;
+  west.position.set(ROOM.x0, FLOOR + H / 2, (ROOM.z0 + ROOM.z1) / 2);
+  const front = plane(w, H, paint);
+  front.rotation.y = Math.PI;
+  front.position.set((ROOM.x0 + ROOM.x1) / 2, FLOOR + H / 2, ROOM.z1);
+  const top = plane(w, d, ceil);
+  top.rotation.x = Math.PI / 2;
+  top.position.set((ROOM.x0 + ROOM.x1) / 2, WALL_TOP, (ROOM.z0 + ROOM.z1) / 2);
+  // the east wall, behind the bed, with the mousehole in it (drawn in its own plane: across is z, up is y)
+  const wallShape = new THREE.Shape();
+  wallShape.moveTo(ROOM.z0, FLOOR); wallShape.lineTo(HOLE.z - HOLE.hw, FLOOR); wallShape.lineTo(HOLE.z - HOLE.hw, FLOOR + HOLE.rise);
+  wallShape.absarc(HOLE.z, FLOOR + HOLE.rise, HOLE.hw, Math.PI, 0, true);
+  wallShape.lineTo(HOLE.z + HOLE.hw, FLOOR); wallShape.lineTo(ROOM.z1, FLOOR); wallShape.lineTo(ROOM.z1, WALL_TOP); wallShape.lineTo(ROOM.z0, WALL_TOP); wallShape.lineTo(ROOM.z0, FLOOR);
+  const east = new THREE.Mesh(new THREE.ShapeGeometry(wallShape, 16), paint);
+  east.rotation.y = -Math.PI / 2; // (its across runs along +z, and it faces back into the room)
+  east.position.x = ROOM.x1;
+  east.receiveShadow = true;
+  g.add(east);
+  // a wooden frame round the mousehole, as deep as the wall is thick
+  const ring = new THREE.Shape(), ow = HOLE.hw + 0.45;
+  ring.moveTo(HOLE.z - ow, FLOOR); ring.lineTo(HOLE.z - ow, FLOOR + HOLE.rise);
+  ring.absarc(HOLE.z, FLOOR + HOLE.rise, ow, Math.PI, 0, true);
+  ring.lineTo(HOLE.z + ow, FLOOR); ring.lineTo(HOLE.z + HOLE.hw, FLOOR); ring.lineTo(HOLE.z + HOLE.hw, FLOOR + HOLE.rise);
+  ring.absarc(HOLE.z, FLOOR + HOLE.rise, HOLE.hw, 0, Math.PI, false);
+  ring.lineTo(HOLE.z - HOLE.hw, FLOOR); ring.lineTo(HOLE.z - ow, FLOOR);
+  const frame = new THREE.Mesh(new THREE.ExtrudeGeometry(ring, { depth: 0.55, bevelEnabled: false, curveSegments: 14 }), wood);
+  frame.rotation.y = -Math.PI / 2;
+  frame.position.x = ROOM.x1 + 0.5;
+  g.add(frame);
+  // skirting boards along the side walls (the front one stays plain, nearest the camera)
+  const sk = (ax, az, bx, bz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(bx - ax) + 0.4, 1.4, Math.abs(bz - az) + 0.4), skirt); o.position.set((ax + bx) / 2, FLOOR + 0.7, (az + bz) / 2); g.add(o); };
+  sk(ROOM.x0 + 0.2, ROOM.z0, ROOM.x0 + 0.2, ROOM.z1);
+  sk(ROOM.x1 - 0.2, ROOM.z0, ROOM.x1 - 0.2, HOLE.z - HOLE.hw - 0.5);
+  sk(ROOM.x1 - 0.2, HOLE.z + HOLE.hw + 0.5, ROOM.x1 - 0.2, ROOM.z1);
+  // the bedroom door, on the left wall
+  const door = new THREE.Group();
+  const dw = 15, dh = 31, dz = 19;
+  const add = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); door.add(o); return o; };
+  add(new THREE.BoxGeometry(0.5, dh + 1, dw + 2), mat('#fbf4e6'), ROOM.x0 + 0.25, FLOOR + (dh + 1) / 2, dz);
+  add(new THREE.BoxGeometry(0.5, dh, dw), mat('#9fc7e8'), ROOM.x0 + 0.45, FLOOR + dh / 2, dz);
+  [[dh * 0.72, 0.34], [dh * 0.3, 0.42]].forEach(([y, hh]) => add(new THREE.BoxGeometry(0.2, dh * hh * 0.7, dw * 0.7), mat('#b5d6f0'), ROOM.x0 + 0.75, FLOOR + y, dz));
+  add(new THREE.SphereGeometry(0.75, 10, 8), mat('#ffd35a'), ROOM.x0 + 1.1, FLOOR + dh * 0.48, dz + dw / 2 - 2);
+  door.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+  g.add(door);
   return g;
 }
 
@@ -1154,7 +1220,7 @@ export function buildRoom(track, { onHint = () => {}, board }) {
   const group = new THREE.Group();
   const rand = rng(404);
   const sun = sunbeams();
-  group.add(floorboards(), wall(), sun.group, rug(), tunnel(rand), tower(rand), book(), sock(), brickHouse());
+  group.add(floorboards(), wall(), closeIn(), sun.group, rug(), tunnel(rand), tower(rand), book(), sock(), brickHouse());
   LOOSE_BLOCKS.forEach(([x, z, yaw], k) => {
     const b = letterBlock(rand);
     b.position.set(x, FLOOR + 1.3, z);
@@ -1257,6 +1323,7 @@ export function buildRoom(track, { onHint = () => {}, board }) {
       glassMat.emissiveIntensity = 0.6 * (1 - t) + 0.9 * t;
       sleepy.baseLight = 6 + 8 * t;
       sleepy.basePool = 0.6 + 0.35 * t;
+      shadeMats.forEach((m, i) => m.emissive.lerpColors(shadeDay[i], shadeDusk[i], t));
     },
   };
 }
