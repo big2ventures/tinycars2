@@ -4,8 +4,10 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { buildTerrain, heightAt, road, roads, skyRoads, deckAt, CENTER_X, CENTER_Z, PLAZA, crackX } from './terrain.js';
-import { makeCar } from './car.js';
+import { createStage } from './garage/stage.js';
+import { createGarageUI } from './garage/ui.js';
 import { buildMeadow, buildClouds, glow } from './props.js';
 import { buildCove } from './cove.js';
 import { buildRaceway } from './raceway.js';
@@ -37,11 +39,11 @@ import { setBreakHooks, tickBreakables, breakables } from './breakables.js';
 import { createFx } from './fx.js';
 import { createRace } from './race.js';
 import { createDriftScore } from './drift.js';
-import { createCarStyle, decodeStyle, encodeStyle, BASIC, SPECIAL } from './carStyle.js';
+import { createCarStyle, decodeStyle, encodeStyle, BASIC, SPECIAL, VARIANT_OF } from './carStyle.js';
 import { buildGarages, clearGarages, createGarageVisits, GARAGES } from './garages.js';
 import { createAdmire } from './admire.js';
 import { createCapsules } from './capsules.js';
-import { createCarSound, nextVolume, onVolume, volume, audio as sharedAudio, sfxOut } from './sound.js';
+import { createCarSound, nextVolume, onVolume, volume, setVolume, audio as sharedAudio, sfxOut } from './sound.js';
 
 // --- Renderer, scene, camera ------------------------------------------------
 const app = document.getElementById('app');
@@ -55,6 +57,9 @@ renderer.localClippingEnabled = true; // for printing the car layer by layer
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
+// what's on screen: 'garage' (the start screen, where the car is built), 'opening' (Test drive: the
+// garage folds open and hands the car to the world) or 'world'
+let mode = 'world';
 const BOARD_VIEW = new THREE.Vector3(73, 134, 170); // where the camera looks at the whole board from
 const camera = new THREE.PerspectiveCamera(32, app.clientWidth / app.clientHeight, 0.5, 500);
 const BOARD_AT = new THREE.Vector3(CENTER_X + 4, 0.2, CENTER_Z + 2); // a touch south-east of the middle, so the near corner fits
@@ -178,8 +183,13 @@ scene.add(clouds);
 const worldSky = buildWorldSky();
 scene.add(worldSky.far, worldSky.sea);
 
-const car = makeCar();
-const style = createCarStyle(car); // (its paint and parts: see carStyle.js)
+// The car: the group the driving moves. The body model inside it comes from the garage (the start
+// screen, garage/stage.js), which builds whichever of the eight bodies you picked, with its parts.
+const car = new THREE.Group();
+car.userData.drives = true; // (its shadow is redrawn every frame: see shadowCache.js)
+car.wheels = [];
+const stage = createStage({ renderer, holder: car });
+const style = createCarStyle(stage); // (its paint and parts: see carStyle.js)
 {
   const p = road[92];
   car.position.set(p.x, p.y + 0.04, p.z);
@@ -188,7 +198,7 @@ const style = createCarStyle(car); // (its paint and parts: see carStyle.js)
   car.position.z -= p.nz * 0.55;
   car.userData.baseY = car.position.y;
 }
-scene.add(car);
+scene.add(car); // (in the world while it's built and its shaders are made; then into the garage)
 // the board can be driven too, once the toy track joins it to the desk
 const board = boardWorld(tiles.flatMap((t) => t.taken));
 // the orange toy track from the desk's front edge down to the floor
@@ -223,6 +233,16 @@ car.add(carBeam, carBeam.target);
 const target = new THREE.WebGLRenderTarget(app.clientWidth, app.clientHeight, { samples: 4, type: THREE.HalfFloatType });
 const composer = new EffectComposer(renderer, target);
 composer.addPass(new RenderPass(scene, camera));
+// (while the garage opens, its picture, drawn from the same camera, fades out over the world's)
+const garageRT = new THREE.WebGLRenderTarget(app.clientWidth, app.clientHeight, { samples: 4, type: THREE.HalfFloatType });
+const garageMix = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, tGarage: { value: garageRT.texture }, uMix: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform sampler2D tDiffuse, tGarage; uniform float uMix; varying vec2 vUv; void main() { gl_FragColor = vec4(mix(texture2D(tDiffuse, vUv).rgb, texture2D(tGarage, vUv).rgb, uMix), 1.0); }',
+});
+garageMix.uniforms.tGarage.value = garageRT.texture; // (ShaderPass copies its uniforms, so the texture is set on the copy)
+garageMix.enabled = false;
+composer.addPass(garageMix);
 const bloom = new UnrealBloomPass(new THREE.Vector2(app.clientWidth, app.clientHeight), 0.15, 0.55, 0.86);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
@@ -316,7 +336,7 @@ function applyTime(t) {
     glow.head.emissiveIntensity = Math.max(glow.head.emissiveIntensity, 2.5 * cd);
     glow.tail.emissiveIntensity = Math.max(glow.tail.emissiveIntensity, 2.0 * cd);
   }
-  carBeam.visible = litMode;
+  carBeam.visible = litMode && mode === 'world';
   bloom.strength = lerp(lerp(a.bloom, b.bloom, t), 0.7, cd);
   bloom.enabled = t > 0.01 || cd > 0.01; // the day's bloom is too faint to see, so it only runs from dusk (and in the cave)
   renderer.toneMappingExposure = lerp(a.exposure, b.exposure, t);
@@ -342,6 +362,7 @@ function setGoal(dusk) {
 }
 toggle.addEventListener('click', () => setGoal(timeGoal < 0.5));
 window.addEventListener('keydown', (e) => {
+  if (mode !== 'world') return; // (the garage has keys of its own)
   if (e.key === 'n' || e.key === 'N') setGoal(timeGoal < 0.5);
 });
 // while driving: switch between the chase camera (the one you start with) and the follow camera (V)
@@ -351,7 +372,7 @@ const camLabel = () => { camBtn.querySelector('.mode').textContent = camNames[dr
 let shownCam = drive.cam;
 const nextCam = () => { if (drive.on && !intro.playing) { drive.cycleCam(); camLabel(); } };
 camBtn.addEventListener('click', () => { nextCam(); camBtn.blur(); });
-window.addEventListener('keydown', (e) => { if ((e.key === 'v' || e.key === 'V') && !e.repeat) nextCam(); });
+window.addEventListener('keydown', (e) => { if (mode === 'world' && (e.key === 'v' || e.key === 'V') && !e.repeat) nextCam(); });
 const driveBtn = document.getElementById('drive-toggle');
 const driveLabel = () => {
   driveBtn.setAttribute('aria-pressed', String(drive.on));
@@ -371,6 +392,7 @@ function toggleDrive() {
 }
 driveBtn.addEventListener('click', () => { toggleDrive(); driveBtn.blur(); });
 window.addEventListener('keydown', (e) => {
+  if (mode !== 'world') return; // (the garage has keys of its own)
   if (intro.playing && [' ', 'Escape', 'Enter'].includes(e.key)) { intro.skip(); e.preventDefault(); return; }
   if (e.key === 'c' || e.key === 'C' || (e.key === 'Enter' && !drive.on)) { toggleDrive(); e.preventDefault(); }
   else if (e.key === 'Escape' && drive.on) { drive.setOn(false); driveLabel(); }
@@ -392,7 +414,7 @@ printBtn.addEventListener('click', () => { buyCar(); printBtn.blur(); });
 const honkBtn = document.getElementById('honk');
 const honk = () => { if (drive.on) room.honk(car.position); };
 honkBtn.addEventListener('pointerdown', (e) => { honk(); e.preventDefault(); });
-window.addEventListener('keydown', (e) => { if ((e.key === 'h' || e.key === 'H') && !e.repeat) honk(); });
+window.addEventListener('keydown', (e) => { if (mode === 'world' && (e.key === 'h' || e.key === 'H') && !e.repeat) honk(); });
 // the summit plaza on Lava Island: confetti and fireworks when you get there, a camera flash when
 // you park on the photo spot, and then the Buy button
 let onPlaza = false, onSpot = false, plazaCool = 0;
@@ -530,14 +552,13 @@ const soundLabel = (v) => { soundBtn.querySelector('.ico').textContent = v === 0
 soundLabel(volume());
 onVolume(soundLabel);
 soundBtn.addEventListener('click', () => { nextVolume(); soundBtn.blur(); });
-window.addEventListener('keydown', (e) => { if ((e.key === 'm' || e.key === 'M') && !e.repeat && !e.target.closest?.('input, textarea')) nextVolume(); });
-const rearWheels = car.wheels.filter((w) => w.position.x < 0);
+window.addEventListener('keydown', (e) => { if (mode === 'world' && (e.key === 'm' || e.key === 'M') && !e.repeat && !e.target.closest?.('input, textarea')) nextVolume(); });
 const wheelPos = new THREE.Vector3();
 let landings = 0, bounces = 0, kicks = 0;
 function tyreFx(dt) {
   if (!drive.on || drive.onTrack) return;
   const g = drive.world.ground;
-  const spots = rearWheels.map((w) => { w.getWorldPosition(wheelPos); return [wheelPos.x, g(wheelPos.x, wheelPos.z) + 0.06, wheelPos.z]; });
+  const spots = car.wheels.filter((w) => w.position.x < 0).map((w) => { w.getWorldPosition(wheelPos); return [wheelPos.x, g(wheelPos.x, wheelPos.z) + 0.06, wheelPos.z]; });
   // on the snow road the spray flies out the way the car is sliding (sideways from its nose)
   const sd = Math.sign(drive.slip), yaw = car.rotation.y;
   const dusty = !!drive.world.dusty?.(car.position.x, car.position.z) && !drive.air;
@@ -583,11 +604,155 @@ function lightRoom(on) {
     roomLights.forEach((l) => (l.visible = lit));
     renderer.compile(scene, camera);
   }
+  renderer.compile(stage.scene, camera); // (the garage, drawn into its own picture while it opens)
   renderer.setRenderTarget(null);
   ceiling.group.visible = false;
   roomLights.forEach((l) => (l.visible = true));
   applyTime(0);
 }
+
+// --- The garage: the start screen ----------------------------------------------------
+// You build your car in the Tiny Cars Garage (garage/: the configurator's workshop and its menus). It
+// stands on the desk, on the spot where the printer's car lands. Test drive: the car turns to face the
+// room and revs, the camera pulls back, the workshop's walls fold down and it fades away, and there's
+// the same car on the desk, ready to drive. The 🔧 Garage button takes you back.
+const BAY_AT = new THREE.Vector3(DESK.x - 10.5, DESK.top + PAPER.y + 0.05, DESK.z - 3.8); // (where the printer's car lands)
+stage.root.position.set(BAY_AT.x, BAY_AT.y - 0.27, BAY_AT.z);
+stage.onMount(() => carSound.setVariant(VARIANT_OF[car.userData.body] || 'standard'));
+carSound.setVariant(VARIANT_OF[car.userData.body] || 'standard');
+const garageUI = createGarageUI({ stage, onTestDrive: (s) => testDrive(s), onMute: (m) => setVolume(m ? 0 : 1) });
+const garageBtn = document.getElementById('garage-btn');
+const fade = document.getElementById('garage-fade');
+let opening = null;
+const ease3 = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const clamp01 = (k) => Math.min(1, Math.max(0, k));
+const FACE_ROOM = -Math.PI / 2; // (the table's turn that points the car along the desk road, into the room)
+function endPose() { const target = BAY_AT.clone().add(new THREE.Vector3(0, 0.6, 0)); return { target, pos: target.clone().add(new THREE.Vector3(7, 10, 15)) }; }
+
+// into the garage (at the start, and from the 🔧 button)
+function enterGarage() {
+  mode = 'garage';
+  if (drive.on) drive.setOn(false);
+  driveLabel();
+  stage.setOpen(0);
+  stage.seat();
+  stage.settle();
+  car.wheels.forEach((w) => w.rotation.set(0, 0, 0));
+  stage.beam.visible = true;
+  carBeam.visible = false;
+  controls.enabled = false;
+  controls.autoRotate = false;
+  stage.active = true;
+  document.body.classList.add('garage-mode');
+  garageUI.show(style.style);
+}
+function garageStep(dt) {
+  now += dt;
+  stage.tick(dt);
+  carSound.tick(dt, now, { on: false, quiet: true, world: drive.world, inside: 0 });
+  renderer.toneMappingExposure = 1.05;
+  stage.render();
+}
+
+// Test drive
+function testDrive(s) {
+  if (mode !== 'garage') return;
+  style.took(s);
+  mode = 'opening';
+  garageUI.hide();
+  stage.active = false;
+  stage.setFinish(false);
+  stage.faceYaw(FACE_ROOM);
+  setTimeout(() => garageUI.rev(), 250);
+  // the world's camera starts just where the garage's is, and lands where the drive begins
+  stage.placeCamera();
+  const at = stage.root.localToWorld(stage.cam.at.clone());
+  const e = endPose();
+  // (first it backs away from the car inside the garage, then sweeps up and round to behind it)
+  const p0 = stage.camera.position.clone(), back = p0.clone().sub(at);
+  const pm = at.clone().add(back.multiplyScalar(1.7)).add(new THREE.Vector3(0, 2.6, 0));
+  opening = { t: 0, p0, pm, a0: at, p1: e.pos, a1: e.target, fov0: stage.camera.fov, shift: stage.shift, mix: 1 };
+  camera.position.copy(p0);
+  camera.lookAt(at);
+  fly = null; atDesk = true;
+  deskBtn.querySelector('.label').textContent = 'Board';
+  controls.enabled = false;
+  controls.target.copy(BAY_AT); // (so the bedroom and the desk are shown, and the board isn't)
+  applyTime(timeNow);
+  // (the car's shaders for the world's lights, made now rather than with a stutter mid-way)
+  renderer.setRenderTarget(target);
+  renderer.compile(car, camera, scene);
+  renderer.setRenderTarget(null);
+  garageMix.enabled = true;
+  document.body.classList.add('opening');
+}
+const _p = new THREE.Vector3(), _a = new THREE.Vector3();
+function openingStep(dt) {
+  const o = opening;
+  o.t += dt;
+  // the car rides the turntable (it's in the garage's scene for its picture, and the world's for the world's)
+  stage.seat();
+  stage.tick(dt);
+  stage.setOpen(clamp01((o.t - 0.9) / 1.6)); // (the walls go down from 0.9 s, the turntable sinks by 2.5 s)
+  o.mix = 1 - ease3(clamp01((o.t - 1.2) / 1.4)); // (and the garage fades into the bedroom from 1.2 s to 2.6 s)
+  garageMix.uniforms.uMix.value = o.mix;
+  // the camera pulls back from the car, watches the walls go down, then settles behind the car
+  const e1 = ease3(clamp01(o.t / 1.5)), e2 = ease3(clamp01((o.t - 1.2) / 2.1));
+  _p.lerpVectors(o.p0, o.pm, e1).lerp(o.p1, e2);
+  _a.lerpVectors(o.a0, o.a1, e2);
+  camera.position.copy(_p);
+  camera.lookAt(_a);
+  const base = camera.userData.baseFov || 32;
+  camera.fov = o.fov0 + (base - o.fov0) * e2;
+  if (o.shift) camera.setViewOffset(app.clientWidth, app.clientHeight, o.shift.x * (1 - e2), o.shift.y * (1 - e2), app.clientWidth, app.clientHeight);
+  else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+  if (o.t >= 3.4) finishOpening();
+}
+// (called from render: the garage's picture, then the car goes over to the world's scene just where it is)
+function garageLayer() {
+  if (opening && opening.mix > 0) {
+    stage.seat(); // (the world's step may have taken it back)
+    stage.beam.visible = true;
+    stage.renderTo(garageRT, camera);
+  }
+  stage.beam.visible = false;
+  scene.attach(car);
+}
+function finishOpening() {
+  const o = opening;
+  opening = null;
+  mode = 'world';
+  garageMix.enabled = false;
+  scene.add(car);
+  stage.beam.visible = false;
+  car.position.copy(BAY_AT);
+  car.rotation.set(0, FACE_ROOM, 0);
+  car.userData.baseY = car.position.y;
+  camera.clearViewOffset();
+  camera.fov = camera.userData.baseFov || 32;
+  camera.updateProjectionMatrix();
+  controls.target.copy(o.a1);
+  camera.position.copy(o.p1);
+  controls.enabled = true;
+  garageUI.gone();
+  document.body.classList.remove('garage-mode', 'opening');
+  applyTime(timeNow);
+  drive.setOn(true, { world: desk.world, keepCamera: true });
+  driveLabel();
+}
+
+// back to the garage: a quick dip to the garage's dusk, and you're in it again with the car you drove
+function backToGarage() {
+  if (mode !== 'world' || intro.playing || garageVisits.studio) return;
+  fade.classList.add('on');
+  setTimeout(() => {
+    enterGarage();
+    stage.flyTo('overview', 1.4);
+    fade.classList.remove('on');
+  }, 380);
+}
+garageBtn.addEventListener('click', () => { backToGarage(); garageBtn.blur(); });
 
 // --- Loop ---------------------------------------------------------------------
 const clock = new THREE.Clock();
@@ -597,6 +762,7 @@ const shadowCache = createShadowCache(renderer, scene, camera, sun);
 // knocking over the little trees and bushes: their shadows go with them, and leaves fly
 setBreakHooks({ refresh: (m) => shadowCache.refresh(m), onSmash: (e, x, y, z, dx, dz, sp) => fx.knock(x, y, z, e.color, dx, dz, sp, e.kind === 'stack' ? 0 : 18) });
 function render() {
+  if (mode === 'opening') garageLayer();
   worldSky.follow(camera);
   shadowCache.update();
   composer.render();
@@ -616,7 +782,7 @@ function simulate(dt) {
       c.position.x = c.userData.base.x + Math.sin(t * 0.06 + c.userData.phase) * 2.2;
       c.position.y = c.userData.base.y + Math.sin(t * 0.4 + c.userData.phase) * 0.12;
     });
-    if (!drive.on) car.position.y = car.userData.baseY + Math.abs(Math.sin(t * 9)) * 0.012; // idling engine wobble
+    if (!drive.on && mode === 'world') car.position.y = car.userData.baseY + Math.abs(Math.sin(t * 9)) * 0.012; // idling engine wobble
     if (water) water.material.opacity = 0.8 + Math.sin(t * 1.3) * 0.03;
     ticks.forEach((f) => f(t));
   }
@@ -628,6 +794,7 @@ function simulate(dt) {
   capsules.tick(dt, t);
   carSound.tick(dt, t, { on: drive.on && !intro.playing, quiet: garageVisits.studio, world: drive.world, inside: Math.max(caveView.see, drive.on ? carSound.inTunnel(car.position.x, car.position.z) : 0) });
   style.tick(t);
+  { const P = car.userData.parts; P.head.emissiveIntensity = 0.3 + glow.head.emissiveIntensity * 0.9; P.tail.emissiveIntensity = 0.4 + glow.tail.emissiveIntensity * 0.9; }
   tickBreakables(dt, drive.on && drive.world === board ? car.position : FAR);
   race.tick(dt, t);
   driftScore.tick(dt);
@@ -663,6 +830,8 @@ function frame(ms) {
   lastFrame = ms;
   clock.getDelta();
   stepDt = Math.abs(raw - stepDt) > 0.012 ? raw : stepDt + (raw - stepDt) * 0.3;
+  if (mode === 'garage') { if (!paused) garageStep(stepDt); return; }
+  if (mode === 'opening' && !paused) openingStep(stepDt);
   if (!paused) simulate(stepDt);
   if (garageVisits.studio) garageVisits.render(); // (the fitting screen: the car on its turntable)
   else render();
@@ -678,6 +847,8 @@ function resize() {
   renderer.setSize(w, h);
   composer.setSize(w, h);
   bloom.setSize(w, h);
+  stage.resize(w, h);
+  garageRT.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
 }
 window.addEventListener('resize', resize);
 resize();
@@ -697,10 +868,12 @@ resize();
 }
 
 // --- A shared link: this car, parked at that admire spot ------------------------------------------------
+const linkSpot = admire.spots.find((s) => s.id === new URLSearchParams(location.hash.slice(1)).get('spot'));
 {
   const h = new URLSearchParams(location.hash.slice(1));
+  const spot = linkSpot;
+  if (spot) { garageUI.gone(); stage.active = false; } // (straight out into the world: the garage stays shut)
   if (h.get('car')) style.apply(decodeStyle(h.get('car')));
-  const spot = admire.spots.find((s) => s.id === h.get('spot'));
   if (spot) {
     fly = null; atDesk = false;
     controls.autoRotate = false;
@@ -712,5 +885,9 @@ resize();
   }
 }
 
+// --- Start: in the garage (a link to an admire spot opens the world straight away) ----------------
+if (linkSpot) scene.add(car);
+else enterGarage();
+
 // handy for poking at the scene from the browser console
-window.tinycars = { tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p), style, admire, garages: garageVisits, capsules, garageSet, GARAGES, carSound, soundBus: { audio: sharedAudio, out: sfxOut }, parts: () => ({ room: showRoom, world: showWorld }), worldSky };
+window.tinycars = { tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p), style, admire, garages: garageVisits, capsules, garageSet, GARAGES, carSound, soundBus: { audio: sharedAudio, out: sfxOut }, parts: () => ({ room: showRoom, world: showWorld }), worldSky, stage, garageUI, get mode() { return mode; }, testDrive, backToGarage, BAY_AT, garageRT, stepOpening: (dt) => { if (mode === 'opening') openingStep(dt); simulate(dt); } };

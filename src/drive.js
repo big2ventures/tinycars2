@@ -183,7 +183,8 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   const fwd = new THREE.Vector3();
   const look = new THREE.Vector3();
   const aim = new THREE.Vector3();
-  const front = car.wheels.filter((w) => w.position.x > 0);
+  // (the front wheels steer; worked out each time, since a new body brings new wheels)
+  const front = { forEach: (f) => car.wheels.forEach((w) => { if (w.position.x > 0) f(w); }) };
   // the other cameras: 'chase' trails behind the car, up high enough to see the road ahead over it,
   // looking well down the road (the car sits in the lower third of the picture), swinging a little
   // into the turns and seeing a bit wider as the car speeds up, like in most car games. It's the one

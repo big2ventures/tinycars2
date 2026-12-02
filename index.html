@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tiny Cars</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Permanent+Marker&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Permanent+Marker&display=swap">
 <style>
   :root {
     --ink: #2b2a33; --card: rgba(255, 250, 242, 0.86); --line: rgba(43, 42, 51, 0.12);
@@ -185,10 +185,44 @@
   #paint-menu .fit-swatches { grid-template-columns: repeat(8, 1fr); gap: 6px; }
   #paint-menu p { margin: 9px 0 0; font-size: 12px; opacity: 0.75; }
   @media (pointer: coarse) { #paint-menu { bottom: calc(150px + env(safe-area-inset-bottom, 0px)); } }
+  /* the garage (the start screen): the world's buttons wait till you're out on the desk */
+  body.garage-mode .hud, body.garage-mode .pad, body.garage-mode #skip-intro, body.garage-mode #print-real, body.garage-mode #toast,
+  body.garage-mode #paint-menu, body.garage-mode #admire-prompt, body.garage-mode #admire-show, body.garage-mode #drift { display: none !important; }
+  body.garage-mode { background: #241a38; }
+  #garage-fade { position: fixed; inset: 0; background: #241a38; opacity: 0; pointer-events: none; transition: opacity .35s ease; z-index: 30; }
+  #garage-fade.on { opacity: 1; }
 </style>
 </head>
 <body>
   <div id="app"></div>
+  <div id="garage-fade"></div>
+  <!-- the garage (the start screen: build the car, then test drive it); its look is in src/garage/garage.css -->
+  <div id="garage-ui">
+    <header class="top">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"><svg viewBox="0 0 32 32" width="26" height="26"><path d="M5 20h22l-1.4-4.6-4.6-1.2-2.6-4.2H11.2L8 14.4 5.6 15.6z" fill="#2b2140"/><circle cx="11" cy="21.5" r="3" fill="#fff6ea" stroke="#2b2140" stroke-width="2"/><circle cx="22" cy="21.5" r="3" fill="#fff6ea" stroke="#2b2140" stroke-width="2"/></svg></div>
+        <div><b>Tiny Cars</b><small>Garage</small></div>
+      </div>
+      <div class="top-right">
+        <button id="creator" class="creator" type="button" hidden></button>
+        <div class="price" title="Price of this car as you've built it"><strong id="price">€24</strong><span id="size">8 cm toy</span></div>
+        <button id="mute" class="icon-btn" type="button" aria-label="Sound off" title="Sound"></button>
+      </div>
+    </header>
+
+    <div class="hello" id="hello">
+      <h1>Build your <em>tiny car</em>.<br>Drive it. Print it.</h1>
+      <p>Pick the paint and parts. We 3D print it and send it to you.</p>
+    </div>
+
+    <section class="panel" id="panel" aria-label="Customise your car">
+      <nav class="cats" id="cats" aria-label="Parts"></nav>
+      <div id="panel-body" style="display:contents"></div>
+    </section>
+
+    <div id="g-toast" role="status" aria-live="polite"></div>
+    <div class="modal" id="checkout" hidden></div>
+  </div>
   <div class="hud top">
     <div class="badge"><h1>Tiny Cars</h1><span>24 tiles · Meadow Road, Neon Harbor, Mountain Pass, Lantern Ridge, Snowy Peaks, Pirate Cave, Jungle, Lava Island, Desert Canyon, Sky Fair</span></div>
   </div>
@@ -225,6 +259,7 @@
     <button id="time-toggle" type="button" aria-pressed="false" title="Switch between day and dusk (N)"><span class="orb" aria-hidden="true"></span><span class="label">Day</span></button>
     <button id="drive-toggle" class="pill drive" type="button" aria-pressed="false" title="Test drive: print the car and drive it on the desk (C)"><span class="wheel" aria-hidden="true"></span><span class="label">Drive</span></button>
     <button id="desk-toggle" class="pill" type="button" title="Look at the desk area"><span class="pen" aria-hidden="true"></span><span class="label">Desk</span></button>
+    <button id="garage-btn" class="pill" type="button" title="Back to the garage: change your car, or buy it">🔧<span class="word">&nbsp;Garage</span></button>
     <button id="sound-btn" class="pill sound" type="button" title="Sound: loud, soft or off (M)" aria-label="Sound on"><span class="ico" aria-hidden="true">🔊</span></button>
     <span class="hint look-hint">Drag to look around · scroll or pinch to zoom</span>
     <button id="honk" class="pill honk" type="button" title="Honk (H)">📯<span class="word">&nbsp;Honk</span></button>
