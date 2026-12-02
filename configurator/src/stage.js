@@ -54,9 +54,9 @@ export function createStage(host) {
   const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 80);
 
   // --- light ---------------------------------------------------------------------------------------
-  const hemi = new THREE.HemisphereLight('#ffd9b8', '#3a2a55', 0.9);
+  const hemi = new THREE.HemisphereLight('#ffd9b8', '#5a3a3a', 0.9);
   scene.add(hemi);
-  const key = new THREE.SpotLight('#ffe2bf', 90, 22, 0.5, 0.55, 1.6);
+  const key = new THREE.SpotLight('#ffd9ad', 90, 22, 0.5, 0.55, 1.6);
   key.position.set(2.2, 8.5, 3.2);
   key.target.position.set(0, 0.4, 0);
   key.castShadow = true;
@@ -66,7 +66,7 @@ export function createStage(host) {
   key.shadow.camera.near = 3;
   key.shadow.camera.far = 16;
   scene.add(key, key.target);
-  const rim = new THREE.DirectionalLight('#7fc8ff', 1.3);
+  const rim = new THREE.DirectionalLight('#9fc4ff', 1.0);
   rim.position.set(-6, 4, -5);
   scene.add(rim);
   const warm = new THREE.PointLight('#ff9a4a', 14, 14, 1.8);
@@ -275,7 +275,16 @@ export function createStage(host) {
     car.add(beam, beam.target);
     susp.add(car);
   }
+  // a soft dark contact shadow under the car, like baked ambient occlusion
+  const aoTex = radial('rgba(30,14,10,0.75)', 'rgba(30,14,10,0)', 128);
+  const ao = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false }));
+  ao.rotation.x = -Math.PI / 2;
+  ao.position.y = 0.275;
+  ao.renderOrder = 1;
+  table.add(ao);
+  const fitAo = () => { ao.scale.set(spec.length * 1.25, 1.75, 1); };
   mount('hatch');
+  fitAo();
 
   // --- soft sprites: paint mist, exhaust puffs, sparkles -------------------------------------------
   const puffTex = radial('rgba(255,255,255,1)', 'rgba(255,255,255,0)', 64);
@@ -327,16 +336,21 @@ export function createStage(host) {
   }
 
   // the car bounces on its suspension: a damped spring
-  const spring = { y: 0, v: 0, pitch: 0, pv: 0 };
+  const spring = { y: 0, v: 0, pitch: 0, pv: 0, roll: 0, rv: 0 };
+  let breathe = 0;
+  const shake = { y: 0, rx: 0 };
   const bounce = (amount = 1, pitch = 0) => { spring.v -= 1.6 * amount; spring.pv += pitch; };
   function tickSpring(dt) {
     const steps = 3, h = dt / steps;
     for (let i = 0; i < steps; i++) {
-      spring.v += (-140 * spring.y - 9 * spring.v) * h; spring.y += spring.v * h;
-      spring.pv += (-120 * spring.pitch - 8 * spring.pv) * h; spring.pitch += spring.pv * h;
+      spring.v += (-110 * spring.y - 5.5 * spring.v) * h; spring.y += spring.v * h;
+      spring.pv += (-100 * spring.pitch - 5.5 * spring.pv) * h; spring.pitch += spring.pv * h;
+      spring.rv += (-90 * spring.roll - 6 * spring.rv + THREE.MathUtils.clamp(spinV, -6, 6) * 6) * h; spring.roll += spring.rv * h;
     }
-    susp.position.y = 0.27 + spring.y * 0.12;
-    car.rotation.z = spring.pitch * 0.08;
+    const sh = car.userData.shell;
+    sh.position.y = spec.lift + spring.y * 0.12 + Math.sin(breathe += dt * 2.2) * 0.004 + shake.y;
+    sh.rotation.z = spring.pitch * 0.08;
+    sh.rotation.x = spring.roll * 0.012 + shake.rx;
   }
 
   // --- fitting the parts ---------------------------------------------------------------------------
@@ -367,7 +381,7 @@ export function createStage(host) {
     tween(0.42, (k) => { obj.position.y = height * (1 - k * k); }, () => { obj.position.y = 0; bounce(0.9); onLand?.(); });
   }
   function liftOut(obj) {
-    const from = car, y0 = obj.position.y;
+    const from = car.userData.shell, y0 = obj.position.y;
     tween(0.25, (k) => { obj.position.y = y0 + k * 1.2; obj.scale.setScalar(1 - k * 0.6); }, () => from.remove(obj));
   }
   const fx = { onClunk: null, onSpray: null, onWhoosh: null, onPrint: null };
@@ -403,6 +417,7 @@ export function createStage(host) {
     tween(0.3, (k) => { old.scale.setScalar(1 - 0.9 * k); old.position.y = -0.2 * k; }, () => {
       susp.remove(old);
       mount(s.body);
+      fitAo();
       fitAll(s);
       const mats = new Set();
       car.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.add(m)); });
@@ -441,7 +456,7 @@ export function createStage(host) {
     const prev = cur;
     cur = { ...s };
     if (prev && !fresh && prev.body !== s.body) { printBody(s); return; }
-    if (!prev && car.userData.body !== s.body) { susp.remove(car); mount(s.body); fitted.spoiler = fitted.surf = fitted.exhaust = null; fitted.rims = []; }
+    if (!prev && car.userData.body !== s.body) { susp.remove(car); mount(s.body); fitAo(); fitted.spoiler = fitted.surf = fitted.exhaust = null; fitted.rims = []; }
     if (!prev || animate !== 'paint' || prev.paint === s.paint) paintNow(s.paint);
     else {
       // spray the new paint on, front to back, with a mist that follows the edge
@@ -466,11 +481,11 @@ export function createStage(host) {
     }
     // spoiler (on the formula car it takes the place of the little rear wing)
     if (!prev || prev.spoiler !== s.spoiler) {
-      if (fitted.spoiler) { const o = fitted.spoiler; if (animate === 'spoiler') liftOut(o); else car.remove(o); fitted.spoiler = null; }
+      if (fitted.spoiler) { const o = fitted.spoiler; if (animate === 'spoiler') liftOut(o); else car.userData.shell.remove(o); fitted.spoiler = null; }
       if (car.userData.baseWing) car.userData.baseWing.visible = s.spoiler === 'none';
       if (s.spoiler !== 'none') {
         fitted.spoiler = placed(spoiler(s.spoiler), 'spoiler');
-        car.add(fitted.spoiler);
+        car.userData.shell.add(fitted.spoiler);
         if (animate === 'spoiler') dropIn(fitted.spoiler.userData.inner, 1.6, () => { fx.onClunk?.(); sparkle(carPoint(spec.deck[0], spec.deck[1] + 0.4, 0), '#ffe39a'); });
       }
     }
@@ -493,8 +508,8 @@ export function createStage(host) {
     // roof (the formula car has none)
     if (!prev || prev.roof !== s.roof) {
       P.roofBag.visible = !!spec.roof && s.roof === 'bag';
-      if (fitted.surf) { car.remove(fitted.surf); fitted.surf = null; }
-      if (spec.roof && s.roof === 'surf') { fitted.surf = placed(surfboard(), 'roof'); car.add(fitted.surf); }
+      if (fitted.surf) { car.userData.shell.remove(fitted.surf); fitted.surf = null; }
+      if (spec.roof && s.roof === 'surf') { fitted.surf = placed(surfboard(), 'roof'); car.userData.shell.add(fitted.surf); }
       if (animate === 'roof' && spec.roof) {
         const obj = s.roof === 'surf' ? fitted.surf.userData.inner : s.roof === 'bag' ? P.roofBag : null;
         const top = carPoint(spec.roof[0], spec.roof[1] + 0.18, 0);
@@ -504,10 +519,10 @@ export function createStage(host) {
     }
     // exhaust: the pipes slide out of the back with a puff
     if (!prev || prev.exhaust !== s.exhaust) {
-      if (fitted.exhaust) { car.remove(fitted.exhaust); fitted.exhaust = null; }
+      if (fitted.exhaust) { car.userData.shell.remove(fitted.exhaust); fitted.exhaust = null; }
       if (s.exhaust === 'twin') {
         fitted.exhaust = placed(pipes(), 'exhaust');
-        car.add(fitted.exhaust);
+        car.userData.shell.add(fitted.exhaust);
         if (animate === 'exhaust') {
           fx.onClunk?.();
           const inner = fitted.exhaust.userData.inner;
@@ -659,12 +674,13 @@ export function createStage(host) {
     // rev
     if (revving > 0) {
       revving -= dt;
-      car.position.x = Math.sin(t * 70) * 0.035 * Math.min(1, revving);
-      car.position.y = Math.abs(Math.sin(t * 47)) * 0.03 * Math.min(1, revving);
-      car.rotation.x = Math.sin(t * 53) * 0.025 * Math.min(1, revving);
-      if (revving <= 0) { car.position.set(0, 0, 0); car.rotation.x = 0; }
+      const sh = car.userData.shell;
+      sh.position.x = Math.sin(t * 70) * 0.035 * Math.min(1, revving);
+      shake.y = Math.abs(Math.sin(t * 47)) * 0.03 * Math.min(1, revving);
+      shake.rx = Math.sin(t * 53) * 0.025 * Math.min(1, revving);
+      if (revving <= 0) { sh.position.x = 0; shake.y = shake.rx = 0; }
     } else {
-      P.head.emissiveIntensity += (0.15 + finishK * 1.2 - P.head.emissiveIntensity) * Math.min(1, dt * 2);
+      P.head.emissiveIntensity += (0.6 + finishK * 1.0 - P.head.emissiveIntensity) * Math.min(1, dt * 2);
       beam.intensity += (finishK * 14 - beam.intensity) * Math.min(1, dt * 2);
     }
     if (cur?.paint === 'aurora') {
