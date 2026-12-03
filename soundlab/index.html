@@ -260,11 +260,16 @@ const SECTIONS = [
       ['clickVol', 'Gear click', 0, 0.3, 0.005, 'A tiny click on each upshift (0 = off)', { only: ['real', 'step'] }],
       ['clickPitch', 'Gear click pitch', 100, 900, 5, '', { only: ['real', 'step'] }],
     ] },
-  { id: 'drift', name: 'Drift', note: 'The tyres sliding. "Tyre scrub" is low gritty rubber grinding on the road. "Rubber squeak" is many tiny chirps, like sneakers on a gym floor. "My recording" plays a sound file you drop in.',
-    choice: { k: 'recipe', label: 'Recipe', opts: [['scrub', 'Tyre scrub'], ['screech', 'Screech (world v57)'], ['squeak', 'Rubber squeak'], ['sample', 'My recording'], ['off', 'Off']] },
+  { id: 'drift', name: 'Drift', note: 'The tyres sliding. "Rubber crackle" is lots of tiny random rubber ticks (no buzz, no pitch to clash with the engine), "Tyre roar" a soft low rush, and "Crackle + roar" both. "Tyre scrub" is the older buzzy grind. "Rubber squeak" is many tiny chirps, like sneakers on a gym floor. "My recording" plays a sound file you drop in.',
+    choice: { k: 'recipe', label: 'Recipe', opts: [['mix', 'Crackle + roar'], ['crackle', 'Rubber crackle'], ['roar', 'Tyre roar'], ['scrub', 'Tyre scrub'], ['screech', 'Screech (world v57)'], ['squeak', 'Rubber squeak'], ['sample', 'My recording'], ['off', 'Off']] },
     tests: [['drift1', 'Short drift'], ['drift3', 'Long drift'], ['combo', 'Drift combo'], ['skid', 'Hard brake']],
     sliders: [
       ['vol', 'Loudness', 0, 0.4, 0.002, '', { main: 1 }],
+      ['cracklePitch', 'Crackle pitch', 250, 1400, 5, 'Low = soft rubbery, high = brighter and crisper', { main: 1, only: ['mix', 'crackle'] }],
+      ['crackleRate', 'Crackle density', 40, 600, 5, 'Tiny rubber ticks per second', { main: 1, only: ['mix', 'crackle'] }],
+      ['roarPitch', 'Roar depth', 150, 700, 5, 'Low = deep rumble, high = lighter rush', { main: 1, only: ['mix', 'roar'] }],
+      ['roarMix', 'Roar amount', 0, 1, 0.01, 'How much low roar under the crackle', { main: 1, only: ['mix'] }],
+      ['grainTone', 'Brightness', 0, 1, 0.01, 'Soft and dull vs crisp', { main: 1, only: ['mix', 'crackle', 'roar'] }],
       ['scrubPitch', 'Pitch', 250, 1400, 5, 'Low = deep rubber grind, high = closer to a squeal', { main: 1, only: ['scrub'] }],
       ['scrubRate', 'Grind speed', 30, 220, 1, 'How many times a second the rubber grabs and slips', { main: 1, only: ['scrub'] }],
       ['scrubRough', 'Grit', 0, 1, 0.01, 'Smooth buzz vs uneven gritty grind', { main: 1, only: ['scrub'] }],
@@ -319,7 +324,7 @@ const DEFAULTS = {
     kartMul: 1.6, kart2Gain: 1, cylCount: 4, idleRpm: 800, redline: 6500, pipe: 1.2, muffle: 0.45, rough: 0.2, refl: 0.65, width: 0.18, spread: 0.5, grit: 0.06, intake: 0.12, body: 0.3, cross: 0,
     clip: 1, recLow: 0.85, recHigh: 1.7, recBlend: 0.4, recMuffle: 0.5 },
   shifts: { style: 'real', gears: 6, revDrop: 0.4, dropShrink: 0.84, firstGear: 0.95, gearGrow: 1.15, topRev: 0.85, upKick: 0.35, kickTime: 0.25, upPop: 0.05, upDrop: 0.13, downBlip: 0.28, downPops: 0.05, shortLow: 1.25, downAt: 0.75, snap: 9, shiftTime: 0.26, shiftQuiet: 0.3, blipTime: 0.2, clickVol: 0, clickPitch: 320 },
-  drift: { duck: 0.35, recipe: 'scrub', scrubPitch: 620, scrubRate: 85, scrubRough: 0.6, scrubBody: 0.6, vol: 0.12, pitch: 1050, rise: 90, angleVol: 0.45, offroad: 0.45, skid: 0.55, interval: 1.19, second: 0.5, jitter: 130, jitterRate: 50,
+  drift: { duck: 0.35, recipe: 'mix', cracklePitch: 650, crackleRate: 200, roarPitch: 320, roarMix: 0.45, grainTone: 0.5, scrubPitch: 620, scrubRate: 85, scrubRough: 0.6, scrubBody: 0.6, vol: 0.12, pitch: 1050, rise: 90, angleVol: 0.45, offroad: 0.45, skid: 0.55, interval: 1.19, second: 0.5, jitter: 130, jitterRate: 50,
     rough: 0.35, scrape: 0.55, bandQ: 0.8, chirps: 38, chirpLen: 28, chirpSpread: 0.06, chirpBend: -0.12, sampleRate: 1, skrrt: 0, skrrtLen: 0.18 },
   bumps: { landVol: 0.32, landPitch: 150, knockVol: 0.1, knockPitch: 260, crashVol: 0.34, crashPitch: 110, crunchVol: 0.12, boostVol: 0.14, boostLen: 0.42, boostTone: 0.03,
     plankVol: 0.07, plankGap: 0.32, tickVol: 0.025, tickRate: 1.1 },
@@ -357,7 +362,7 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 function merged(...overs) { const s = clone(DEFAULTS); for (const over of overs) for (const k in over || {}) if (s[k]) Object.assign(s[k], over[k]); return s; }
 const DRAFT_KEY = 'tinycars.soundlab.v2';
 let P = merged();
-try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { if (d.shifts && d.shifts.style === 'real' && d.shifts.topRev == null) Object.assign(d.shifts, { gears: 6, upDrop: DEFAULTS.shifts.upDrop, firstGear: DEFAULTS.shifts.firstGear, gearGrow: DEFAULTS.shifts.gearGrow, snap: DEFAULTS.shifts.snap, shiftTime: DEFAULTS.shifts.shiftTime }); if (d.engine && !['kart', 'off'].includes(d.engine.voice)) d.engine.voice = 'kart'; if (d.drift && d.drift.scrubPitch == null) d.drift.recipe = 'scrub'; P = merged(d); } } catch { /* fresh start */ }
+try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d) { if (d.shifts && d.shifts.style === 'real' && d.shifts.topRev == null) Object.assign(d.shifts, { gears: 6, upDrop: DEFAULTS.shifts.upDrop, firstGear: DEFAULTS.shifts.firstGear, gearGrow: DEFAULTS.shifts.gearGrow, snap: DEFAULTS.shifts.snap, shiftTime: DEFAULTS.shifts.shiftTime }); if (d.engine && !['kart', 'off'].includes(d.engine.voice)) d.engine.voice = 'kart'; if (d.drift && d.drift.cracklePitch == null) d.drift.recipe = 'mix'; P = merged(d); } } catch { /* fresh start */ }
 const saveDraft = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(P)); } catch { /* fine */ } };
 // Q is what you hear: your settings (A), or with B on, the page you're on swapped for the locked (or world) version
 let Q = P, ab = 'A', refMix = null;
@@ -444,6 +449,12 @@ function build() {
   const chirpF = c.createBiquadFilter(); chirpF.type = 'bandpass'; chirpF.Q.value = 0.9; chirpF.frequency.value = 1400;
   const chirpG = G(0); chirpF.connect(chirpG).connect(bus);
   const drSampG = G(0); drSampG.connect(bus);
+  crDsp = GrainDsp(c.sampleRate); roDsp = GrainDsp(c.sampleRate); roDsp.seed = 999;
+  const grainNode = c.createScriptProcessor(1024, 1, 1), grainG = G(0), tmp = new Float32Array(1024);
+  grainNode.onaudioprocess = (ev) => { const o = ev.outputBuffer.getChannelData(0); o.fill(0); if (!grainOn) return;
+    if (crK > 0) { crDsp.run(tmp, crP, true); for (let i = 0; i < o.length; i++) o[i] += tmp[i] * crK; }
+    if (roK > 0) { roDsp.run(tmp, roP, true); for (let i = 0; i < o.length; i++) o[i] += tmp[i] * roK; } };
+  grainNode.connect(grainG).connect(bus);
   scrubDsp = ScrubDsp(c.sampleRate);
   const scrubNode = c.createScriptProcessor(1024, 1, 1);
   scrubNode.onaudioprocess = (ev) => { const o = ev.outputBuffer.getChannelData(0); if (!scrubOn) { o.fill(0); return; } scrubDsp.run(o, scrubRate, scrubRough, true); };
@@ -453,7 +464,7 @@ function build() {
   scrubNode.connect(scrA).connect(scrubG); scrubNode.connect(scrB).connect(scrBG).connect(scrubG); scrubNode.connect(scrLo).connect(scrBodyG).connect(scrubG); scrubG.connect(bus);
   [kart, kart2, life, sub, chug, putt, rc, rc2, gritF, gritA, scr, sqA, sqB].forEach((o) => o.start(now));
   A = { final: analyser, out, bus, dry, send, delay, fb, eng, tone, kart, kart1G, kart2, kart2G, lifeAmt, kartG, sub, subG, chug, chugAmt, putt, puttG, rc, rc2, rcG, engSampG, engSamp: null, cylG, cylNode, recLoG, recHiG, recLo: null, recHi: null, recClip: 0,
-    gritF, gritA, sqA, sqB, sqBG, fmA, fmB, scrF, scrG, band, rough, amAmt, sqG, chirpF, chirpG, drSampG, drSamp: null, scrubNode, scrA, scrB, scrBodyG, scrubG };
+    gritF, gritA, sqA, sqB, sqBG, fmA, fmB, scrF, scrG, band, rough, amAmt, sqG, chirpF, chirpG, drSampG, drSamp: null, scrubNode, scrA, scrB, scrBodyG, scrubG, grainNode, grainG };
   attachSample('engine'); attachSample('drift'); attachRec(Q.engine.clip);
 }
 function attachSample(which) {
@@ -570,6 +581,33 @@ function ScrubDsp(sr) {
   };
   return st;
 }
+// Tyre grains: the slide is thousands of tiny rubber contacts letting go at random moments (no fixed rhythm, so no
+// buzz or pitch that could clash with the engine). Each grain is a very short decaying sine; density and pitch follow the slide.
+function GrainDsp(sr) {
+  const MAXG = 64, g = [];
+  for (let i = 0; i < MAXG; i++) g.push({ on: false, ph: 0, w: 0, env: 0, dec: 0 });
+  const st = { sr, seed: 4242, lp: 0, lp2: 0 };
+  const rnd = () => { st.seed = (st.seed * 1664525 + 1013904223) >>> 0; return st.seed / 4294967296; };
+  // p: { density (grains/s), pitch (Hz), spread (0..1), len (ms), tone (lowpass 0..1) }
+  st.run = (out, p, on) => {
+    const norm = 0.35 / Math.sqrt(Math.max(1, p.density * p.len / 1000)), sr = st.sr, chance = on ? p.density / sr : 0, a = Math.exp(-2 * Math.PI * (500 + 4500 * p.tone) / sr);
+    for (let i = 0; i < out.length; i++) {
+      if (rnd() < chance) {
+        for (const q of g) if (!q.on) {
+          const f = p.pitch * Math.pow(2, (rnd() * 2 - 1) * p.spread);
+          q.on = true; q.ph = 0; q.w = 2 * Math.PI * f / sr; q.env = 0.5 + 0.5 * rnd();
+          q.dec = Math.exp(-1 / (sr * p.len / 1000 * (0.6 + 0.8 * rnd()))); break;
+        }
+      }
+      let y = 0;
+      for (const q of g) if (q.on) { y += Math.sin(q.ph) * q.env; q.ph += q.w; q.env *= q.dec; if (q.env < 0.002) q.on = false; }
+      st.lp = y + (st.lp - y) * a; st.lp2 = st.lp + (st.lp2 - st.lp) * a;
+      out[i] = st.lp2 * norm;
+    }
+  };
+  return st;
+}
+let crDsp = null, roDsp = null, grainOn = false, crP = null, roP = null, crK = 0, roK = 0;
 let scrubDsp = null, scrubOn = false, scrubRate = 85, scrubRough = 0.6;
 let cylDsp = null, cylOn = false, cylRpm = 850, cylLoad = 0, cylP = null;
 const recBufs = {};
@@ -878,6 +916,13 @@ function sound(dt, t) {
   T(A.sqG.gain, dr.recipe === 'screech' ? dg : 0, squeal > 0.05 ? 0.03 : 0.07);
   { // tyre scrub
     const sp = dr.scrubPitch + tier * dr.rise * 0.5 + slide * 60 + clamp(av / 10) * 40;
+    const gr = ['mix', 'crackle', 'roar'].includes(dr.recipe);
+    grainOn = gr && dg > 0.0005;
+    crK = dr.recipe === 'roar' ? 0 : 1; roK = dr.recipe === 'crackle' ? 0 : dr.recipe === 'roar' ? 1 : dr.roarMix;
+    const busy = 0.6 + 0.6 * slide + clamp(av / 10) * 0.3;
+    crP = { density: dr.crackleRate * busy, pitch: dr.cracklePitch + tier * dr.rise * 0.5 + slide * 60, spread: 0.35, len: 7, tone: dr.grainTone };
+    roP = { density: 900 * busy, pitch: dr.roarPitch + slide * 30, spread: 0.6, len: 3, tone: dr.grainTone * 0.4 };
+    T(A.grainG.gain, gr ? dg * 8 : 0, squeal > 0.05 ? 0.03 : 0.07);
     scrubOn = dr.recipe === 'scrub' && dg > 0.0005; scrubRate = dr.scrubRate * (0.8 + 0.4 * slide + clamp(av / 10) * 0.3); scrubRough = dr.scrubRough;
     T(A.scrA.frequency, sp, 0.05); T(A.scrB.frequency, sp * 1.55, 0.05); T(A.scrBodyG.gain, dr.scrubBody, 0.1);
     T(A.scrubG.gain, dr.recipe === 'scrub' ? dg * 5.8 : 0, squeal > 0.05 ? 0.03 : 0.07);
