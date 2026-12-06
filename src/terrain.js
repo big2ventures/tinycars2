@@ -1396,6 +1396,9 @@ export const SPIRE_TOP = spirePoint(1);
 // what's under a car at (x, z) that's at height ref on the spire's road, the bridge or the summit (null
 // if none): the road's height there, how far out from its middle the car is (d), whether that's past
 // the rails (blocked), and the nearest point of it (p)
+// (how far in from the spiral's edges the car's middle has to stay, so its body stays inside the rails
+// and off the rock: the road is narrow, and round the bend the car's corners swing out)
+const SP_KEEP = 0.25; // (drive.js also keeps the car's corners inside the rails)
 export function spireAt(x, z, ref) {
   const S = SKY_SPIRE, U = SKY_SUMMIT, E = SPIRE_TOP;
   if (x < S.x - S.R - 4 || x > U.x + U.r + 2 || z < S.z - S.R - 4 || z > U.z + U.r + 2) return null;
@@ -1403,14 +1406,14 @@ export function spireAt(x, z, ref) {
   // the summit: a flat top, railed round its rim but for where the bridge comes in
   const ds = Math.hypot(x - U.x, z - U.z);
   if (ds < U.r && Math.abs(U.y - ref) < band + 0.4) {
-    const inBridge = Math.abs(x - E.x) < S.hw - 0.12 && z < U.z;
+    const inBridge = Math.abs(x - E.x) < S.hw - SP_KEEP && z < U.z;
     const blocked = (ds > U.rp && !inBridge) || ds < 0.5;
     return { kind: 'summit', y: U.y, d: ds, blocked, p: { x: U.x, z: U.z, y: U.y, tx: 0, tz: 1, nx: -1, nz: 0, hw: U.rp } };
   }
   // the bridge from the spiral's top to the summit
   const lon = z - E.z, lat = x - E.x;
   if (lon >= 0 && z < U.z && Math.abs(lat) < S.hw + 2.4 && Math.abs(E.y - ref) < band) {
-    return { kind: 'bridge', y: E.y, d: Math.abs(lat), blocked: Math.abs(lat) > S.hw - 0.12, p: { x: E.x, z, y: E.y, tx: 0, tz: 1, nx: -1, nz: 0, hw: S.hw } };
+    return { kind: 'bridge', y: E.y, d: Math.abs(lat), blocked: Math.abs(lat) > S.hw - SP_KEEP, p: { x: E.x, z, y: E.y, tx: 0, tz: 1, nx: -1, nz: 0, hw: S.hw } };
   }
   // the spiral: of the turns that pass over this spot, the one at the car's height
   const dx = x - S.x, dz = z - S.z, dist = Math.hypot(dx, dz);
@@ -1426,7 +1429,7 @@ export function spireAt(x, z, ref) {
   }
   if (best === null) return null;
   const p = spirePoint(best), d = Math.abs(dist - S.R);
-  return { kind: 'helix', y: p.y, d, blocked: d > S.hw - 0.12, p };
+  return { kind: 'helix', y: p.y, d, blocked: d > S.hw - SP_KEEP, p };
 }
 export const roads = [road, track, exitLane, link, drift, summit, cave, canyon, bypass, desertUp, dunes];
 

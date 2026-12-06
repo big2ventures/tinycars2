@@ -5,7 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { buildTerrain, heightAt, road, roads, skyRoads, deckAt, CENTER_X, CENTER_Z, PLAZA, crackX } from './terrain.js';
+import { buildTerrain, heightAt, road, roads, skyRoads, deckAt, CENTER_X, CENTER_Z, PLAZA, crackX, WORLD } from './terrain.js';
 import { createStage } from './garage/stage.js';
 import { createGarageUI } from './garage/ui.js';
 import { buildMeadow, buildClouds, glow } from './props.js';
@@ -29,6 +29,7 @@ import { buildToyTrack } from './toytrack.js';
 import { buildRoom, ROOM, HOLE } from './room.js';
 import { buildWorldSky } from './worldSky.js';
 import { createDrive, boardWorld } from './drive.js';
+import { createFreeRoam } from './freeRoam.js';
 import { P } from './palette.js';
 import { createShadowCache } from './shadowCache.js';
 import { buildHarbor } from './harbor.js';
@@ -369,7 +370,7 @@ window.addEventListener('keydown', (e) => {
 });
 // while driving: switch between the chase camera (the one you start with) and the follow camera (V)
 const camBtn = document.getElementById('cam-toggle');
-const camNames = { follow: 'Follow', chase: 'Chase' };
+const camNames = { follow: 'Follow', chase: 'Chase', free: 'Free' };
 const camLabel = () => { camBtn.querySelector('.mode').textContent = camNames[drive.cam]; };
 let shownCam = drive.cam;
 const nextCam = () => { if (drive.on && !intro.playing) { drive.cycleCam(); camLabel(); } };
@@ -397,6 +398,7 @@ window.addEventListener('keydown', (e) => {
   if (mode !== 'world') return; // (the garage has keys of its own)
   if (intro.playing && [' ', 'Escape', 'Enter'].includes(e.key)) { intro.skip(); e.preventDefault(); return; }
   if (e.key === 'c' || e.key === 'C' || (e.key === 'Enter' && !drive.on)) { toggleDrive(); e.preventDefault(); }
+  else if (e.key === 'Escape' && drive.cam === 'free') { drive.setCam('chase'); camLabel(); }
   else if (e.key === 'Escape' && drive.on) { drive.setOn(false); driveLabel(); }
 });
 document.getElementById('skip-intro').addEventListener('click', () => intro.skip());
@@ -530,7 +532,7 @@ function showParts(room, world) {
   scene.background = world ? skyTex : roomBg;
 }
 function placeParts() {
-  const focus = drive.on || intro.playing ? car.position : controls.target;
+  const focus = (drive.on || intro.playing) && !freeCam.on ? car.position : controls.target;
   const lx = focus.x - DESK.x, lz = focus.z - DESK.z;
   const inRoom = lx < ROOM.x1 && lx > ROOM.x0 - 40 && lz > ROOM.z0 - 40 && lz < ROOM.z1 + 40;
   const nearHole = inRoom && drive.on && lx > ROOM.x1 - 9 && Math.abs(lz - HOLE.z) < 6;
@@ -543,6 +545,19 @@ const race = createRace({ ...raceway, car, drive, board, fx, showToast });
 harbor.attach({ car, drive, race, fx, racers: raceway.racers, showToast });
 skyFair.attach({ car, drive, fx, showToast });
 const driftScore = createDriftScore({ drive, car });
+// the free camera (V, after Follow): fly about the board, and click a road to drop the car there
+const onBoard = (x, z) => x > WORLD.minX && x < WORLD.maxX && z > WORLD.minZ && z < WORLD.maxZ;
+const freeCam = createFreeRoam({
+  scene, camera, controls, dom: renderer.domElement, inside: onBoard,
+  ground: (x, z, y) => { board.setRef(y); return board.ground(x, z); },
+  snap: (x, z, y) => { board.setRef(y); const p = board.nearest(x, z); return p && onBoard(p.x, p.z) ? { x: p.x, y: p.y ?? board.ground(p.x, p.z), z: p.z, yaw: p.yaw } : null; },
+  onDrop: (p) => {
+    drive.dropAt(p, board);
+    drive.setCam('chase');
+    camLabel();
+    showToast('📍 Dropped on the road: off you go!', 2200);
+  },
+});
 // garages, admire spots and the hidden capsule boxes
 const garageVisits = createGarageVisits({ car, camera, controls, drive, board, renderer, style, showToast, fx, app });
 const admire = createAdmire({ scene, car, camera, controls, drive, board, composer, render: () => render(), renderer, style, encode: encodeStyle, showToast, buy: () => buyCar(), lava, app });
@@ -771,6 +786,7 @@ function render() {
   composer.render();
   shadowCache.after();
 }
+const skyView = new THREE.Frustum(), skyMat = new THREE.Matrix4(), SKY_VIEW_BOX = new THREE.Box3(new THREE.Vector3(83, -14, -102), new THREE.Vector3(142, 18, 14));
 let now = 0, paused = false;
 // one step of everything that moves (the frame loop calls it; tests can step it by hand)
 function simulate(dt) {
@@ -787,6 +803,9 @@ function simulate(dt) {
     });
     if (!drive.on && mode === 'world') car.position.y = car.userData.baseY + Math.abs(Math.sin(t * 9)) * 0.012; // idling engine wobble
     if (water) water.material.opacity = 0.8 + Math.sin(t * 1.3) * 0.03;
+    // (the Sky Fair's floating things, whales and birds only move while it's in view)
+    skyView.setFromProjectionMatrix(skyMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    skyFair.awake = skyFair.group.visible !== false && skyView.intersectsBox(SKY_VIEW_BOX);
     ticks.forEach((f) => f(t));
   }
   intro.update(Math.max(dt, 1 / 60));
@@ -810,6 +829,8 @@ function simulate(dt) {
   skyFair.life.tick(dt, car.position, t, timeNow);
   winter.tick(dt, drive.on && drive.world === board ? car.position : FAR, t);
   if (drive.cam !== shownCam) { shownCam = drive.cam; camLabel(); } // (the toy track switches it to Follow and back)
+  if ((drive.on && drive.cam === 'free') !== freeCam.on) { if (freeCam.on) freeCam.exit(); else freeCam.enter(); }
+  freeCam.update(Math.max(dt, 1 / 60));
   if (Math.abs(caveView.see - caveSee) > 0.001) { caveSee = caveView.see; lampAt = null; applyTime(timeNow); }
   tyreFx(dt);
   fx.tick(dt);
@@ -894,4 +915,4 @@ if (linkSpot) scene.add(car);
 else enterGarage();
 
 // handy for poking at the scene from the browser console
-window.tinycars = { tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p), style, admire, garages: garageVisits, capsules, garageSet, GARAGES, carSound, soundBus: { audio: sharedAudio, out: sfxOut }, parts: () => ({ room: showRoom, world: showWorld }), worldSky, stage, garageUI, get mode() { return mode; }, testDrive, backToGarage, BAY_AT, garageRT, suspension, setTimeNow: (t) => { timeNow = timeGoal = t; applyTime(t); }, stepOpening: (dt) => { if (mode === 'opening') openingStep(dt); simulate(dt); } };
+window.tinycars = { freeCam, tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p), style, admire, garages: garageVisits, capsules, garageSet, GARAGES, carSound, soundBus: { audio: sharedAudio, out: sfxOut }, parts: () => ({ room: showRoom, world: showWorld }), worldSky, stage, garageUI, get mode() { return mode; }, testDrive, backToGarage, BAY_AT, garageRT, suspension, setTimeNow: (t) => { timeNow = timeGoal = t; applyTime(t); }, stepOpening: (dt) => { if (mode === 'opening') openingStep(dt); simulate(dt); } };

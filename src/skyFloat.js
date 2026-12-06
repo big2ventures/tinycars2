@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SKY, SKY_ISLES, SKY_SPIRE, SKY_SUMMIT, SPIRE_TOP, SGEY, spirePoint, cloudTop, nearestSkyRoad, ROAD_W } from './terrain.js';
 import { mat } from './props.js';
-import { mergeGroup } from './bake.js';
 
 // The Sky Fair, floating (sky.js dresses the rest): a rocky cone hangs under every island, with roots
 // dangling off it, crystals growing out of it and little waterfalls pouring off the rim into the cloud;
@@ -15,6 +14,10 @@ const SOIL = '#a8774f', GRASS = '#9fdc78', ROOT = '#8a6a45', VINE = '#6fbf73';
 const ROCK = ['#ead9c4', '#e3cfb6', '#d9bfa2', '#cdae92', '#c9a3a8', '#b9a3c9'].map((h) => new THREE.Color(h));
 const CRYSTAL = ['#ffb3e0', '#9ff0e0', '#c9b3ff', '#a8d8ff'];
 const crystalM = CRYSTAL.map((c) => mat(c, { roughness: 0.25, metalness: 0.1, emissive: c, emissiveIntensity: 0.3 }));
+const crystalTintM = mat('#ffffff', { roughness: 0.25, metalness: 0.1, emissive: '#ffffff', emissiveIntensity: 0.3 });
+crystalTintM.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef USE_INSTANCING_COLOR\ntotalEmissiveRadiance *= vColor;\n#endif'); };
+// (the whales keep a soft glow of their own, so at dusk they don't go dark out in the cloud)
+const whaleM = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8, emissive: '#8c86c8', emissiveIntensity: 0.22 });
 const rockM = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
 const grassM = mat(GRASS, { roughness: 0.95 });
 const soilM = mat(SOIL, { roughness: 0.95 });
@@ -46,6 +49,35 @@ function colored(pos, col) {
 }
 // (a plain geometry without uv/normal differences, so it merges with the others)
 const bare = (g) => { const q = g.index ? g.toNonIndexed() : g; q.deleteAttribute('uv'); if (!q.attributes.normal) q.computeVertexNormals(); return q; };
+
+// Everything solid in a group in one vertex-coloured mesh, and the rest (crystals, water, lanterns)
+// one mesh per material: few draws for a thing that moves as a whole. Its shadow is its own blob.
+function flatten(g, ctx, solidM = rockM) {
+  g.updateMatrixWorld(true);
+  const inv = g.matrixWorld.clone().invert(), m4 = new THREE.Matrix4(), solid = [], other = new Map(), drop = [];
+  g.traverse((o) => {
+    if (!o.isMesh) return;
+    const m = o.material, q = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    const keepColor = m === rockM || m.vertexColors;
+    for (const a of Object.keys(q.attributes)) if (a !== 'position' && !(a === 'color' && keepColor)) q.deleteAttribute(a);
+    q.applyMatrix4(m4.multiplyMatrices(inv, o.matrixWorld));
+    const plain = !(crystalM.includes(m) || m === waterM || m === ctx.lanternM || m.transparent || (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) * m.emissiveIntensity > 0.05));
+    if (plain) {
+      if (!q.attributes.color) { const n = q.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([m.color.r, m.color.g, m.color.b], i * 3); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); }
+      solid.push(q);
+    } else {
+      // (the crystals all in the first crystal colour this island has: one draw)
+      const key = crystalM.includes(m) ? [...other.keys()].find((k) => crystalM.includes(k)) || m : m;
+      if (!other.has(key)) other.set(key, []);
+      if (!key.vertexColors && q.attributes.color) q.deleteAttribute('color');
+      other.get(key).push(q);
+    }
+    drop.push(o);
+  });
+  drop.forEach((o) => o.parent.remove(o));
+  if (solid.length) { const geo = mergeGeometries(solid, false); geo.computeVertexNormals(); const o = new THREE.Mesh(geo, solidM); o.receiveShadow = true; g.add(o); }
+  for (const [m, list] of other) { const geo = mergeGeometries(list, false); geo.computeVertexNormals(); const o = new THREE.Mesh(geo, m); if (m === waterM) o.renderOrder = 2; g.add(o); }
+}
 
 // --- under an island -----------------------------------------------------------------------------
 // The rock: a lip of soil at the rim, then a cone of banded rock narrowing down to a point (depth D
@@ -199,8 +231,7 @@ function groundIsles(ctx) {
       const [ex, ez] = waterfall({ ...k, x: 0, z: 0 }, th, k.y, SKY.cloud + 0.1, 0.55 + ctx.rand() * 0.25, out);
       const sp = new THREE.Mesh(puffs(ctx.rand, 4, 0.5, 0.45), cloudM);
       sp.position.set(k.x + ex, cloudTop(k.x + ex, k.z + ez) + 0.1, k.z + ez);
-      ctx.live.add(sp);
-      ctx.sprays.push(sp);
+      ctx.group.add(sp); // (still: baked in with the rest)
       out.water[out.water.length - 1].translate(k.x, 0, k.z);
     }
     meshesOf(out, ctx.group);
@@ -256,7 +287,7 @@ function spire(ctx) {
     crown.add(post, lamp);
     crown.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     const at = new THREE.Object3D(); at.position.copy(lamp.position);
-    mergeGroup(crown, 'spire-crown');
+    flatten(crown, ctx);
     crown.add(at);
     ctx.live.add(crown); // (the crystals and lantern glow at dusk: kept out of the bake so their materials stay their own)
     ctx.glowSpots.push({ obj: at, color: '#ffb27a', size: 2.4 });
@@ -334,7 +365,7 @@ function spire(ctx) {
     out.water[out.water.length - 1].translate(U.x, 0, U.z);
     const sp = new THREE.Mesh(puffs(rand, 4, 0.5, 0.45), cloudM);
     sp.position.set(U.x + ex, cloudTop(U.x + ex, U.z + ez) + 0.1, U.z + ez);
-    ctx.live.add(sp); ctx.sprays.push(sp);
+    ctx.group.add(sp);
     meshesOf(out, ctx.group);
     const y = U.y + 0.035;
     const disc = new THREE.Mesh(new THREE.CircleGeometry(U.rp + 0.15, 40), M.plaza);
@@ -447,6 +478,10 @@ const shadowTex = (() => {
 })();
 function drifters(ctx) {
   const rand = ctx.rand, shM = new THREE.MeshBasicMaterial({ color: '#8f86b8', map: shadowTex, transparent: true, opacity: 0.32, depthWrite: false });
+  const shadows = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), shM, FLOATS.length), shO = new THREE.Object3D();
+  shadows.renderOrder = 1;
+  shadows.frustumCulled = false;
+  ctx.live.add(shadows);
   for (const f of FLOATS) {
     const k = { x: 0, z: 0, rx: f.r * 1.08, rz: f.r * 0.94, a: f.a }, out = newOut();
     underside(k, 1.1 + f.r * 0.55, rand, out, { cap: GRASS });
@@ -469,15 +504,12 @@ function drifters(ctx) {
       ctx.glowSpots.push({ obj: at, color: '#ffb27a', size: 2.2 });
     }
     if (f.crystal) for (let c = 0; c < 3; c++) { const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.16 + c * 0.04, 0), crystalM[c]); m.scale.y = 2.3; m.position.set((c - 1) * 0.28, 0.35 + c * 0.05, (rand() - 0.5) * 0.3); m.rotation.z = (c - 1) * 0.3; g.add(m); }
-    mergeGroup(g, 'drifter'); // (one mesh per material: the island moves as a whole)
+    flatten(g, ctx); // (all of it in a couple of meshes: the island moves as a whole)
     if (g.userData.glowAt) g.add(g.userData.glowAt);
     g.position.set(f.x, f.y, f.z);
     ctx.live.add(g);
-    // its shadow on the cloud below
-    const sh = new THREE.Mesh(new THREE.PlaneGeometry(f.r * 3.2, f.r * 3.2), shM);
-    sh.rotation.x = -Math.PI / 2;
-    sh.renderOrder = 1;
-    ctx.live.add(sh);
+    // its shadow on the cloud below (all five in one draw)
+    const si = FLOATS.indexOf(f);
     const ph = rand() * 6.28;
     ctx.ticks.push((t) => {
       const x = f.x + Math.sin(t * 0.21 + ph) * 0.35, z = f.z + Math.cos(t * 0.17 + ph) * 0.3, y = f.y + Math.sin(t * 0.6 + ph) * 0.25;
@@ -485,8 +517,11 @@ function drifters(ctx) {
       g.rotation.y = Math.sin(t * 0.13 + ph) * 0.15;
       g.rotation.z = Math.sin(t * 0.5 + ph) * 0.02;
       const hs = f.r * 1.75, sx = Math.min(SKY.x1 - hs, x + 0.4), sz = Math.max(SKY.z0 + hs, Math.min(SKY.z1 - hs, z + 0.3));
-      sh.position.set(sx, cloudTop(sx, sz) + 0.06, sz); // (a little off to the side, from the sun; never off the board)
-      sh.scale.setScalar(1 + Math.sin(t * 0.6 + ph) * 0.05);
+      shO.position.set(sx, cloudTop(sx, sz) + 0.06, sz); // (a little off to the side, from the sun; never off the board)
+      shO.scale.setScalar(f.r * 3.2 * (1 + Math.sin(t * 0.6 + ph) * 0.05));
+      shO.updateMatrix();
+      shadows.setMatrixAt(si, shO.matrix);
+      shadows.instanceMatrix.needsUpdate = true;
     });
   }
 }
@@ -506,7 +541,10 @@ function floaters(ctx) {
   // the crystals: long shards, in four pastel colours, turning slowly
   const cr = spots.filter((s) => s.kind === 'crystal');
   const crGeo = new THREE.OctahedronGeometry(0.22, 0); crGeo.scale(1, 2.6, 1);
-  const crMeshes = CRYSTAL.map((c, i) => { const m = new THREE.InstancedMesh(crGeo, crystalM[i], cr.filter((_, j) => j % CRYSTAL.length === i).length || 1); m.castShadow = false; ctx.live.add(m); return m; });
+  // (all of them in one draw: each one's colour, and its glow at dusk, from its instance colour)
+  const crMesh = new THREE.InstancedMesh(crGeo, crystalTintM, Math.max(1, cr.length));
+  cr.forEach((s, j) => crMesh.setColorAt(j, new THREE.Color(CRYSTAL[j % CRYSTAL.length])));
+  ctx.live.add(crMesh);
   // the lanterns: paper, warm, each on its own bob
   const ln = spots.filter((s) => s.kind === 'lantern');
   const lnGeo = mergeGeometries([bare(new THREE.CylinderGeometry(0.2, 0.17, 0.42, 8)), bare(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 8).translate(0, 0.24, 0)), bare(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 8).translate(0, -0.24, 0))], false);
@@ -515,14 +553,12 @@ function floaters(ctx) {
   ln.forEach((s) => ctx.glowSpots.push({ at: s, color: '#ffb27a', size: 2.6 }));
   cr.forEach((s, j) => ctx.glowSpots.push({ at: s, color: CRYSTAL[j % CRYSTAL.length], size: 1.8 }));
   ctx.ticks.push((t) => {
-    const counts = CRYSTAL.map(() => 0);
     cr.forEach((s, j) => {
-      const i = j % CRYSTAL.length;
       s.cy = s.y + Math.sin(t * 0.8 + s.ph) * 0.25;
       dummy.position.set(s.x, s.cy, s.z); dummy.rotation.set(0.25 * Math.sin(s.ph), t * 0.6 + s.ph, 0.2); dummy.updateMatrix();
-      crMeshes[i].setMatrixAt(counts[i]++, dummy.matrix);
+      crMesh.setMatrixAt(j, dummy.matrix);
     });
-    crMeshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
+    crMesh.instanceMatrix.needsUpdate = true;
     ln.forEach((s, j) => {
       s.cy = s.y + Math.sin(t * 0.5 + s.ph) * 0.3;
       dummy.position.set(s.x + Math.sin(t * 0.3 + s.ph) * 0.2, s.cy, s.z); dummy.rotation.set(0, t * 0.2 + s.ph, Math.sin(t * 0.7 + s.ph) * 0.06); dummy.updateMatrix();
@@ -568,30 +604,33 @@ function whale(color, belly) {
   for (const sd of [1, -1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 4), mat('#3b3350')); e.position.set(1.3, 0.12, sd * 0.46); g.add(e); }
   g.add(b, be);
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  mergeGroup(g, 'whale'); // (the body in one mesh per colour; the tail swishes on its own)
+  flatten(g, {}, whaleM); // (the body in one mesh; the tail swishes on its own)
   tail.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  mergeGroup(tail, 'whale-tail');
+  flatten(tail, {}, whaleM);
   g.add(tail);
   g.userData.tail = tail;
   return g;
 }
 function creatures(ctx) {
-  // two sky whales: slow loops through the cloud, rising out of it and sinking back in
+  // two big sky whales, out in the sea of cloud round the board (below and off its east edge, so
+  // nothing hangs over the board): slow loops, rising out of the billows and sinking back in
+  const SEA = -8.5;
   const paths = [
-    { cx: 100.2, cz: -42.4, rx: 5.6, rz: 1.8, w: 0.07, ph: 0, c: '#a9c8ff', b: '#f3f6ff', s: 0.85 },
-    { cx: 102.0, cz: 4.2, rx: 3.6, rz: 3.4, w: -0.09, ph: 2.1, c: '#c9b3ff', b: '#fff3fb', s: 0.7 },
+    { cx: 129, cz: -34, rx: 5, rz: 26, w: 0.035, ph: 0, c: '#a9c8ff', b: '#f3f6ff', s: 4.2 },
+    { cx: 121, cz: -62, rx: 3.5, rz: 11, w: -0.05, ph: 2.1, c: '#c9b3ff', b: '#fff3fb', s: 2.8 },
   ];
   for (const P of paths) {
     const g = whale(P.c, P.b);
     g.scale.setScalar(P.s);
+    g.traverse((o) => { if (o.isMesh) o.castShadow = false; }); // (far below the board: no shadow to draw)
     ctx.live.add(g);
     ctx.ticks.push((t) => {
       const a = t * P.w + P.ph, x = P.cx + Math.cos(a) * P.rx, z = P.cz + Math.sin(a) * P.rz;
       const dx = -Math.sin(a) * P.rx * Math.sign(P.w), dz = Math.cos(a) * P.rz * Math.sign(P.w);
-      const rise = Math.sin(a * 3), y = SKY.cloud + 0.05 + rise * 0.32;
+      const rise = Math.sin(a * 4), y = SEA + 0.2 * P.s + rise * 0.35 * P.s;
       g.position.set(x, y, z);
-      g.rotation.set(0, Math.atan2(-dz, dx), Math.cos(a * 3) * 0.12);
-      g.userData.tail.rotation.z = Math.sin(t * 1.6 + P.ph) * 0.25;
+      g.rotation.set(0, Math.atan2(-dz, dx), Math.cos(a * 4) * 0.14);
+      g.userData.tail.rotation.z = Math.sin(t * 1.1 + P.ph) * 0.25;
     });
   }
   // paper-kite birds: a diamond of paper with flapping wings and a ribbon tail, circling high up
@@ -636,7 +675,7 @@ function creatures(ctx) {
 }
 
 export function buildFloating(ctx) {
-  ctx.sprays = [];
+  const n0 = ctx.ticks.length;
   ctx.glowSpots = [];
   ctx.lanternM = new THREE.MeshStandardMaterial({ color: '#ffd2a8', emissive: '#ff9a4a', emissiveIntensity: 0.25, roughness: 0.7 });
   groundIsles(ctx);
@@ -646,10 +685,14 @@ export function buildFloating(ctx) {
   floaters(ctx);
   glows(ctx);
   creatures(ctx);
-  ctx.ticks.push((t) => ctx.sprays.forEach((s, i) => s.scale.setScalar(1 + Math.sin(t * 3 + i) * 0.06)));
+  // (all of this only moves while the camera can see the Sky Fair: main.js sets ctx.awake. Everything
+  // here moves by the clock, not by steps, so it's just where it should be when it comes into view)
+  const own = ctx.ticks.splice(n0);
+  ctx.ticks.push((t) => { if (ctx.awake !== false) for (const f of own) f(t); });
   // (at dusk the crystals and lanterns glow, and their glows show)
   return (dusk) => {
     crystalM.forEach((m) => (m.emissiveIntensity = 0.3 + 0.9 * dusk));
+    crystalTintM.emissiveIntensity = 0.3 + 0.9 * dusk;
     ctx.lanternM.emissiveIntensity = 0.25 + 1.4 * dusk;
     ctx.glowPoints.opacity = 0.12 + 0.7 * dusk;
   };

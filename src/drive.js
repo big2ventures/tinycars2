@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SGEY, spireAt, SKY_SPIRE, SKY_SUMMIT, SKY, skyBlocks, skyEdge, KICK, kickAt, DHOP, dunes, spurBlocks, spurHard, JRUN } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SGEY, spireAt, SKY_SPIRE, SKY_SUMMIT, SPIRE_TOP, SKY, skyBlocks, skyEdge, KICK, kickAt, DHOP, dunes, spurBlocks, spurHard, JRUN } from './terrain.js';
 import { mountainBlocks, toTunnel, LEN2 } from './mountain.js';
 import { smash as knock, MIN_SPEED } from './breakables.js';
 
@@ -8,6 +8,7 @@ import { smash as knock, MIN_SPEED } from './breakables.js';
 // the mountain's cutaway while you drive through the tunnel. Two other cameras can be switched
 // to (V): a chase camera behind the car, like in most car games, and one from the side.
 
+const CORNERS = [[0.78, 0.42], [0.78, -0.42], [-0.72, 0.42], [-0.72, -0.42]]; // (the car's body, from its middle)
 const MAX = 11, REVERSE = 4.5, ACCEL = 9.5, BRAKE = 18, DRAG = 2.2, STEER = 2.3, CAR_R = 0.75;
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -209,7 +210,8 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   // looking well down the road (the car sits in the lower third of the picture), swinging a little
   // into the turns and seeing a bit wider as the car speeds up, like in most car games. It's the one
   // you start with. Scroll or pinch zooms the chase camera in and out, and it's remembered.
-  const CAMS = ['chase', 'follow'];
+  // 'free' is the free camera (freeRoam.js flies it; the car waits where it is)
+  const CAMS = ['chase', 'follow', 'free'];
   const cam = { mode: 'chase', f: new THREE.Vector3(1, 0, 0), pos: new THREE.Vector3(), look: new THREE.Vector3(), fresh: true, low: 0, lean: 0, fov: 0, sc: -1 };
   const want3 = new THREE.Vector3(), lookF = new THREE.Vector3();
   const ZOOM_KEY = 'tinycars.chaseZoom';
@@ -310,7 +312,9 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   // On the toy track the camera always switches to Follow (it frames the drop, the loop and the
   // spiral best), and goes back to whichever camera you had once the car is off the landing ramp
   function toFollow() {
-    cam.before = cam.mode;
+    // (remember the camera you had only the first time: the printer's spot and then the toy track
+    // can both ask for Follow one after the other, and the second must not remember "Follow")
+    if (cam.before == null) cam.before = cam.mode;
     if (cam.mode === 'follow') return;
     cam.mode = 'follow';
     restoreFov();
@@ -328,12 +332,22 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     controls.enabled = m === 'follow';
     if (m === 'follow') { controls.target.copy(car.position); controls.target.y += 0.6; }
   }
-  function cycleCam() {
-    cam.mode = CAMS[(CAMS.indexOf(cam.mode) + 1) % CAMS.length];
+  function cycleCam() { setCam(CAMS[(CAMS.indexOf(cam.mode) + 1) % CAMS.length]); }
+  function setCam(m) {
+    if (m === 'free') { state.speed = 0; state.thr = 0; state.brk = 0; state.drift = 0; state.vy = 0; keys.clear(); }
+    cam.mode = m;
     if (cam.mode !== 'chase') restoreFov();
     cam.fresh = true;
     controls.enabled = cam.mode === 'follow';
     if (cam.mode === 'follow') { controls.target.copy(car.position); controls.target.y += 0.6; }
+  }
+  // put the car down on a road spot ({x, y, z, yaw}, from the free camera), on the board, ready to go
+  function dropAt(p, world) {
+    if (world) state.world = world;
+    if (state.rail) { state.rail = null; cam.before = null; }
+    car.rotation.set(0, p.yaw, 0);
+    putAt(p);
+    state.hold = false;
   }
   car.rotation.order = 'YXZ'; // so rotation.y is always the heading
 
@@ -343,6 +357,21 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   const blocked = (x, z) => {
     const w = state.world;
     if (w.blocked(x, z)) return true;
+    // on the sky spire's narrow spiral and its bridge the car's corners stay inside the rails and off
+    // the rock too (a corner that's already out may always come back in, so it never gets stuck)
+    if (x > SKY.x0 && w.inSpire) {
+      const k = w.inSpire(x, z);
+      if (k && k.kind !== 'summit') {
+        const yaw = car.rotation.y, fx = Math.cos(yaw), fz = -Math.sin(yaw);
+        for (const [a, b] of CORNERS) {
+          const ox = fx * a - fz * b, oz = fz * a + fx * b;
+          const n = w.inSpire(x + ox, z + oz);
+          if (!n || n.kind === 'summit' || n.d <= SKY_SPIRE.hw - 0.02) continue;
+          const o = w.inSpire(car.position.x + ox, car.position.z + oz);
+          if (!o || n.d > o.d + 1e-4) return true;
+        }
+      }
+    }
     if (state.air) return false; // in the air: steps and slopes below don't matter
     // (the ground where the car is: worked out once for each spot it's at)
     if (car.position.x !== hereAt.x || car.position.z !== hereAt.z || w !== hereAt.w) { hereAt.x = car.position.x; hereAt.z = car.position.z; hereAt.w = w; hereAt.y = w.ground(hereAt.x, hereAt.z); }
@@ -469,6 +498,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   // keepCamera: the camera is already where it should be (after the printer intro)
   function setOn(on, { world, keepCamera = false } = {}) {
     if (world) state.world = world;
+    if (cam.mode === 'free') cam.mode = 'chase'; // (the free camera is only for while driving)
     if (state.rail) { state.rail = null; car.rotation.set(0, state.yaw, 0); camBack(); }
     state.on = on;
     state.hold = false;
@@ -499,6 +529,32 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     } else {
       controls.minDistance = 14;
     }
+  }
+
+  // On the sky spire's narrow spiral (and its bridge) a slide can swing the car's tail out past the
+  // rail: the rail pushes it back in, so its body always stays on the road
+  function spireNudge() {
+    const w = state.world, p = car.position;
+    if (!(p.x > SKY.x0) || !w.inSpire || state.air) return;
+    const k = w.inSpire(p.x, p.z);
+    if (!k || k.kind === 'summit') return;
+    const yaw = state.yaw + state.slip, fx = Math.cos(yaw), fz = -Math.sin(yaw), lim = SKY_SPIRE.hw - 0.02;
+    let px = 0, pz = 0;
+    for (const [a, b] of CORNERS) {
+      const qx = p.x + fx * a - fz * b, qz = p.z + fz * a + fx * b, n = w.inSpire(qx, qz);
+      if (!n || n.kind === 'summit' || n.d <= lim) continue;
+      const e = n.d - lim;
+      let ux, uz;
+      if (n.kind === 'bridge') { ux = Math.sign(SPIRE_TOP.x - qx); uz = 0; }
+      else { const rx = qx - SKY_SPIRE.x, rz = qz - SKY_SPIRE.z, r = Math.hypot(rx, rz) || 1; const sg = r > SKY_SPIRE.R ? -1 : 1; ux = (rx / r) * sg; uz = (rz / r) * sg; }
+      if (Math.abs(e * ux) > Math.abs(px)) px = e * ux;
+      if (Math.abs(e * uz) > Math.abs(pz)) pz = e * uz;
+    }
+    if (!px && !pz) return;
+    const L = Math.hypot(px, pz), m = Math.min(L, 0.5) / L;
+    const nx = p.x + px * m, nz = p.z + pz * m;
+    const c = w.inSpire(nx, nz);
+    if (c && !c.blocked) { p.x = nx; p.z = nz; }
   }
 
   // --- Bumping into things ----------------------------------------------------------------------
@@ -564,7 +620,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
 
   const k = (...names) => names.some((n) => keys.has(n));
   window.addEventListener('keydown', (e) => {
-    if (!state.on) return;
+    if (!state.on || cam.mode === 'free') return;
     if ((e.key === 'r' || e.key === 'R') && !state.rail) reset();
     keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
     if (e.key.startsWith('Arrow') || e.key === ' ') e.preventDefault();
@@ -645,6 +701,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
 
   function update(dt) {
     if (!state.on) { if (track) track.tick(dt, false); return; }
+    if (cam.mode === 'free') return; // (the car waits while the free camera flies about)
     if (state.rail) {
       const left = k('a', 'ArrowLeft') || touch.left, right = k('d', 'ArrowRight') || touch.right;
       railUpdate(dt, k('w', 'ArrowUp') || touch.gas, k('s', 'ArrowDown') || touch.brake, (left ? 1 : 0) - (right ? 1 : 0));
@@ -842,6 +899,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       if (h?.stop) break;
     }
     if (slow) v *= Math.max(0.6, 1 - slow);
+    spireNudge();
     if (hit) {
       const cos = hit.cos;
       if (!state.ice || cos > 0.7) state.hits++; // (brushing a snow bank on the ice doesn't count)
@@ -877,5 +935,5 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     camera.position.add(delta);
   }
 
-  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get throttle() { return state.on && !state.rail ? state.thr : 0; }, get railSpeed() { return state.rail ? state.rail.v : 0; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { if (!state.on || state.rail) return 0; const d = state.yaw - state.dir; return state.slip + Math.atan2(Math.sin(d), Math.cos(d)); }, get ice() { return state.on && !state.rail && state.ice; }, get hits() { return state.hits; }, get smashed() { return state.smashed; }, get drifting() { return !!state.drift && !state.rail; }, get driftT() { return state.drift ? state.driftT : 0; }, get combo() { return state.combo || 0; }, get bigHits() { return state.bigHits || 0; }, get brushes() { return state.brushes || 0; }, get kicks() { return state.kicks; }, get kick() { return state.kickT > 0 ? state.kickT : 0; }, get bounces() { return state.bounces; }, get gusts() { return state.gusts || 0; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get throttle() { return state.on && !state.rail ? state.thr : 0; }, get railSpeed() { return state.rail ? state.rail.v : 0; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { if (!state.on || state.rail) return 0; const d = state.yaw - state.dir; return state.slip + Math.atan2(Math.sin(d), Math.cos(d)); }, get ice() { return state.on && !state.rail && state.ice; }, get hits() { return state.hits; }, get smashed() { return state.smashed; }, get drifting() { return !!state.drift && !state.rail; }, get driftT() { return state.drift ? state.driftT : 0; }, get combo() { return state.combo || 0; }, get bigHits() { return state.bigHits || 0; }, get brushes() { return state.brushes || 0; }, get kicks() { return state.kicks; }, get kick() { return state.kickT > 0 ? state.kickT : 0; }, get bounces() { return state.bounces; }, get gusts() { return state.gusts || 0; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam, setCam, dropAt };
 }
