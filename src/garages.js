@@ -643,6 +643,8 @@ export function createGarageVisits({ car, camera, controls, drive, board, render
     get busy() { return !!S.phase; },
     get studio() { return S.phase === 'studio'; },
     render() { renderer.setRenderTarget(null); renderer.render(studio.scene, studio.cam); },
+    // (the fitting screen's shaders, built ahead of time: main.js's warm-up)
+    warm() { const par = car.parent; studio.seat.add(car); renderer.setRenderTarget(null); renderer.compile(studio.scene, studio.cam); if (par) par.add(car); },
     nearest(x, z) { let best = null, bd = Infinity; for (const g of GARAGES) { const d = Math.hypot(x - g.mat.x, z - g.mat.z); if (d < bd) { bd = d; best = g; } } return { g: best, d: bd }; },
     visit: (id) => { const g = GARAGES.find((q) => q.id === id); if (g) start(g); },
     get state() { return S; },

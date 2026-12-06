@@ -597,8 +597,8 @@ function tyreFx(dt) {
 
 // The bedroom's own lights (the glow under the blanket, the flashlight and the lamps under the bed)
 // only light the bedroom, so they're switched off while the camera is over the diorama, and the
-// shaders skip them. Each mix of lights needs its own shader versions, so they're all compiled now
-// rather than with a stutter the first time you look at the room or switch to dusk.
+// shaders skip them. Each mix of lights needs its own shader versions: they're all made ready while
+// you're in the garage (see "Warming up"), rather than with a stutter the first time you see them.
 const roomLights = [];
 room.group.traverse((o) => { if (o.isLight) roomLights.push(o); });
 let roomLit = true;
@@ -609,23 +609,11 @@ function lightRoom(on) {
   lampAt = null; // the street lamps take over from the bedroom's lights on the board, and back
 }
 {
-  // (compiled for the frame's own target: it's drawn into the bloom's buffer, not straight to the
-  // screen, and the shaders for the two differ)
+  // (the garage's shaders now, since it's the first thing you see; the world's are warmed up while
+  // you're in the garage: see "Warming up" further down)
   renderer.setRenderTarget(target);
-  ceiling.group.visible = true; // (and the cave's ceiling, though it's hidden till you're in the cave)
-  // (the day; the cave in the day; dusk, with the volcano's crater glowing)
-  for (const [dusk, crater] of [[false, false], [true, false], [true, true]]) for (const lit of [true, false]) {
-    lampPool.forEach((l, i) => (l.visible = !lit && i < (dusk ? LAMP_POOL : DAY_POOL)));
-    carBeam.visible = dusk;
-    if (lava.craterLight) lava.craterLight.visible = crater;
-    roomLights.forEach((l) => (l.visible = lit));
-    renderer.compile(scene, camera);
-  }
-  renderer.compile(stage.scene, camera); // (the garage, drawn into its own picture while it opens)
+  renderer.compile(stage.scene, camera);
   renderer.setRenderTarget(null);
-  ceiling.group.visible = false;
-  roomLights.forEach((l) => (l.visible = true));
-  applyTime(0);
 }
 
 // --- The garage: the start screen ----------------------------------------------------
@@ -649,6 +637,7 @@ function endPose() { const target = BAY_AT.clone().add(new THREE.Vector3(0, 0.6,
 // into the garage (at the start, and from the 🔧 button)
 function enterGarage() {
   mode = 'garage';
+  stage.unbake(); // (the garage moves the car's pieces about)
   suspension.settle();
   if (drive.on) drive.setOn(false);
   driveLabel();
@@ -675,6 +664,8 @@ function garageStep(dt) {
 // Test drive
 function testDrive(s) {
   if (mode !== 'garage') return;
+  warm.finish(); // (if you're quick: the rest of the warming up, now)
+  singlePass(car); // (the car as built in the garage)
   style.took(s);
   mode = 'opening';
   garageUI.hide();
@@ -697,11 +688,7 @@ function testDrive(s) {
   controls.enabled = false;
   controls.target.copy(BAY_AT); // (so the bedroom and the desk are shown, and the board isn't)
   applyTime(timeNow);
-  // (the car's shaders for the world's lights, made now rather than with a stutter mid-way)
-  renderer.setRenderTarget(target);
-  renderer.compile(car, camera, scene);
-  renderer.setRenderTarget(null);
-  garageMix.enabled = true;
+  garageMix.enabled = true; // (the car's shaders for the world's lights are ready: see "Warming up")
   document.body.classList.add('opening');
 }
 const _p = new THREE.Vector3(), _a = new THREE.Vector3();
@@ -776,7 +763,7 @@ garageBtn.addEventListener('click', () => { backToGarage(); garageBtn.blur(); })
 const clock = new THREE.Clock();
 const water = scene.getObjectByName('water');
 // the sun's shadows: the still things are drawn once and kept, only the moving ones every frame
-const shadowCache = createShadowCache(renderer, scene, camera, sun);
+const shadowCache = createShadowCache(renderer, scene, camera, sun, [worldRoot, ...roomRoot]);
 // knocking over the little trees and bushes: their shadows go with them, and leaves fly
 setBreakHooks({ refresh: (m) => shadowCache.refresh(m), onSmash: (e, x, y, z, dx, dz, sp) => fx.knock(x, y, z, e.color, dx, dz, sp, e.kind === 'stack' ? 0 : 18) });
 function render() {
@@ -811,6 +798,8 @@ function simulate(dt) {
   intro.update(Math.max(dt, 1 / 60));
   // (in a garage, or admiring the car at an admire spot, they move the car and the camera)
   const inGarage = garageVisits.tick(dt, t);
+  // (out in the world the car is drawn as a few merged pieces; in a garage, as its real ones)
+  if (garageVisits.studio) { if (stage.baked) stage.unbake(); } else if (mode === 'world' && !stage.baked) stage.bake();
   const admiring = !inGarage && admire.tick(dt, t);
   if (!inGarage && !admiring) drive.update(dt);
   suspension.tick(dt, !inGarage && !admiring); // (the body on its springs over the wheels: see suspension.js)
@@ -914,5 +903,154 @@ const linkSpot = admire.spots.find((s) => s.id === new URLSearchParams(location.
 if (linkSpot) scene.add(car);
 else enterGarage();
 
+// --- See-through things that show both sides ----------------------------------------------------
+// three.js draws a see-through, two-sided thing twice (back faces, then front), and to do it marks
+// its material as changed twice, so its shader is looked up afresh twice a frame for each of them
+// (the water, the sun shafts, the glows...). Drawn once with both sides, they look the same.
+function singlePass(root) {
+  root.traverse((o) => { for (const m of [].concat(o.material || [])) if (m.transparent && m.side === THREE.DoubleSide) m.forceSinglePass = true; });
+}
+singlePass(scene);
+singlePass(stage.scene);
+
+// --- Warming up -----------------------------------------------------------------------------------
+// A shader is built the first time something is drawn with a mix of lights it hasn't been drawn
+// with before, and a mesh is sent to the graphics card the first time it's on screen. Both take a
+// moment, so done mid-drive they're a stutter (going under the bed, out onto the board, into the
+// cave, at dusk). So while you're in the garage, every light setup the world really has is set up in
+// turn (the bedroom; the bedroom with the board through the mousehole; the board; the cave; each by
+// day and at dusk, with the car and its headlight in the world), and everything, hidden or not, is
+// made ready for it, a step at a time so the garage keeps running smoothly. Nothing is shown.
+const warm = (() => {
+  const STATES = [
+    { room: true, world: false, lit: true, t: 0, cave: 0 }, { room: true, world: true, lit: true, t: 0, cave: 0 },
+    { room: false, world: true, lit: false, t: 0, cave: 0 }, { room: false, world: true, lit: false, t: 0, cave: 1 },
+    { room: true, world: false, lit: true, t: 1, cave: 0 }, { room: true, world: true, lit: true, t: 1, cave: 0 },
+    { room: false, world: true, lit: false, t: 1, cave: 0 }, { room: false, world: true, lit: false, t: 1, cave: 1 },
+    // (under the bed, with the bedroom's own lights off)
+    { room: true, world: true, lit: false, t: 0, cave: 0 }, { room: true, world: true, lit: false, t: 1, cave: 0 },
+  ];
+  const tiny = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType });
+  const tiny2 = tiny.clone();
+  let opened = false;
+  const voidCam = new THREE.OrthographicCamera(-1e-3, 1e-3, 1e-3, -1e-3, 0.1, 0.2);
+  voidCam.position.set(0, -5000, 0);
+  voidCam.lookAt(0, -6000, 0);
+  let next = 0;
+  function one(st) {
+    const was = { mode, room: showRoom, world: showWorld, lit: roomLit, cave: caveSee, parent: car.parent, bloom: bloom.enabled, rt: renderer.getRenderTarget(), sm: renderer.shadowMap.needsUpdate, ceil: ceiling.group.visible, beam: stage.beam.visible };
+    // the world as it is then: the car (and its headlight) in it, the parts shown, the room's lights, the time and the cave
+    mode = 'world';
+    if (car.parent !== scene) scene.add(car);
+    stage.beam.visible = false; // (the garage's light over the car: not in the world)
+    showRoom = showWorld = null;
+    showParts(st.room, st.world);
+    lightRoom(st.lit);
+    caveSee = st.cave;
+    applyTime(st.t);
+    lampAt = null;
+    placeLamps(st.room ? new THREE.Vector3(DESK.x, 0, DESK.z) : new THREE.Vector3(CENTER_X, 0, CENTER_Z));
+    ceiling.group.visible = st.cave > 0;
+    // everything that's hidden for now (but not the lights: they're part of the setup)
+    const shown = [], culled = [];
+    const open = (o) => {
+      if (o.isLight) return;
+      if (!o.visible && o !== worldRoot && !roomRoot.includes(o)) { o.visible = true; shown.push(o); }
+      if (o.visible) { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } o.children.forEach(open); }
+    };
+    scene.children.forEach(open);
+    renderer.setRenderTarget(target);
+    renderer.compile(scene, camera);
+    if (!opened) {
+      // (once: the garage as it is while it opens, with the car gone out of it into the world, and
+      // the passes that fade it over the world)
+      opened = true;
+      stage.seat();
+      stage.beam.visible = true;
+      renderer.compile(stage.scene, camera);
+      stage.beam.visible = false;
+      scene.add(car);
+      const cb = carBeam.visible;
+      for (const on of [false, true]) { carBeam.visible = on; garageVisits.warm(); } // (and the fitting screen in the garages out in the world, by day and at dusk)
+      carBeam.visible = cb;
+      garageMix.render(renderer, tiny2, tiny);
+      for (const ps of composer.passes) if (ps instanceof OutputPass) ps.render(renderer, tiny2, tiny);
+    }
+    // (and the things that fade see-through at times, like the bed's top while you're under it, as
+    // they are then)
+    const fades = new Set();
+    scene.traverseVisible((o) => { for (const m of [].concat(o.material || [])) if (m.userData.fades && !m.transparent) fades.add(m); });
+    if (fades.size) {
+      fades.forEach((m) => (m.transparent = true));
+      renderer.compile(scene, camera);
+      fades.forEach((m) => { m.transparent = false; m.needsUpdate = true; });
+    }
+    // and draw it all into a tiny picture (some graphics cards only really finish a shader the first
+    // time it's used, and every mesh and texture goes onto the card), with the sun's shadow drawn
+    // too, by just a few things (one of each kind), for the shadow's own shaders
+    const casters = [], kinds = new Set();
+    scene.traverseVisible((o) => {
+      if (!o.castShadow || !o.isMesh) return;
+      casters.push(o);
+      const m = [].concat(o.material)[0], k = [o.isInstancedMesh, m.side, m.shadowSide, m.alphaTest > 0, !!m.map, !!m.alphaMap, m.isShaderMaterial].join();
+      if (kinds.has(k)) o.castShadow = false; else kinds.add(k);
+    });
+    renderer.shadowMap.needsUpdate = true;
+    renderer.setRenderTarget(tiny);
+    renderer.render(scene, camera);
+    for (const o of casters) o.castShadow = true;
+    shadowCache.invalidate(); // (its kept copy of the shadow is drawn again before it's next used)
+    if (bloom.enabled) bloom.render(renderer, null, composer.renderTarget2, 0, false); // (its own shaders)
+    culled.forEach((o) => (o.frustumCulled = true));
+    // the shadow's shaders, properly: the shadow pass only picks a new shader when it goes from a
+    // plain thing to an instanced one or back, and builds it for the thing it's on just then (with
+    // or without a picture, one- or two-sided...); so each kind of caster gets drawn on its own,
+    // right after one of the other sort (with a camera that sees nothing: only the shadow is drawn)
+    const reps = new Map();
+    for (const o of casters) {
+      const m = [].concat(o.material)[0];
+      const k = [o.isInstancedMesh, !!o.instanceColor, m.shadowSide ?? m.side, !!m.map, !!m.alphaMap, m.alphaTest > 0 ? m.uuid : '', o.customDepthMaterial?.uuid ?? ''].join();
+      if (!reps.has(k)) reps.set(k, o);
+    }
+    const plain = [...reps.values()].filter((o) => !o.isInstancedMesh), inst = [...reps.values()].filter((o) => o.isInstancedMesh);
+    const shade = (o) => {
+      for (const c of casters) c.castShadow = c === o;
+      const f = o.frustumCulled;
+      o.frustumCulled = false;
+      renderer.shadowMap.needsUpdate = true;
+      renderer.render(scene, voidCam);
+      o.frustumCulled = f;
+    };
+    if (plain.length && inst.length) {
+      voidCam.layers.mask = camera.layers.mask;
+      for (const o of plain) { shade(inst[0]); shade(o); }
+      for (const o of inst) { shade(plain[0]); shade(o); }
+    }
+    for (const o of casters) o.castShadow = true;
+    shown.forEach((o) => (o.visible = false));
+    // and back as it was
+    renderer.setRenderTarget(was.rt);
+    renderer.shadowMap.needsUpdate = was.sm;
+    ceiling.group.visible = was.ceil;
+    stage.beam.visible = was.beam;
+    mode = was.mode;
+    if (was.parent && was.parent !== scene) was.parent.add(car);
+    showRoom = showWorld = null;
+    if (was.room !== null) showParts(was.room, was.world);
+    lightRoom(was.lit);
+    caveSee = was.cave;
+    applyTime(timeNow);
+    lampAt = null;
+    placeLamps(controls.target);
+    bloom.enabled = was.bloom;
+  }
+  function stepAll(all) {
+    while (next < STATES.length) { one(STATES[next++]); if (!all) break; }
+    if (next < STATES.length && !all) setTimeout(() => stepAll(false), 120);
+  }
+  return { start: () => setTimeout(() => stepAll(false), 300), finish: () => stepAll(true), get left() { return STATES.length - next; } };
+})();
+warm.start();
+
 // handy for poking at the scene from the browser console
-window.tinycars = { freeCam, tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p), style, admire, garages: garageVisits, capsules, garageSet, GARAGES, carSound, soundBus: { audio: sharedAudio, out: sfxOut }, parts: () => ({ room: showRoom, world: showWorld }), worldSky, stage, garageUI, get mode() { return mode; }, testDrive, backToGarage, BAY_AT, garageRT, suspension, setTimeNow: (t) => { timeNow = timeGoal = t; applyTime(t); }, stepOpening: (dt) => { if (mode === 'opening') openingStep(dt); simulate(dt); } };
+window.tinycars = { warm, freeCam, tiles, breakables, signposts: signposts.spots, seamBits: seamBits.count, scene, camera, controls, car, drive, intro, board, desk, toyTrack, room, roads, skyRoads, skyFair, winter, renderer, composer, sun, fx, race, drift: driftScore, caveView, lava, CANYON_CRACK: { cx: crackX }, RaycasterClass: THREE.Raycaster, caveLife: caveCtx.life, harbor, shadowCache, frameOnce: render, step: simulate, pause: (p) => (paused = p), style, admire, garages: garageVisits, capsules, garageSet, GARAGES, carSound, soundBus: { audio: sharedAudio, out: sfxOut }, parts: () => ({ room: showRoom, world: showWorld }), worldSky, stage, garageUI, get mode() { return mode; }, testDrive, backToGarage, BAY_AT, garageRT, suspension, setTimeNow: (t) => { timeNow = timeGoal = t; applyTime(t); }, stepOpening: (dt) => { if (mode === 'opening') openingStep(dt); simulate(dt); } };

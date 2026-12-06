@@ -548,7 +548,7 @@ function floaters(ctx) {
   // the lanterns: paper, warm, each on its own bob
   const ln = spots.filter((s) => s.kind === 'lantern');
   const lnGeo = mergeGeometries([bare(new THREE.CylinderGeometry(0.2, 0.17, 0.42, 8)), bare(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 8).translate(0, 0.24, 0)), bare(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 8).translate(0, -0.24, 0))], false);
-  const lnMesh = new THREE.InstancedMesh(lnGeo, ctx.lanternM, ln.length);
+  const lnMesh = new THREE.InstancedMesh(lnGeo, ctx.lanternIM, ln.length); // (its own copy: a shader shared by single and instanced meshes is rebuilt back and forth every frame)
   ctx.live.add(lnMesh);
   ln.forEach((s) => ctx.glowSpots.push({ at: s, color: '#ffb27a', size: 2.6 }));
   cr.forEach((s, j) => ctx.glowSpots.push({ at: s, color: CRYSTAL[j % CRYSTAL.length], size: 1.8 }));
@@ -678,6 +678,7 @@ export function buildFloating(ctx) {
   const n0 = ctx.ticks.length;
   ctx.glowSpots = [];
   ctx.lanternM = new THREE.MeshStandardMaterial({ color: '#ffd2a8', emissive: '#ff9a4a', emissiveIntensity: 0.25, roughness: 0.7 });
+  ctx.lanternIM = ctx.lanternM.clone();
   groundIsles(ctx);
   spire(ctx);
   geyser(ctx);
@@ -693,7 +694,7 @@ export function buildFloating(ctx) {
   return (dusk) => {
     crystalM.forEach((m) => (m.emissiveIntensity = 0.3 + 0.9 * dusk));
     crystalTintM.emissiveIntensity = 0.3 + 0.9 * dusk;
-    ctx.lanternM.emissiveIntensity = 0.25 + 1.4 * dusk;
+    ctx.lanternM.emissiveIntensity = ctx.lanternIM.emissiveIntensity = 0.25 + 1.4 * dusk;
     ctx.glowPoints.opacity = 0.12 + 0.7 * dusk;
   };
 }

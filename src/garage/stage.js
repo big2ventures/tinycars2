@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { makeCar, rimBits, shadowy, paintOf, SPECIAL } from '../../configurator/src/car.js';
 import { buildPart, RIM, TYRE, ringGeo } from '../../configurator/src/parts.js';
 
@@ -278,7 +279,69 @@ export function createStage({ renderer, holder }) {
   // headlight beams for the rev
   const beam = new THREE.SpotLight('#fff1cc', 0, 9, 0.5, 0.6, 1.4);
   const mountHooks = [];
+  // Out in the world the car is drawn as a few pieces: its body's many little meshes (panels, trim,
+  // lights, bolts...) merged, one per material, so it's ~15 things to draw (and to draw into the
+  // shadow) instead of ~50. The wheels stay as they are (they turn and steer). Anything that changes
+  // the car (a new body or part, the garage) puts the real pieces back first.
+  let baked = null;
+  const _inv = new THREE.Matrix4(), _rel = new THREE.Matrix4();
+  function unbake() {
+    if (!baked) return;
+    for (const m of baked.meshes) { m.parent?.remove(m); m.geometry.dispose(); }
+    for (const o of baked.hidden) o.visible = true;
+    baked = null;
+  }
+  function flipWinding(g) {
+    if (g.index) { const a = g.index.array; for (let i = 0; i < a.length; i += 3) { const t = a[i + 1]; a[i + 1] = a[i + 2]; a[i + 2] = t; } return; }
+    for (const at of Object.values(g.attributes)) {
+      const a = at.array, n = at.itemSize;
+      for (let i = 0; i < at.count; i += 3) for (let c = 0; c < n; c++) { const t = a[(i + 1) * n + c]; a[(i + 1) * n + c] = a[(i + 2) * n + c]; a[(i + 2) * n + c] = t; }
+    }
+  }
+  function bake() {
+    unbake();
+    if (!car) return;
+    car.updateMatrixWorld(true);
+    _inv.copy(car.matrixWorld).invert();
+    const wheels = new Set(car.wheels), groups = new Map();
+    const visit = (o) => {
+      if (!o.visible || wheels.has(o) || o.isLight) return;
+      const m = o.material, g = o.geometry;
+      if (o.isMesh && !o.children.length && !o.isInstancedMesh && !o.isSkinnedMesh && m && !Array.isArray(m) && !m.transparent && !g.morphAttributes.position && g.attributes.normal && (!m.map || g.attributes.uv) && !o.userData.noBake) {
+        const k = [m.uuid, o.castShadow, o.receiveShadow, o.renderOrder].join('|');
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(o);
+      }
+      o.children.forEach(visit);
+    };
+    car.children.forEach(visit);
+    const meshes = [], hidden = [];
+    for (const list of groups.values()) {
+      if (list.length < 2) continue;
+      const o0m = list[0].material;
+      const geos = list.map((o) => {
+        // (one material for the whole part, so its groups don't matter; keep only what the material reads)
+        const src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, g = new THREE.BufferGeometry();
+        for (const n of o0m.map ? ['position', 'normal', 'uv'] : ['position', 'normal']) g.setAttribute(n, src.attributes[n].clone());
+        if (src !== o.geometry) src.dispose();
+        _rel.multiplyMatrices(_inv, o.matrixWorld);
+        g.applyMatrix4(_rel);
+        if (_rel.determinant() < 0) flipWinding(g); // (a mirrored part: keep its faces facing out)
+        return g;
+      });
+      const geo = mergeGeometries(geos, false);
+      geos.forEach((g) => g.dispose());
+      if (!geo) continue;
+      const o0 = list[0], mm = new THREE.Mesh(geo, o0.material);
+      Object.assign(mm, { castShadow: o0.castShadow, receiveShadow: o0.receiveShadow, renderOrder: o0.renderOrder, name: 'car-baked' });
+      car.add(mm);
+      meshes.push(mm);
+      for (const o of list) { o.visible = false; hidden.push(o); }
+    }
+    baked = { meshes, hidden };
+  }
   function mount(bodyId) {
+    unbake();
     if (car) { car.remove(beam, beam.target); holder.remove(car); }
     car = makeCar(bodyId);
     P = car.userData.parts;
@@ -480,6 +543,7 @@ export function createStage({ renderer, holder }) {
   }
 
   function apply(s, { animate = null, fresh = false } = {}) {
+    unbake();
     const prev = cur;
     cur = { ...s };
     if (prev && !fresh && prev.body !== s.body) { printBody(s); return; }
@@ -762,7 +826,7 @@ export function createStage({ renderer, holder }) {
     get shift() { return frameShift; },
     onFrame: (f) => frameHooks.push(f),
     onMount: (f) => mountHooks.push(f),
-    tick, render, renderTo, placeCamera, resize, setOpen, seat,
+    tick, render, renderTo, placeCamera, resize, setOpen, seat, bake, unbake, get baked() { return !!baked; },
     // turn the table to face the car a given way (yaw of the table), smoothly
     faceYaw(y) { yawGoal = y; autoSpin = false; spinV = 0; const full = Math.PI * 2; tableYaw = ((tableYaw % full) + full) % full; if (tableYaw - y > Math.PI) tableYaw -= full; if (y - tableYaw > Math.PI) tableYaw += full; },
     get tableYaw() { return tableYaw; },

@@ -12,7 +12,13 @@ import * as THREE from 'three';
 // that then stays put for a while goes back to the still things. If something still changes (a still
 // thing shows up or is hidden, a new one appears, one starts moving, or the sun moves with the time of
 // day), the still things are drawn again.
-export function createShadowCache(renderer, scene, camera, sun) {
+//
+// The bedroom and the board are shown and hidden as you drive from one to the other (main.js's
+// portal); `portals` are their roots. For the shadows they count as shown all the time: what's in
+// them stays in the kept copy, so going under the bed or out onto the board doesn't mean drawing
+// all the still things again.
+export function createShadowCache(renderer, scene, camera, sun, portals = []) {
+  const portal = new Set(portals);
   const gl = renderer.getContext();
   const sm = renderer.shadowMap;
   const shadow = sun.shadow;
@@ -84,8 +90,17 @@ export function createShadowCache(renderer, scene, camera, sun) {
     switched = casters;
   }
   function restore() { for (const o of switched) o.castShadow = true; switched = []; }
+  // (everything shown, with the portals' roots counting as shown)
+  function walk(o, f) {
+    if (!o.visible && !portal.has(o)) return;
+    f(o);
+    const c = o.children;
+    for (let i = 0, n = c.length; i < n; i++) walk(c[i], f);
+  }
   function drawNow() {
     const was = renderer.getRenderTarget(), bg = scene.background;
+    const hid = [];
+    for (const o of portal) if (!o.visible) { o.visible = true; hid.push(o); }
     voidCam.layers.mask = camera.layers.mask;
     scene.background = null;
     sm.needsUpdate = true;
@@ -93,6 +108,7 @@ export function createShadowCache(renderer, scene, camera, sun) {
     renderer.render(scene, voidCam);
     renderer.setRenderTarget(was);
     scene.background = bg;
+    for (const o of hid) o.visible = false;
   }
 
   return {
@@ -109,7 +125,7 @@ export function createShadowCache(renderer, scene, camera, sun) {
       if (!renderer.shadowMap.enabled || !sun.castShadow) return;
       if (sunMoved()) redo('sun');
       const casters = [], moving = [], still = [];
-      scene.traverseVisible((o) => {
+      walk(scene, (o) => {
         if (!o.castShadow || !(o.isMesh || o.isInstancedMesh)) return;
         casters.push(o);
         let e = info.get(o);

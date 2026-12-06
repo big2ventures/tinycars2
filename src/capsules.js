@@ -49,6 +49,7 @@ function capsuleModel(color) {
   const c = new THREE.Color(color);
   // the glowing ring on the ground and a soft beam of light going up, to spot it from afar
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 6, 28), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 1.4 }));
+  ring.material.userData.fades = true; // (it fades away when the capsule pops: main.js's warm-up builds that shader too)
   ring.rotation.x = Math.PI / 2; ring.position.y = 0.06;
   const beamM = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.55, 3.2, 16, 1, true), beamM);
@@ -136,7 +137,8 @@ export function createCapsules({ scene, car, drive, board, room, style, fx, show
       u.prize.position.y = 0.06 + k * 1.4; u.prize.rotation.y = k * 12; u.prize.scale.setScalar(1 + k * 1.5);
       const f = Math.max(0, 1 - k / 1.1);
       u.bot.scale.setScalar(Math.max(0.01, f)); u.band.scale.setScalar(Math.max(0.01, f)); u.beam.scale.set(f + 0.01, 1, f + 0.01); u.ring.scale.setScalar(1 + k * 2);
-      u.ring.material.opacity = f; u.ring.material.transparent = true;
+      u.ring.material.opacity = f;
+      if (!u.ring.material.transparent) { u.ring.material.transparent = true; u.ring.material.needsUpdate = true; }
       if (k > 1.3) { scene.remove(c.m); c.done = true; }
     }
     S.live = S.live.filter((c) => !c.done);

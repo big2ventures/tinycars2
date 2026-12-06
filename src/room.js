@@ -980,6 +980,7 @@ function bed() {
   // fading the top away while the car is underneath, so the camera can see in
   const fading = [];
   top.traverse((o) => { if (o.isMesh) fading.push(o); });
+  fading.forEach((o) => (o.material.userData.fades = true)); // (main.js's warm-up builds their see-through shaders too)
   let cut = 0;
   const setCut = (k) => {
     fading.forEach((o) => {
