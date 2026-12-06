@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { summit, cave, drift, canyon, dunes, roads, nearestSkyRoad, SKY_SECRET, SNOW_ROAD, JRUN, CAVE, DUNES } from './terrain.js';
+import { summit, cave, drift, canyon, dunes, roads, SKY_SUMMIT, SNOW_ROAD, JRUN, CAVE, DUNES } from './terrain.js';
 import { DESK } from './desk.js';
 import { itemName, ITEMS } from './carStyle.js';
 import { audio as sharedAudio, sfxOut } from './sound.js';
@@ -13,14 +13,13 @@ const onRoad = (r, i, lat = 0) => { const p = r[Math.max(0, Math.min(r.length - 
 export function capsuleSpots() {
   const hotel = (() => { let best = null, bd = Infinity; for (const r of roads) for (const p of r) { const d = (p.x - 56.2) ** 2 + (p.z + 19.0) ** 2; if (d < bd) { bd = d; best = p; } } return best; })();
   const treasure = nearestOn(cave.slice(CAVE.iE, CAVE.iH), -24.7, -69.8);
-  const ring = nearestSkyRoad(SKY_SECRET.x + SKY_SECRET.r, SKY_SECRET.z).p;
   const arch = nearestOn(dunes, DUNES.crests[1].at[0], DUNES.crests[1].at[1]);
   return [
     { id: 'volcano', where: 'the top of the volcano', item: 'paint:lava', color: '#ff7a3a', ...onRoad(summit, summit.length - 75) },
     { id: 'cave', where: "the pirates' treasure", item: 'paint:gold', color: '#ffcf4a', x: treasure.x, z: treasure.z },
     { id: 'yeti', where: 'the yeti', item: 'paint:aurora', color: '#7ff5d8', ...onRoad(summit, SNOW_ROAD.iT - 150) },
     { id: 'hotel', where: 'the Grand Hotel tunnel', item: 'paint:neon', color: '#ff4fd8', x: hotel.x, z: hotel.z },
-    { id: 'trophy', where: 'the hidden trophy island', item: 'spoiler:gold', color: '#ffd36b', sky: true, x: ring.x, z: ring.z },
+    { id: 'trophy', where: 'the trophy island at the top of the spire', item: 'spoiler:gold', color: '#ffd36b', sky: true, x: SKY_SUMMIT.x - 1.6, z: SKY_SUMMIT.z + 0.9, y: SKY_SUMMIT.y },
     { id: 'canyon', where: 'the canyon', item: 'spoiler:wing', color: '#ff8a5c', ...onRoad(canyon, canyon.length * 0.55) },
     { id: 'temple', where: 'the jungle temple', item: 'rims:star', color: '#8dff6a', ...onRoad(summit, JRUN.temple) },
     { id: 'bed', where: 'under the bed', item: 'rims:neon', color: '#3ff0ff', room: true, x: DESK.x + 40.5, z: DESK.z + 17.5 },
@@ -88,7 +87,7 @@ export function createCapsules({ scene, car, drive, board, room, style, fx, show
   for (const s of spots) {
     if (style.has(s.item)) continue;
     const w = s.room ? room.world : board;
-    const y = w.ground(s.x, s.z);
+    const y = s.y ?? w.ground(s.x, s.z); // (the summit's own height: the ground there is far below)
     const m = capsuleModel(s.color);
     m.position.set(s.x, y, s.z);
     scene.add(m);

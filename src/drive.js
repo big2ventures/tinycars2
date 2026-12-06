@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SKY, skyBlocks, skyEdge, KICK, kickAt, DHOP, dunes, spurBlocks, spurHard, JRUN } from './terrain.js';
+import { heightAt, nearestRoad, tileAt, SIZE, pond, sea, seaDist, deckAt, JUMP, BRIDGE, ridgeBlocks, ridgeEdge, drift, summit, cave, caveNear, BACK_Z, inIsland, canyon, bypass, CJUMP, inCanyon, canyonBlocks, canyonHard, desertUp, nearestRoadAll, nearestSkyRoad, SJUMP, SGEY, spireAt, SKY_SPIRE, SKY_SUMMIT, SKY, skyBlocks, skyEdge, KICK, kickAt, DHOP, dunes, spurBlocks, spurHard, JRUN } from './terrain.js';
 import { mountainBlocks, toTunnel, LEN2 } from './mountain.js';
 import { smash as knock, MIN_SPEED } from './breakables.js';
 
@@ -23,6 +23,7 @@ const JUMPS = [
   RJUMP, mirror(RJUMP),
   CJUMP, mirror(CJUMP),
   SJUMP,
+  SGEY, // (the Sky Fair's geyser: one way, from the north island back up to the fair)
   KICK, // (the snow road's little ski jump)
   DHOP, // (the hop over the first dune crest on the dunes road)
 ];
@@ -41,9 +42,19 @@ export function boardWorld(footprints) {
     const c = caveNear(x, z);
     return c && c.dd < c.p.hw + 2.4 && ref < c.p.y + 2.2 ? c : null;
   };
-  const ground = (x, z) => {
+  // on the Sky Fair's spire, its bridge or its summit (its road's turns lie over each other, so which
+  // one the car is on is worked out by its height, like the cave's)
+  const inSpire = (x, z) => (x > SKY.x0 ? spireAt(x, z, ref) : null);
+  // (either of them: a road of its own, found by height, with rails or rock walls along it)
+  const inOwn = (x, z) => {
     const c = inCave(x, z);
-    if (c) return c.p.y;
+    if (c) return { y: c.p.y, d: c.d, blocked: c.d > c.p.hw - 0.12, far: c.d > c.p.hw + 0.5, p: c.p, road: cave, i: c.i };
+    const k = inSpire(x, z);
+    return k && { y: k.y, d: k.d, blocked: k.blocked, far: k.blocked, p: k.p, spire: k.kind };
+  };
+  const ground = (x, z) => {
+    const c = inOwn(x, z);
+    if (c) return c.y;
     const p = deckAt(x, z);
     return p && onDeck(p, x, z) ? p.y : heightAt(x, z) + kickAt(x, z);
   };
@@ -75,9 +86,10 @@ export function boardWorld(footprints) {
     movers,
     footprints,
     inCave,
+    inSpire,
     blocked(x, z) {
-      const c = inCave(x, z);
-      if (c) return c.d > c.p.hw - 0.12;
+      const c = inOwn(x, z);
+      if (c) return c.blocked;
       if (!onLand(x, z)) return true;
       for (const m of movers) if (m.solid && Math.hypot(x - m.x, z - m.z) < m.r) return true;
       // under a deck: only the bridge's open span over the lower road lets you through, between its pillars
@@ -101,7 +113,7 @@ export function boardWorld(footprints) {
     // driving into a small tree, a bush, a cactus, a flag or a tyre stack at speed knocks it over:
     // returns how much of its speed the car loses doing it
     smash(x, z, dx, dz, sp) {
-      if (sp < MIN_SPEED || inCave(x, z)) return 0; // (in the cave, the trees up on the range above it aren't in the way)
+      if (sp < MIN_SPEED || inOwn(x, z)) return 0; // (in the cave, the trees up on the range above it aren't in the way)
       let slow = 0;
       for (const f of nearBy(x, z)) {
         const e = f[3];
@@ -113,8 +125,14 @@ export function boardWorld(footprints) {
     },
     // the road under the car (or the cave's), for the steering's little helping hand in the corners
     roadAt(x, z) {
-      const c = inCave(x, z);
+      const c = inOwn(x, z);
       let p, hw, r, i;
+      if (c?.spire) {
+        // (round the spiral: it bends the same all the way, so the helping hand needs no samples)
+        if (c.spire === 'summit') return null;
+        const q = c.p, k = c.spire === 'helix' ? 1 / 3.6 : 0, a = [q.tx, q.tz];
+        return { tx: q.tx, tz: q.tz, nx: q.nx, nz: q.nz, lat: (x - q.x) * q.nx + (z - q.z) * q.nz, hw: q.hw, kap: k * 0.6, ahead: k ? [Math.cos(Math.atan2(q.tz, q.tx) + 1.0), Math.sin(Math.atan2(q.tz, q.tx) + 1.0)] : a, behind: k ? [Math.cos(Math.atan2(q.tz, q.tx) - 1.0), Math.sin(Math.atan2(q.tz, q.tx) - 1.0)] : a };
+      }
       if (c) { p = c.p; hw = p.hw; r = cave; i = c.i; }
       else {
         const n = nearestRoadAll(x, z);
@@ -132,16 +150,16 @@ export function boardWorld(footprints) {
     // never to be crossed, even by a car that's got stuck inside something: off the board, into
     // Lantern Ridge's mountainside, or further out from its roads' edges (only back towards them)
     hard: (x, z, ox, oz) => {
-      const c = inCave(x, z);
-      if (c) return c.d > c.p.hw + 0.5 && c.d >= (inCave(ox, oz)?.d ?? 0);
+      const c = inOwn(x, z);
+      if (c) return c.far && c.d >= (inOwn(ox, oz)?.d ?? 0);
       if (!onLand(x, z) || ridgeBlocks(x, z, true) || canyonHard(x, z, ox, oz) || spurHard(x, z, ox, oz)) return true;
       const e = ridgeEdge(x, z);
       if (e > 0 && e >= ridgeEdge(ox, oz)) return true;
       const k = skyEdge(x, z);
       return k > 0 && k >= skyEdge(ox, oz);
     },
-    offRoad: (x, z) => !inCave(x, z) && nearestRoadAll(x, z).d > 1.3,
-    slippery: (x, z) => { if (x > SKY.x0 - 0.5 && nearestRoadAll(x, z).road.name?.startsWith('sky')) return true; if (inCanyon(x, z)) { const r = nearestRoad(x, z).road; return r === canyon || r === bypass || r === dunes; } if ((x > 12 && !inIsland(x, z)) || z > 6) return false; if (inCave(x, z)) return true; const r = nearestRoad(x, z).road; return r === drift || r === summit || r === cave || r === desertUp; },
+    offRoad: (x, z) => !inOwn(x, z) && nearestRoadAll(x, z).d > 1.3,
+    slippery: (x, z) => { if (x > SKY.x0 && inSpire(x, z)) return true; if (x > SKY.x0 - 0.5 && nearestRoadAll(x, z).road.name?.startsWith('sky')) return true; if (inCanyon(x, z)) { const r = nearestRoad(x, z).road; return r === canyon || r === bypass || r === dunes; } if ((x > 12 && !inIsland(x, z)) || z > 6) return false; if (inCave(x, z)) return true; const r = nearestRoad(x, z).road; return r === drift || r === summit || r === cave || r === desertUp; },
     // the desert canyon's sand and dirt: dust flies up off the tyres
     dusty: (x, z) => inCanyon(x, z) && x > 36.4,
     // the dunes' loose sand (the dunes road and the sand round it): the tyres leave tracks in it and
@@ -155,17 +173,19 @@ export function boardWorld(footprints) {
     // driving off a lip: from the ramp, forwards over the gap (not off its sides, not backwards)
     launch: (fromX, fromZ, x, z) => JUMPS.some((j) => { const [s, t] = jl(j, x, z); return jl(j, fromX, fromZ)[0] < 0.05 && s > 0 && s < j.land && Math.abs(t) < 2.4; }),
     // (a jump you can take either way only straightens up a car flying the way it faces)
-    airYaw: (x, z, yaw) => { for (const j of JUMPS) { const [s, t] = jl(j, x, z); if (s > -0.5 && s < j.down1 && Math.abs(t) < 3.5 && !(j.both && Math.cos(yaw - j.yaw) < 0.3)) return j.yaw; } return undefined; },
+    airYaw: (x, z, yaw) => { for (const j of JUMPS) { const [s, t] = jl(j, x, z); if (s > -0.5 && s < j.down1 && Math.abs(t) < 3.5 && !((j.both || j.one) && Math.cos(yaw - j.yaw) < 0.3)) return j.yaw; } return undefined; },
+    // the geyser's pad: driving onto it forwards, a gust throws the car up (how hard, upwards)
+    geyser: (x, z, yaw) => { const [s, t] = jl(SGEY, x, z); return s > -0.7 && s < 0.05 && Math.abs(t) < 1.5 && Math.cos(yaw - SGEY.yaw) > 0.3 && ref < SGEY.y + 0.6 ? SGEY : null; },
     // the boost strips up the jumps' ramps (and over the canyon's gap, so the car isn't slowed to its
     // top speed in the air and always makes the landing)
-    boost: (x, z, yaw) => { for (const j of JUMPS) { const [s, t] = jl(j, x, z); if (s > j.up0 - 1.5 && s < (j.gapBoost ? j.land : 0) && Math.abs(t) < 2 && ref > j.y - 2.5 && !(j.both && yaw !== undefined && Math.cos(yaw - j.yaw) < 0.3)) return j.boost; } return 0; },
+    boost: (x, z, yaw) => { for (const j of JUMPS) { const [s, t] = jl(j, x, z); if (s > j.up0 - 1.5 && s < (j.gapBoost ? j.land : 0) && Math.abs(t) < 2 && ref > j.y - 2.5 && !((j.both || j.one) && yaw !== undefined && Math.cos(yaw - j.yaw) < 0.3)) return j.boost; } return 0; },
     // the Sky Fair's cloud sea is bouncy: a car that falls into it springs back out, and is put back
     // on the jump's run-up (the only place it can leave the road)
     // (anywhere in the column well below the road: the cloud, or an island's rocky side)
-    cloud: (x, z) => x > SKY.x0 + 0.6 && heightAt(x, z) < nearestSkyRoad(x, z).p.y - 0.7,
+    cloud: (x, z) => { if (x <= SKY.x0 + 0.6 || inSpire(x, z)) return false; const p = nearestSkyRoad(x, z).p; return heightAt(x, z) < (p.gap ? SKY.cloud + 0.6 : p.y - 0.7); }, // (over a jump's gap: only the cloud itself)
     rescue: () => SJUMP.back,
     nearest(x, z) {
-      const c = inCave(x, z);
+      const c = inOwn(x, z);
       if (c) return { x: c.p.x, z: c.p.z, y: c.p.y, yaw: Math.atan2(-c.p.tz, c.p.tx) };
       let { p, road: r, i } = nearestRoadAll(x, z);
       if (p.gap || p.deck === 'ramp') { while (i > 0 && (r[i].gap || r[i].deck)) i--; p = r[i]; } // (never back over a jump's gap: before its ramp)
@@ -190,7 +210,7 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
   // into the turns and seeing a bit wider as the car speeds up, like in most car games. It's the one
   // you start with. Scroll or pinch zooms the chase camera in and out, and it's remembered.
   const CAMS = ['chase', 'follow'];
-  const cam = { mode: 'chase', f: new THREE.Vector3(1, 0, 0), pos: new THREE.Vector3(), look: new THREE.Vector3(), fresh: true, low: 0, lean: 0, fov: 0 };
+  const cam = { mode: 'chase', f: new THREE.Vector3(1, 0, 0), pos: new THREE.Vector3(), look: new THREE.Vector3(), fresh: true, low: 0, lean: 0, fov: 0, sc: -1 };
   const want3 = new THREE.Vector3(), lookF = new THREE.Vector3();
   const ZOOM_KEY = 'tinycars.chaseZoom';
   let zoom = 1;
@@ -217,6 +237,18 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     const n = nearestRoad(x, z);
     return n.road === summit && n.d < 3 && JRUN.low.some(([a, b]) => n.i >= a && n.i <= b);
   };
+  // (is the sky spire's rock, a lap of its road or its summit island between a and b?)
+  function spireHides(ax, ay, az, bx, by, bz) {
+    const S = SKY_SPIRE, U = SKY_SUMMIT;
+    for (let i = 0; i < 13; i++) {
+      const t = i / 15, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, z = az + (bz - az) * t;
+      if (Math.hypot(x - S.x, z - S.z) < 2.5 && y < S.y1 + 1.8 && y > S.y0 - 3) return true;
+      if (Math.hypot(x - U.x, z - U.z) < U.r + 0.3 && y < U.y + 0.3 && y > U.y - 3) return true;
+      const k = spireAt(x, z, y);
+      if (k && Math.abs(k.y - y) < (i < 2 ? 1.3 : 0.55)) return true; // (and the camera itself not tucked right under or over a lap)
+    }
+    return false;
+  }
   function rig(dt, hx, hz) {
     const L = Math.hypot(hx, hz);
     if (L > 0.3) cam.f.lerp(want3.set(hx / L, 0, hz / L), cam.fresh ? 1 : Math.min(1, dt * 3)).normalize(); // (straight up or down in the loop: keep the last heading)
@@ -236,13 +268,41 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       const gy = state.world?.ground ? state.world.ground(want3.x, want3.z) : -Infinity;
       if (want3.y < gy + 1.2) want3.y = gy + 1.2;
       look.copy(p).addScaledVector(lookF, 7.5 + 4.5 * sp); look.y += 0.05 + 0.8 * cam.low;
+      // round the sky spire, its column, the laps of its road and the summit island can come in
+      // between: the camera keeps the car in sight, swinging out beside it if it has to
+      const ox = p.x - SKY_SPIRE.x, oz = p.z - SKY_SPIRE.z, od = Math.hypot(ox, oz);
+      if (!(p.x > SKY.x0 && od < 10 && p.y > SKY_SPIRE.y0 - 1 && p.y < SKY_SPIRE.y1 + 1.5)) cam.sc = -1;
+      else {
+        const onRing = od < SKY_SPIRE.R + SKY_SPIRE.hw + 0.6 && od > 1.5;
+        const cands = [[want3.x, want3.y, want3.z, 0]]; // (behind, as usual: not while it's on the spiral itself)
+        const a0 = Math.atan2(oz, ox);
+        for (const off of [0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]) for (const h of [3.2, 5.4]) {
+          const a = a0 + off, rr = od + 7.2 * zoom;
+          cands.push([SKY_SPIRE.x + Math.cos(a) * rr - f.x * 3.2, p.y + h * zoom, SKY_SPIRE.z + Math.sin(a) * rr - f.z * 3.2, 1]);
+        }
+        // (keeping the spot it had while that still works, so it doesn't flick from side to side)
+        const spireLook = [p.x + f.x * 3.5, p.y + 0.5, p.z + f.z * 3.5];
+        const clear = (c) => !(onRing && !c[3]) && !spireHides(c[0], c[1], c[2], p.x, p.y + 0.5, p.z) && (c[3] ? !spireHides(c[0], c[1], c[2], ...spireLook) : !spireHides(c[0], c[1], c[2], look.x, look.y, look.z));
+        const c = (cam.sc >= 0 && clear(cands[cam.sc]) && cands[cam.sc]) || cands.find(clear) || cands[onRing ? 1 : 0];
+        cam.sc = cands.indexOf(c);
+        want3.set(c[0], c[1], c[2]);
+        if (c[3]) look.set(...spireLook);
+      }
       // a little wider as it speeds up
       const fov = Math.max(baseFov(), 50) + 7 * sp;
       cam.fov = cam.fov ? cam.fov + (fov - cam.fov) * Math.min(1, dt * 2) : fov;
       if (Math.abs(camera.fov - cam.fov) > 0.01) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
     }
     if (cam.fresh) { cam.pos.copy(camera.position); cam.look.copy(controls.target); cam.fresh = false; }
-    cam.pos.lerp(want3, Math.min(1, dt * 5)); cam.look.lerp(look, Math.min(1, dt * 6));
+    if (cam.sc >= 0 && cam.mode === 'chase') {
+      // (round the spire it swings round on an arc, never cutting through the rock)
+      const S = SKY_SPIRE, k = Math.min(1, dt * 5);
+      const a0 = Math.atan2(cam.pos.z - S.z, cam.pos.x - S.x), r0 = Math.hypot(cam.pos.x - S.x, cam.pos.z - S.z);
+      const a1 = Math.atan2(want3.z - S.z, want3.x - S.x), r1 = Math.hypot(want3.x - S.x, want3.z - S.z);
+      const a = a0 + Math.atan2(Math.sin(a1 - a0), Math.cos(a1 - a0)) * k, r = r0 + (r1 - r0) * k;
+      cam.pos.set(S.x + Math.cos(a) * r, cam.pos.y + (want3.y - cam.pos.y) * k, S.z + Math.sin(a) * r);
+    } else cam.pos.lerp(want3, Math.min(1, dt * 5));
+    cam.look.lerp(look, Math.min(1, dt * 6));
     camera.position.copy(cam.pos);
     camera.lookAt(cam.look);
     controls.target.copy(cam.look);
@@ -338,6 +398,19 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
       return;
     }
     if (was - ground > 0.45 && w.cloud?.(x, z)) { state.air = true; state.airTime = 0; state.vy = Math.min(0, state.vy); return; }
+    // the geyser: a gust throws the car up and forwards (always far enough to make the landing)
+    const gust = state.speed > 1.5 && w.geyser?.(x, z, state.yaw);
+    if (gust) {
+      state.air = true;
+      state.airTime = 0;
+      state.vy = gust.vy;
+      state.speed = Math.max(state.speed, gust.boost);
+      state.yaw = gust.yaw; state.dir = gust.yaw; state.slip = 0; state.drift = 0;
+      state.gusts = (state.gusts || 0) + 1;
+      car.position.y = was + 0.04 + state.vy * dt;
+      car.rotation.y = state.yaw;
+      return;
+    }
     const vy = dt > 0 ? (ground - was) / dt : 0;
     const ballistic = was + state.vy * dt - 0.5 * GRAV * dt * dt;
     if (w.air?.(x, z) && state.vy > 1.2 && ballistic > ground + 0.015 && Math.abs(state.speed) > 5) {
@@ -804,5 +877,5 @@ export function createDrive({ car, camera, controls, world: startWorld, track = 
     camera.position.add(delta);
   }
 
-  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get throttle() { return state.on && !state.rail ? state.thr : 0; }, get railSpeed() { return state.rail ? state.rail.v : 0; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { if (!state.on || state.rail) return 0; const d = state.yaw - state.dir; return state.slip + Math.atan2(Math.sin(d), Math.cos(d)); }, get ice() { return state.on && !state.rail && state.ice; }, get hits() { return state.hits; }, get smashed() { return state.smashed; }, get drifting() { return !!state.drift && !state.rail; }, get driftT() { return state.drift ? state.driftT : 0; }, get combo() { return state.combo || 0; }, get bigHits() { return state.bigHits || 0; }, get brushes() { return state.brushes || 0; }, get kicks() { return state.kicks; }, get kick() { return state.kickT > 0 ? state.kickT : 0; }, get bounces() { return state.bounces; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
+  return { update, setOn, get on() { return state.on; }, get speed() { return state.speed; }, get throttle() { return state.on && !state.rail ? state.thr : 0; }, get railSpeed() { return state.rail ? state.rail.v : 0; }, get onTrack() { return !!state.rail; }, get world() { return state.world; }, get air() { return state.air; }, get maxAir() { return state.maxAir; }, get skid() { return state.on && !state.rail ? state.skid : 0; }, get landings() { return state.landings; }, get slip() { if (!state.on || state.rail) return 0; const d = state.yaw - state.dir; return state.slip + Math.atan2(Math.sin(d), Math.cos(d)); }, get ice() { return state.on && !state.rail && state.ice; }, get hits() { return state.hits; }, get smashed() { return state.smashed; }, get drifting() { return !!state.drift && !state.rail; }, get driftT() { return state.drift ? state.driftT : 0; }, get combo() { return state.combo || 0; }, get bigHits() { return state.bigHits || 0; }, get brushes() { return state.brushes || 0; }, get kicks() { return state.kicks; }, get kick() { return state.kickT > 0 ? state.kickT : 0; }, get bounces() { return state.bounces; }, get gusts() { return state.gusts || 0; }, get hold() { return state.hold; }, set hold(h) { state.hold = h; }, teleport, get cam() { return cam.mode; }, cycleCam };
 }

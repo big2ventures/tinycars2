@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { SKY, SKY_ISLES, skyIsle, cloudTop, sky, skyJump, skySecret, skyRing, skyRoads, SKY_PLAZA, SKY_SECRET, SJUMP, ROAD_W, bandBy, stripMesh, smoothStrip, skyEdge, nearestSkyRoad, heightAt, driftOver } from './terrain.js';
+import { SKY, SKY_ISLES, skyIsle, cloudTop, sky, skyJump, skySecret, skyGeyser, skyRoads, SKY_PLAZA, SKY_SUMMIT, SJUMP, ROAD_W, bandBy, stripMesh, smoothStrip, skyEdge, nearestSkyRoad, heightAt, driftOver } from './terrain.js';
 import { P } from './palette.js';
 import { mat, makeContext, glow, shadowy } from './props.js';
 import { mergeGroup } from './bake.js';
 import { breakable } from './breakables.js';
+import { buildFloating } from './skyFloat.js';
 
 // The Sky Fair (tiles 20 to 23, the east column): a sea of cloud with floating islands standing up
 // out of it. This file dresses it: billows of cloud round the islands' feet (so they seem to float),
@@ -134,7 +135,7 @@ function fadeIn() {
 
 function roadSurface(ctx) {
   const asphalt = [], lines = [], dashes = [];
-  for (const r of [sky, skyJump]) {
+  for (const r of [sky, skyJump, skySecret, skyGeyser]) {
     // (on the ground: the islands and the bits on land; the plaza has its own paving)
     for (const [a, b] of runsOf(r, (p) => !p.deck && !p.gap && !inPlaza(p, -0.6))) {
       // (the sky road starts off the harbor track: its first few metres fade from the track's grey
@@ -152,12 +153,6 @@ function roadSurface(ctx) {
   ctx.group.add(fadeIn());
   // (and where it comes down into the desert at the far end, sand drifts over its last few metres)
   ctx.group.add(stripMesh(driftOver(sky, sky.length - 62, sky.length - 1, 0.07, 31), P.rallyDirt, { roughness: 0.95 }));
-  // the secret path: pale flagstones in the grass, easy to miss
-  const stones = [];
-  for (const r of [skySecret, skyRing]) for (const [a, b] of runsOf(r, (p) => !p.deck && (r === skyRing || Math.hypot(p.x - SKY_SECRET.x, p.z - SKY_SECRET.z) > SKY_SECRET.r + 1))) {
-    for (let i = a; i < b - 2; i += 6) for (const o of [-0.55, 0.5]) { const w = 0.38 + 0.1 * Math.sin(i * 1.7 + o * 5); stones.push(...bandBy(r, () => o - w, () => o + w, 0.03, i, Math.min(b, i + 4))); }
-  }
-  ctx.group.add(stripMesh(stones, '#efe4cf'));
   // the plaza: a round of cream paving with a pink ring and a golden star in the middle
   const y = SKY_ISLES[2].y + 0.06 + 0.05;
   const disc = new THREE.Mesh(new THREE.CircleGeometry(SKY_PLAZA.r + 0.2, 40), M.plaza);
@@ -375,7 +370,7 @@ function airship(ctx) {
   prop.position.set(0, -1.45, 0.95);
   g.add(prop);
   mergeGroup(prop, 'airship-prop');
-  const home = new THREE.Vector3(SJUMP.ox + 5.6, SJUMP.y + 3.4, SJUMP.oz - 4.2);
+  const home = new THREE.Vector3(SJUMP.ox - 5.4, SJUMP.y + 3.4, SJUMP.oz - 4.4); // (west of the jump: the geyser's flight is on the east)
   g.position.copy(home);
   ctx.live.add(g);
   ctx.ticks.push((t) => {
@@ -723,47 +718,12 @@ function scatterIsles(ctx) {
     for (let j = 0, got = 0; j < n * 8 && got < n; j++) {
       const x = k.x + (ctx.rand() * 2 - 1) * k.rx, z = k.z + (ctx.rand() * 2 - 1) * k.rz;
       const { q, isle } = skyIsle(x, z);
-      if (isle !== k || q > 0.8 || roads(x, z) < 1.4 || !ctx.free(x, z, 0.7) || Math.hypot(x - SKY_PLAZA.x, z - SKY_PLAZA.z) < SKY_PLAZA.r + 1 || Math.hypot(x - SKY_SECRET.x, z - SKY_SECRET.z) < SKY_SECRET.r + 0.6 || Math.hypot(x - WHEEL.x, z - WHEEL.z) < 3.4) continue;
+      if (isle !== k || q > 0.8 || roads(x, z) < 1.4 || !ctx.free(x, z, 0.7) || Math.hypot(x - SKY_PLAZA.x, z - SKY_PLAZA.z) < SKY_PLAZA.r + 1 || Math.hypot(x - WHEEL.x, z - WHEEL.z) < 3.4) continue;
       if (x < SKY.x0 + 1 || x > SKY.x1 - 0.6) continue;
       candyTree(ctx, x, z, heightAt(x, z), 0.8 + ctx.rand() * 0.5);
       got++;
     }
   }
-}
-
-// a waterfall off an island's rim, down into the cloud (a ribbon of water, with spray at its foot)
-function waterfall(ctx, isle, th) {
-  const c = Math.cos(isle.a), s = Math.sin(isle.a);
-  // (out along the angle until the rim)
-  let f = 0.6;
-  const pt = (f) => { const u = Math.cos(th) * isle.rx * f, v = Math.sin(th) * isle.rz * f; return [isle.x + u * c + v * s, isle.z - u * s + v * c]; };
-  while (f < 1.3 && skyIsle(...pt(f)).q < 0.98) f += 0.02;
-  const [x, z] = pt(f - 0.04), [ox, oz] = pt(f + 0.12);
-  const dx = ox - x, dz = oz - z, L = Math.hypot(dx, dz);
-  const top = isle.y + 0.02, bot = SKY.cloud - 0.2;
-  const g = new THREE.Group();
-  const waterM = new THREE.MeshStandardMaterial({ color: '#bfe9ff', emissive: '#9fdcff', emissiveIntensity: 0.2, transparent: true, opacity: 0.8, roughness: 0.2, side: THREE.DoubleSide, depthWrite: false });
-  const fall = new THREE.Mesh(new THREE.PlaneGeometry(0.7, top - bot, 1, 6), waterM);
-  fall.position.set(0, (top + bot) / 2, 0.25);
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.06, 0.5), waterM);
-  lip.position.set(0, top + 0.01, 0);
-  const pool = new THREE.Mesh(new THREE.CircleGeometry(0.55, 12), waterM);
-  pool.rotation.x = -Math.PI / 2;
-  pool.position.set(0, top + 0.03, -0.45);
-  g.add(fall, lip, pool);
-  {
-    // (the water in one mesh)
-    const parts = [fall, lip, pool].map((m) => { m.updateMatrix(); const q = m.geometry.toNonIndexed(); q.deleteAttribute('uv'); return q.applyMatrix4(m.matrix); });
-    g.remove(fall, lip, pool);
-    g.add(new THREE.Mesh(mergeGeometries(parts, false), waterM));
-  }
-  const spray = new THREE.Mesh(puffs(ctx.rand, 4, 0.5, 0.45), cloudM);
-  spray.position.set(0, cloudTop(ox, oz) + 0.1, 0.35);
-  g.add(spray);
-  g.position.set(x, 0, z);
-  g.rotation.y = Math.atan2(dx / L, dz / L);
-  ctx.live.add(g);
-  ctx.ticks.push((t) => { waterM.opacity = 0.74 + Math.sin(t * 5) * 0.06; spray.scale.setScalar(1 + Math.sin(t * 3) * 0.06); });
 }
 
 // a hot-air balloon, tethered, rising and sinking slowly (the balloon lift)
@@ -790,9 +750,11 @@ function hotAirBalloon(ctx, x, z, y0, range, colors) {
   g.position.set(x, y0, z);
   ctx.live.add(g);
   // (its tether, down to a peg on the island)
-  const tether = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 3), M.ropeDark);
-  ctx.live.add(tether);
+  // (or none, over the open cloud: that one just floats free)
   const peg = new THREE.Vector3(x - 0.6, heightAt(x - 0.6, z + 0.4), z + 0.4);
+  const tether = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 1, 3), M.ropeDark);
+  tether.visible = peg.y > SKY.cloud + 0.6;
+  ctx.live.add(tether);
   const ph = ctx.rand() * 6;
   ctx.ticks.push((t) => {
     g.position.y = y0 + range * (0.5 + 0.5 * Math.sin(t * 0.35 + ph));
@@ -820,15 +782,15 @@ function trophy(ctx) {
   cup.add(bowl, stem);
   cup.position.y = 0.55;
   g.add(plinth, cup);
-  const y = heightAt(SKY_SECRET.x, SKY_SECRET.z);
-  g.position.set(SKY_SECRET.x, y - 0.03, SKY_SECRET.z);
+  const y = SKY_SUMMIT.y + 0.06;
+  g.position.set(SKY_SUMMIT.x, y - 0.03, SKY_SUMMIT.z);
   shadowy(g);
   ctx.live.add(g);
   // (a little sparkle over it)
   const spark = new THREE.Mesh(new THREE.OctahedronGeometry(0.08, 0), glow.lamp);
   ctx.live.add(spark);
   ctx.secret = { cup, found: false, spin: 0, y };
-  ctx.ticks.push((t) => { spark.position.set(SKY_SECRET.x + Math.cos(t * 2) * 0.45, y + 1.4 + Math.sin(t * 3) * 0.15, SKY_SECRET.z + Math.sin(t * 2) * 0.45); spark.rotation.y = t * 3; });
+  ctx.ticks.push((t) => { spark.position.set(SKY_SUMMIT.x + Math.cos(t * 2) * 0.45, y + 1.4 + Math.sin(t * 3) * 0.15, SKY_SUMMIT.z + Math.sin(t * 2) * 0.45); spark.rotation.y = t * 3; });
 }
 
 function fair(ctx) {
@@ -836,7 +798,7 @@ function fair(ctx) {
   archOver(ctx, sky, nearIx(sky, 98.7, -21.9), ['★ SKY FAIR ★', 'welcome, racers!'], { opts: { fg: '#e2637f', edge: '#ffd36b' }, h: 2.7 });
   carousel(ctx, 90.6, -26.4);
   pavilion(ctx, 103.4, -29.0, { open: true, dome: M.railMint, r: 1.2 }); // the bandstand
-  clockTower(ctx, 102.7, -34.4);
+  clockTower(ctx, 105.5, -27.2); // (moved off the geyser's landing)
   pavilion(ctx, 103.7, -24.4, { wall: '#d9f1ff', dome: M.railPink, r: 1.0 });
   // (the little pavilion south-west of the plaza made way for the candy tent garage: see garages.js)
   ferrisWheel(ctx, WHEEL.x, WHEEL.z, SKY_ISLES[4].y + 0.04);
@@ -846,11 +808,7 @@ function fair(ctx) {
     if (nearestSkyRoad(x, z).d < ROAD_W / 2 + 0.5) continue;
     balloonBunch(ctx, { x, z, y: heightAt(x, z) }, 0, 3); // (outside the plaza's fence: nothing to bump into)
   }
-  // waterfalls off a few islands, and the balloon lift by the trestle
-  waterfall(ctx, SKY_ISLES[4], 2.6);
-  waterfall(ctx, SKY_ISLES[0], 2.3);
-  waterfall(ctx, SKY_ISLES[2], 0.3);
-  waterfall(ctx, SKY_ISLES[6], 1.2);
+  // (the waterfalls now pour off the islands' rims in skyFloat.js), and the balloon lifts
   hotAirBalloon(ctx, 86.2, -60.4, 4.5, 2.2, ['#ff8fb1', '#fff6ea', '#ffd36b', '#fff6ea']);
   hotAirBalloon(ctx, 104.2, -14.0, 7.5, 1.4, ['#8fd8c6', '#fff6ea', '#a9c8ff', '#fff6ea']);
   trophy(ctx);
@@ -861,7 +819,7 @@ function fair(ctx) {
 // fair at dusk, and the hidden trophy
 function attachFair(ctx) {
   const arch = nearIx(sky, 98.7, -21.9);
-  let world = null, fireT = 2, welcomed = false;
+  let world = null, fireT = 2, welcomed = false, gusts = -1, gustTold = false;
   ctx.attach = (w) => (world = w);
   ctx.life = {
     tick(dt, carPos, t, dusk) {
@@ -874,11 +832,14 @@ function attachFair(ctx) {
       }
       if (on && Math.hypot(carPos.x - sky[arch].x, carPos.z - sky[arch].z) > 30) welcomed = false;
       const sec = ctx.secret;
-      if (on && !sec.found && Math.hypot(carPos.x - SKY_SECRET.x, carPos.z - SKY_SECRET.z) < 3.0) {
+      if (on && !sec.found && carPos.y > SKY_SUMMIT.y - 1 && Math.hypot(carPos.x - SKY_SUMMIT.x, carPos.z - SKY_SUMMIT.z) < 2.6) {
         sec.found = true;
-        world.showToast('🏆 Secret found: the hidden trophy island!', 3200);
-        world.fx.confettiBurst(SKY_SECRET.x, sec.y + 2.0, SKY_SECRET.z, 140);
+        world.showToast('🏆 You made it to the trophy island at the top of the spire!', 3200);
+        world.fx.confettiBurst(SKY_SUMMIT.x, sec.y + 2.0, SKY_SUMMIT.z, 140);
       }
+      // the wind geyser: a puff from the pad as it throws the car up
+      const g = world.drive.gusts || 0;
+      if (g !== gusts) { if (gusts >= 0) { ctx.gust?.(t); if (!gustTold) { gustTold = true; world.showToast('🌬️ Whoosh! A wind geyser', 2200); } } gusts = g; }
       if (sec.found && sec.spin < 6.28 * 3) { sec.spin += dt * 6; sec.cup.rotation.y = sec.spin; sec.cup.position.y = 0.55 + Math.sin(Math.min(sec.spin, 6.28 * 3) / 6) * 0.25; }
       if (dusk > 0.6) {
         fireT -= dt;
@@ -925,9 +886,10 @@ export function buildSky() {
   bouncy(ctx);
   entries(ctx);
   fair(ctx);
+  const floatDusk = buildFloating(ctx); // (the islands' undersides, the spire, the geyser, floaters, creatures)
   attachFair(ctx);
   mergeGroup(ctx.group, 'sky-fair');
   ctx.group.add(ctx.live);
-  ctx.setTime = (t) => { if (ctx.boostArrows) ctx.boostArrows.material.emissiveIntensity = 0.6 + 1.4 * t; };
+  ctx.setTime = (t) => { if (ctx.boostArrows) ctx.boostArrows.material.emissiveIntensity = 0.6 + 1.4 * t; floatDusk(t); };
   return ctx;
 }

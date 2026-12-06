@@ -314,6 +314,8 @@ export function buildClouds() {
   ]);
   // (over Lava Island they float higher, above the volcano's smoke, so they're never in the way up there)
   for (const s of spots) if (s[0] > 10 && s[0] < 38 && s[2] > -86 && s[2] < -34) s[1] += 9;
+  // (and over the Sky Fair, above the spire's trophy island and the kite birds)
+  for (const s of spots) if (s[0] > 82) s[1] += 5;
   spots.forEach(([x, y, z], idx) => {
     const c = new THREE.Group();
     const n = 3 + (idx % 2);
