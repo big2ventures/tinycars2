@@ -24,6 +24,7 @@ export const ITEMS = [
 export const itemName = (key) => ITEMS.find((i) => i.key === key)?.name ?? key;
 // which engine sound goes with which body
 export const VARIANT_OF = { hatch: 'standard', sixties: 'standard', city: 'standard', suv: 'suv', trekker: 'suv', sport: 'race', coupe: 'race', formula: 'f1' };
+VARIANT_OF.classic = 'race'; // INTERNAL_ONLY (the temporary test body: see configurator/src/internalBody.js)
 
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },

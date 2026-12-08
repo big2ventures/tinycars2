@@ -1,6 +1,7 @@
 import { sound } from '../../configurator/src/sound.js';
 import { BASIC, SPECIAL, SLOTS, BODIES, WHERE, DEFAULT, KEYS, BUMPERS, bumpersFor, clean, decodeStyle, encodeStyle, paintOf, optName, isSpecial } from '../../configurator/src/car.js';
 import { THUMB } from '../../configurator/src/thumbs.js';
+import * as INTERNAL from '../../configurator/src/internalBody.js'; // INTERNAL_ONLY
 import './garage.css';
 
 // The Tiny Cars garage: build your car, rev it, then test drive it or buy it. (The configurator's
@@ -10,6 +11,8 @@ export function createGarageUI({ stage, onTestDrive, onMute }) {
 
 // --- prices and stats (example numbers until the real ones are set) ---------------------------------
 const BODY_PRICE = { hatch: 24, sixties: 24, city: 25, suv: 28, trekker: 29, sport: 29, coupe: 30, formula: 32 };
+const IB = INTERNAL.INTERNAL_BODY; // INTERNAL_ONLY (the temporary test body: see configurator/src/internalBody.js)
+if (IB) BODY_PRICE[IB.id] = INTERNAL.PRICE;
 const bodyOf = (s) => BODIES.find((b) => b.id === s.body);
 // a part that doesn't fit this body (no roof, bonnet or sills on the open-wheel formula car)
 const NOFIT = { roof: 'No roof on a Formula', hood: 'No bonnet on a Formula', skirt: 'No sills on open wheels' };
@@ -50,6 +53,7 @@ const MOD = {
   'skirt:race': { speed: 1, style: 1 }, 'skirt:lights': { style: 1 }, 'skirt:cream': { cute: 1 },
   'glow:*': { style: 2 }, 'glow:rainbow': { style: 2, cute: 1 }, 'decal:flames': { speed: 1, style: 1 }, 'decal:hearts': { cute: 2 }, 'decal:stars': { cute: 1, style: 1 }, 'decal:stripe': { speed: 1 }, 'decal:number': { speed: 1 }, 'decal:checker': { drift: 1 }, 'decal:bolt': { speed: 1, style: 1 },
 };
+if (IB) MOD['body:' + IB.id] = INTERNAL.STATS; // INTERNAL_ONLY
 function statsOf(s) {
   const o = { ...STAT_BASE };
   KEYS.forEach((k) => { if (nofit(k, s) || ((k === 'glow' || k === 'decal') && s[k] === 'none')) return; Object.entries(MOD[k + ':' + s[k]] || MOD[k + ':*'] || {}).forEach(([st, d]) => (o[st] += d)); });
@@ -128,6 +132,7 @@ const CATS = [
   { id: 'accessories', name: 'Extras', view: 'roof' },
 ];
 const REV = { hatch: 1, sixties: 1.1, city: 1.05, suv: 0.8, trekker: 0.75, sport: 1.2, coupe: 1.15, formula: 1.45 };
+if (IB) { REV[IB.id] = INTERNAL.REV; BODY_SVG[IB.id] = (c) => svg(INTERNAL.svg(c), '0 0 100 66'); } // INTERNAL_ONLY
 const SLOT_VIEW = { body: 'body', paint: 'paint', decal: 'side', rims: 'wheels', tyres: 'wheels', spoiler: 'spoiler', bumper: 'front', hood: 'front', roof: 'roof', exhaust: 'exhaust', skirt: 'side', glow: 'side' };
 const LABEL = { paint: 'Paint', decal: 'Decals', rims: 'Rims', tyres: 'Tyres', spoiler: 'Spoiler', bumper: 'Bumper', hood: 'Bonnet', roof: 'Roof', exhaust: 'Exhaust', skirt: 'Side skirts', glow: 'Underglow' };
 
@@ -279,6 +284,7 @@ body.addEventListener('click', (e) => {
   if (style[slot] === id) { stage.bounce(0.5); return; }
   sound.pick();
   style = { ...style, [slot]: id };
+  if (slot === 'body' && IB && id === IB.id) style = { ...style, ...INTERNAL.LOOK }; // INTERNAL_ONLY
   if (slot === 'body' && !BUMPERS[id].includes(style.bumper)) style.bumper = 'stock';
   stage.apply(style, { animate: slot });
   save();

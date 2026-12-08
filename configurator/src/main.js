@@ -129,6 +129,7 @@ const CATS = [
   { id: 'accessories', name: 'Extras', view: 'roof' },
 ];
 const REV = { hatch: 1, sixties: 1.1, city: 1.05, suv: 0.8, trekker: 0.75, sport: 1.2, coupe: 1.15, formula: 1.45 };
+for (const b of BODIES) if (!BODY_SVG[b.id]) { BODY_SVG[b.id] = BODY_SVG.coupe; BODY_PRICE[b.id] = BODY_PRICE.coupe; REV[b.id] = REV.coupe; } // INTERNAL_ONLY (a test body from internalBody.js)
 const SLOT_VIEW = { body: 'body', paint: 'paint', decal: 'side', rims: 'wheels', tyres: 'wheels', spoiler: 'spoiler', bumper: 'front', hood: 'front', roof: 'roof', exhaust: 'exhaust', skirt: 'side', glow: 'side' };
 const LABEL = { paint: 'Paint', decal: 'Decals', rims: 'Rims', tyres: 'Tyres', spoiler: 'Spoiler', bumper: 'Bumper', hood: 'Bonnet', roof: 'Roof', exhaust: 'Exhaust', skirt: 'Side skirts', glow: 'Underglow' };
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import * as INTERNAL from './internalBody.js'; // INTERNAL_ONLY: a temporary test body (see that file)
 
 // A copy of the world's car (../../src/car.js) and its parts (../../src/carStyle.js), so the car you
 // build here is the one you drive there. Copied on purpose: the configurator never changes the world's
@@ -50,6 +51,7 @@ export const BUMPERS = {
   sport: ['stock', 'splitter', 'canards', 'lip', 'rally', 'bubble', 'chrome', 'ram'],
   formula: ['stock', 'twin', 'wide', 'spoon', 'delta', 'triple', 'stub', 'bubble'],
 };
+if (INTERNAL.INTERNAL_BODY) BUMPERS[INTERNAL.INTERNAL_BODY.id] = INTERNAL.BUMPERS; // INTERNAL_ONLY
 const BUMPER_NAME = { stock: 'Stock', bullbar: 'Bull Bar', rally: 'Rally Lamps', bubble: 'Bubble Bumper', splitter: 'Splitter', chrome: 'Chrome Bar', lip: 'Lip Spoiler', tube: 'Tube Bumper',
   winch: 'Winch Bumper', skid: 'Skid Plate', ram: 'Ram Nose', canards: 'Canards', twin: 'Twin Plane', wide: 'Wide Wing', spoon: 'Spoon Wing', delta: 'Delta Wing', triple: 'Triple Stack', stub: 'Stub Nose' };
 SLOTS.bumper = Object.keys(BUMPER_NAME).map((id) => ({ id, name: BUMPER_NAME[id] }));
@@ -70,6 +72,7 @@ export const BODIES = [
   { id: 'coupe', group: 'Sport', name: 'Coupe', tag: 'A classic coupe: round eyes, long fastback, wide hips.', size: '9 cm' },
   { id: 'formula', group: 'Formula', name: 'Formula', tag: 'Open wheels and a tiny driver.', size: '10 cm' },
 ];
+if (INTERNAL.INTERNAL_BODY) BODIES.splice(BODIES.findIndex((b) => b.id === 'coupe') + 1, 0, INTERNAL.INTERNAL_BODY); // INTERNAL_ONLY
 SLOTS.body = BODIES;
 // (body goes last, so the world, which reads the first five, still understands the code)
 export const DEFAULT = { paint: 'tangerine', spoiler: 'none', rims: 'cream', roof: 'bag', exhaust: 'none', body: 'hatch',
@@ -203,6 +206,7 @@ const BODY_SPEC = {
 };
 // chunkier tyres and a higher stance: wheels grow by K and the body is lifted to match (plus a bit)
 const STANCE = { hatch: 1.14, sixties: 1.12, city: 1.12, suv: 1.1, trekker: 1.1, sport: 1.12, coupe: 1.12, formula: 1.0 };
+if (INTERNAL.INTERNAL_BODY) { BODY_SPEC[INTERNAL.INTERNAL_BODY.id] = INTERNAL.SPEC; STANCE[INTERNAL.INTERNAL_BODY.id] = INTERNAL.STANCE; } // INTERNAL_ONLY
 for (const [id, sp] of Object.entries(BODY_SPEC)) {
   const k = STANCE[id];
   sp.wheels = sp.wheels.map(([x, z, r, w]) => [x, z, r * k, w]);
@@ -286,7 +290,7 @@ function details(bodyId, spec, add, m) {
   const d = spec.d;
   const sides = [1, -1];
   // chunky dark wheel-arch flares and sills (not on the open-wheel formula car)
-  if (bodyId !== 'formula') {
+  if (bodyId !== 'formula' && !spec.noFlares) {
     spec.wheels.forEach(([x, z, r, w]) => {
       const zIn = d.side - 0.07, zOut = Math.abs(z) + (w * 1.15) / 2 + 0.035;
       const a = archGeo(r + 0.02, r + 0.1, zOut - zIn);
@@ -376,7 +380,8 @@ export function makeCar(bodyId = 'hatch') {
   shell.position.y = spec.lift;
   car.add(shell);
   const add = (...o) => shell.add(...o);
-  if (bodyId === 'suv') {
+  if (INTERNAL.INTERNAL_BODY && bodyId === INTERNAL.INTERNAL_BODY.id) INTERNAL.buildInternal({ spec, add, box, mat, bodyMat, trimMat, glassMat, chromeMat }); // INTERNAL_ONLY
+  else if (bodyId === 'suv') {
     // tall and boxy, with dark wheel-arch flares, a skid plate and a spare wheel on the back
     add(prism([[-1.18, 0.36], [1.15, 0.36], [1.22, 0.66], [1.1, 0.84], [-1.14, 0.86], [-1.22, 0.62]], 1.08, 0.06, bodyMat));
     add(prism([[0.62, 0.84], [0.42, 1.22], [-0.98, 1.22], [-1.06, 0.84]], 0.96, 0.03, glassMat));
@@ -515,7 +520,7 @@ export function makeCar(bodyId = 'hatch') {
   if (spec.roof) {
     const [rx, ry] = spec.roof;
     const big = bodyId === 'suv' || bodyId === 'trekker';
-    add(box(big ? 0.9 : 0.7, 0.04, big ? 0.8 : 0.7, trimMat, rx, ry + 0.04, 0));
+    if (!spec.noRack) add(box(big ? 0.9 : 0.7, 0.04, big ? 0.8 : 0.7, trimMat, rx, ry + 0.04, 0));
     if (big) [1, -1].forEach((sz) => add(box(1.0, 0.06, 0.05, trimMat, rx, ry + 0.09, sz * 0.4)));
     const bag = box(0.5, 0.22, 0.42, mat(C.luggage), rx - 0.02, ry + 0.17, 0.02);
     bag.rotation.y = 0.12;
