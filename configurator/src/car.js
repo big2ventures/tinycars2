@@ -488,10 +488,10 @@ export function makeCar(bodyId = 'hatch') {
   const tail = mat(C.tail, { emissive: C.tail, emissiveIntensity: 0.7, roughness: 0.3 });
   const [hx, hy, hz] = spec.head, [tx, ty, tz] = spec.tail;
   (hz ? [hz, -hz] : [0]).forEach((z) => {
-    if (spec.round) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 12), head); l.rotation.z = Math.PI / 2; l.position.set(hx + 0.02, hy, z); add(l); }
+    if (spec.round) { const l = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.05, spec.lensSeg || 12), head); l.rotation.z = Math.PI / 2; l.position.set(hx + 0.02, hy, z); add(l); }
     else add(box(0.06, 0.1, bodyId === 'formula' ? 0.1 : 0.2, head, hx, hy, z));
   });
-  (tz ? [tz, -tz] : [0]).forEach((z) => add(box(0.06, 0.1, 0.18, tail, tx, ty, z)));
+  (tz ? [tz, -tz] : [0]).forEach((z) => add(spec.tailGeo ? new THREE.Mesh(spec.tailGeo(z), tail) : box(0.06, 0.1, 0.18, tail, tx, ty, z)));
   // wheels: eight-sided tyres with cream hubs, each body with its own size (the spin group holds the scale)
   const tyreGeo = WHEEL.tyre;
   const hubGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.26, 6);
